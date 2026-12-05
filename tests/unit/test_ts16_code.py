@@ -85,7 +85,7 @@ def test_fixed_plan_misses_the_discovered_dependency():
 def test_pattern_choice_rule():
     expected = {
         "security + style + tests review of a PR": "prompt chaining (fixed sequential pipeline)",
-        "add comprehensive tests to a legacy codebase": "dynamic adaptive decomposition",
+        "put an untested legacy service under tests": "dynamic adaptive decomposition",
         "nightly migration report with fixed sections": "prompt chaining (fixed sequential pipeline)",
         "investigate intermittent checkout failures": "dynamic adaptive decomposition",
     }

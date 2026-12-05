@@ -2,8 +2,8 @@
 
 TEACHING MODEL. Documented (Claude Code skills documentation, re-verified 2026-11-29; X-02): `context: fork` runs the skill as the
 prompt of a new subagent that does NOT receive the conversation history; `agent` picks the subagent type (default general-purpose);
-only the subagent's result returns to the main conversation. With `context: fork`, `background` defaults to true. The conversation is not forked: the subagent starts from the skill body alone. The guide's use: isolate verbose output (codebase analysis) or
-exploratory context (brainstorming alternatives) from the main session.
+only the subagent's result returns to the main conversation. With `context: fork`, `background` defaults to true. The conversation is not forked: the subagent starts from the skill body alone. What the guide wants it for: keeping a skill's bulky or speculative work (a full code audit, a round of
+alternative designs) out of the conversation you return to.
 
 TEACHING CHOICES: size is counted in words, a stand-in for tokens; the tool outputs and the 9,000-word budget are made up; the cues
 that flag a skill as needing the conversation are a keyword heuristic. Isolation protects the main context. It is not a saving: the

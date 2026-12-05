@@ -1,13 +1,13 @@
 """A mock reviewer under three prompts, with precision, recall and false positives.
 
-TEACHING MODEL. The three prompts are the ones the guide contrasts; how each one behaves here is a rule written for
+TEACHING MODEL. The three prompts stand for the three approaches the guide contrasts (the wording is this unit's); how each one behaves here is a rule written for
 this unit, not a measurement of Claude. In this model every case "looks off" to a reader, so:
-  vague        "check that comments are accurate" / "flag anything that looks wrong": flags everything that looks off.
-  confidence   "be conservative; only report high-confidence findings": the vague reviewer, then drops findings whose
+  vague        "make sure the comments are right" / "flag anything that looks wrong": flags everything that looks off.
+  confidence   "be careful; keep only the findings you are very sure of": the vague reviewer, then drops findings whose
                self-reported confidence is under the threshold. Confidence says how sure the reviewer is that its
                observation holds, not whether the observation is worth reporting.
-  explicit     "flag a comment only when its claimed behaviour contradicts the code; report bugs and security issues;
-               skip minor style and local patterns": a categorical rule. It is not an oracle: the "hard" cases show
+  explicit     "report a comment only if the code does something other than what it says; report bugs and security
+               holes; never report naming, formatting or house-style choices": a categorical rule. It is not an oracle: the "hard" cases show
                where it still errs.
 """
 from __future__ import annotations

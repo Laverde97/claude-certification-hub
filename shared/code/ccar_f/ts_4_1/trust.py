@@ -1,6 +1,6 @@
 """A trust model: what developers act on depends on how wrong the whole tool has been, not on one category.
 
-TEACHING MODEL. The guide says high false-positive categories undermine confidence in the accurate ones. This model
+TEACHING MODEL. The guide's claim: one noisy category makes developers doubt the categories that are right. This model
 makes that claim countable with three teaching choices, none of them a measurement of real developers:
   - one trust level T per team (initial 0.80), because developers judge "the reviewer", not each category;
   - each week T moves halfway towards the precision of what was posted that week;

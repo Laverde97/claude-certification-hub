@@ -43,3 +43,8 @@ Una auditoría previa a hacer público el código encontró redacción casi lite
 - Se reescribieron en EN y ES los hallazgos obligatorios y la lista pendiente de redacciones cercanas (explicaciones, preguntas y elementos de requisitos). Un hallazgo sobre la lista de temas fuera de alcance era erróneo (la guía sí menciona la tokenización) y se revirtió.
 - Dos agentes más revisaron lo reescrito (académico y originalidad). Los casos que consideraron «aceptables con atribución» o de la misma familia que una pregunta de muestra (q-0047, q-0109, q-0153, q-0157, q-0188) se mantienen con situación y distractores propios.
 - Nada de esto es una evaluación legal ni validación humana.
+
+## Cuarta pasada — inglés, código y salidas (antes de la vista previa)
+
+- Criba del texto renderizado en inglés (secuencias de 8 palabras y solapamiento por oración) y lectura de las entradas por un agente, que además revisó comentarios, cadenas y datos del código de ejemplo, las salidas generadas y los pasajes «For the exam»/«The guide». No leyó toda la prosa en inglés ni la lógica ejecutable.
+- Se aplicaron todos los cambios obligatorios (incluidas cinco coincidencias con preguntas de muestra) y se revisaron de nuevo. Sigue sin haber evaluación legal ni validación humana.

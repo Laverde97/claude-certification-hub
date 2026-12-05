@@ -1,4 +1,4 @@
-"""Example 5 — coordinator prompts: goals and quality criteria, not step-by-step procedures.
+"""Example 5 — coordinator prompts: say what good looks like and leave the route to the subagent.
 
 Run: python3 -m ccar_f.ts_1_3.ex5_coordinator_prompts
 

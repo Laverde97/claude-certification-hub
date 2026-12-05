@@ -1,8 +1,8 @@
 """Three versions of the same research-assistant tool set (synthetic), and the requests used to test them.
 
   V0  two generic tools with minimal, near-identical descriptions (the anti-pattern);
-  V1  analyze_content renamed extract_web_results with a web-specific description;
-  V2  analyze_document split into three purpose-specific tools with input/output contracts.
+  V1  the content tool gets a name and a description that confine it to web pages (extract_web_results);
+  V2  the document tool becomes three tools, one job each, and each input schema says exactly what it accepts.
 """
 from __future__ import annotations
 

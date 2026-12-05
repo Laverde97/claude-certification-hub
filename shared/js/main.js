@@ -116,7 +116,15 @@ function fixCollapsibleCallouts() {
   }
 }
 
+/** A table wrapper that scrolls sideways must be reachable with the keyboard. */
+function fixScrollableTables() {
+  for (const box of document.querySelectorAll(".table-responsive")) {
+    if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
+  }
+}
+
 async function init() {
+  fixScrollableTables();
   fixNavbarActive();
   fixCollapsibleCallouts();
   const [dict, pageMap] = await Promise.all([loadJSON(`data/i18n/${lang}.json`), loadPageMap()]);

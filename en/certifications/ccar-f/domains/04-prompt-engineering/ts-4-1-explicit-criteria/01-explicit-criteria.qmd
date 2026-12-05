@@ -11,17 +11,17 @@ Two numbers describe a reviewer. **Precision** is the share of what it reports t
 
 Compare two instructions for the same job:
 
-- *Vague:* "Check that comments are accurate."
-- *Explicit:* "Flag a comment only when the behaviour it claims contradicts what the code does."
+- *Vague:* "Make sure the comments are right."
+- *Explicit:* "Report a comment only if the code does something other than what the comment says."
 
-The vague one hands the decision to each run. "Accurate" can mean true, complete, up to date, precise, well worded or helpful, and a different reading on each run produces a different set of findings. The explicit one names **a condition** (claimed behaviour contradicts actual behaviour) that a reader can check against a pair of comment and code. Two readers applying it to the same case should agree, and that is the test of an explicit criterion: *could two people apply it to a new case and reach the same answer without asking you?*
+The vague one hands the decision to each run. "Right" can mean true, complete, up to date, precise, well worded or helpful, and a different reading on each run produces a different set of findings. The explicit one names **a condition** (claimed behaviour contradicts actual behaviour) that a reader can check against a pair of comment and code. Two readers applying it to the same case should agree, and that is the test of an explicit criterion: *could two people apply it to a new case and reach the same answer without asking you?*
 
-*Label: guide-backed for the contrast and its example. Why it works is an original explanation: an instruction narrows the set of outputs a run may produce, and a vague instruction leaves the set wide.*
+*Label: guide-backed for the contrast; the example wording is original. Why it works is an original explanation: an instruction narrows the set of outputs a run may produce, and a vague instruction leaves the set wide.*
 
 Example 1 gives a mock reviewer 40 fixed cases: 20 about comments and 20 about code changes. Under the team's policy 18 are worth reporting (8 comments whose claim contradicts the code, 6 bugs, 4 security issues) and 22 are not (12 comment wordings that are imprecise but not contradicting, 6 minor style points and 4 local-pattern differences). The vague prompt flags everything that looks off:
 
 ```text
-== vague: 'check that comments are accurate' (flag anything that looks off)
+== vague: 'make sure the comments are right' (flag anything that looks off)
   all cases: flagged 40; true positives 18; false positives 22; missed 0; precision 0.45; recall 1.00
   comments only: flagged 20; false positives 12; precision 0.40
 ```
@@ -30,14 +30,14 @@ Example 1 gives a mock reviewer 40 fixed cases: 20 about comments and 20 about c
 
 | Vague | Explicit | What changed |
 |---|---|---|
-| "Check that comments are accurate" | "Flag a comment only when the behaviour it claims contradicts the code" | A condition, not a quality |
+| "Make sure the comments are right" | "Report a comment only if the code does something other than what the comment says" | A condition, not a quality |
 | "Review for security problems" | "Report code that builds a query, command or path from request input without validation or parameters" | A pattern that can be found |
 | "Point out risky code" | "Report a change that can lose or duplicate a payment, and say how" | A consequence that can be named |
 | "Keep the review short" | "Report at most five findings, bugs and security first" | A limit with an order |
 
 ## Why "be conservative" does not help {#confidence}
 
-When a reviewer is noisy, two fixes come to mind that need no thought about categories: tell it to be conservative, or tell it to report only findings it is highly confident about (K2). The guide says these general instructions **do not improve precision** the way specific categorical criteria do.
+When a reviewer is noisy, two fixes come to mind that need no thought about categories: tell it to be conservative, or tell it to report only findings it is highly confident about (K2). According to the guide, general caution of this kind **leaves precision where it was**, while naming the categories to report is what moves it.
 
 *Label: guide-backed. The mechanism is an original explanation, and the confidence figures are a teaching choice.*
 
@@ -46,7 +46,7 @@ The reason is that confidence answers a different question. A reviewer's confide
 Example 1 adds a "confidence" prompt: the same reviewer, but it drops findings whose self-reported confidence is under 80 (a teaching choice):
 
 ```text
-== confidence: 'be conservative; only report high-confidence findings' (threshold 80)
+== confidence: 'be careful; keep only the findings you are very sure of' (threshold 80)
   all cases: flagged 30; true positives 13; false positives 17; missed 5; precision 0.43; recall 0.72
   comments only: flagged 15; false positives 9; precision 0.40
 == mean self-reported confidence of what the confidence prompt keeps, in the comment category
@@ -66,7 +66,7 @@ Two consequences follow, and they are judgement.
 
 ## Say what to report and what to skip {#report-skip}
 
-The fix the guide teaches is to write review criteria that **say which issues to report** (bugs, security) **and which to skip** (minor style, local patterns), and not to rely on confidence (S1). A criterion has three parts: the categories to report, each with the condition that qualifies a finding; the categories to skip, named; and what to do with anything else (usually: say nothing).
+The guide's fix (S1) is a rule written in categories, not in confidence: **name what gets reported** (for example defects and security holes) **and name what never does** (for example cosmetic or house-style remarks). A criterion has three parts: the categories to report, each with the condition that qualifies a finding; the categories to skip, named; and what to do with anything else (usually: say nothing).
 
 *Label: guide-backed for the report and skip split; the template below is an original exercise.*
 
@@ -83,7 +83,7 @@ If nothing qualifies, say "no findings".
 The third bullet names a *pattern*, not a feeling ("serious"), the skip list names the noise the team already knows, and the last line gives the reviewer a way to be silent. Example 1 runs this prompt in the mock:
 
 ```text
-== explicit: 'flag a comment only when its claimed behaviour contradicts the code; report bugs and security issues; skip minor style and local patterns'
+== explicit: 'report a comment only if the code does something other than what it says; report bugs and security holes; never report naming, formatting or house-style choices'
   all cases: flagged 18; true positives 17; false positives 1; missed 1; precision 0.94; recall 0.94
   comments only: flagged 8; false positives 1; precision 0.88
 == what the explicit prompt still gets wrong (teaching choices)

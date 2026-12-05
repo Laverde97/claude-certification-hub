@@ -11,17 +11,17 @@ Dos números describen a un revisor. La **precisión** (*precision*) es la propo
 
 Compara dos instrucciones para el mismo trabajo:
 
-- *Vaga:* «Comprueba que los comentarios sean exactos».
-- *Explícita:* «Señala un comentario solo cuando el comportamiento que declara contradiga lo que hace el código».
+- *Vaga:* «Asegúrate de que los comentarios estén bien».
+- *Explícita:* «Señala un comentario solo si el código hace algo distinto de lo que dice el comentario».
 
-La vaga entrega la decisión a cada ejecución. «Exacto» puede significar verdadero, completo, actual, preciso, bien redactado o útil, y una lectura distinta en cada ejecución produce un conjunto distinto de hallazgos. La explícita nombra **una condición** (el comportamiento declarado contradice el comportamiento real) que un lector puede comprobar con un par de comentario y código. Dos lectores que la apliquen al mismo caso deberían coincidir, y esa es la prueba de un criterio explícito: *¿podrían dos personas aplicarlo a un caso nuevo y llegar a la misma respuesta sin preguntarte nada?*
+La vaga entrega la decisión a cada ejecución. «Estar bien» puede significar verdadero, completo, actual, preciso, bien redactado o útil, y una lectura distinta en cada ejecución produce un conjunto distinto de hallazgos. La explícita nombra **una condición** (el comportamiento declarado contradice el comportamiento real) que un lector puede comprobar con un par de comentario y código. Dos lectores que la apliquen al mismo caso deberían coincidir, y esa es la prueba de un criterio explícito: *¿podrían dos personas aplicarlo a un caso nuevo y llegar a la misma respuesta sin preguntarte nada?*
 
-*Etiqueta: respaldado por la guía en cuanto al contraste y su ejemplo. Por qué funciona es una explicación original: una instrucción acota el conjunto de salidas que una ejecución puede producir, y una instrucción vaga deja ese conjunto amplio.*
+*Etiqueta: respaldado por la guía en cuanto al contraste; la redacción del ejemplo es original. Por qué funciona es una explicación original: una instrucción acota el conjunto de salidas que una ejecución puede producir, y una instrucción vaga deja ese conjunto amplio.*
 
 El Ejemplo 1 le da a un revisor simulado 40 casos fijos: 20 sobre comentarios y 20 sobre cambios de código. Según la política del equipo, 18 vale la pena informarlos (8 comentarios cuya afirmación contradice el código, 6 errores y 4 problemas de seguridad) y 22 no (12 redacciones de comentarios imprecisas que no contradicen nada, 6 puntos menores de estilo y 4 diferencias con un patrón local). El *prompt* vago señala todo lo que parece raro:
 
 ```text
-== vague: 'check that comments are accurate' (flag anything that looks off)
+== vague: 'make sure the comments are right' (flag anything that looks off)
   all cases: flagged 40; true positives 18; false positives 22; missed 0; precision 0.45; recall 1.00
   comments only: flagged 20; false positives 12; precision 0.40
 ```
@@ -30,14 +30,14 @@ El Ejemplo 1 le da a un revisor simulado 40 casos fijos: 20 sobre comentarios y 
 
 | Vago | Explícito | Qué cambió |
 |---|---|---|
-| «Comprueba que los comentarios sean exactos» | «Señala un comentario solo cuando el comportamiento que declara contradiga el código» | Una condición, no una cualidad |
+| «Asegúrate de que los comentarios estén bien» | «Señala un comentario solo si el código hace algo distinto de lo que dice el comentario» | Una condición, no una cualidad |
 | «Revisa los problemas de seguridad» | «Informa el código que construye una consulta, un comando o una ruta con entrada de la petición sin validación ni parámetros» | Un patrón que se puede encontrar |
 | «Señala el código riesgoso» | «Informa un cambio que pueda perder o duplicar un pago, y di cómo» | Una consecuencia que se puede nombrar |
 | «Que la revisión sea corta» | «Informa como máximo cinco hallazgos, primero errores y seguridad» | Un límite con un orden |
 
 ## Por qué «sé conservador» no ayuda {#confidence}
 
-Cuando un revisor es ruidoso, se ocurren dos arreglos que no exigen pensar en categorías: decirle que sea conservador, o decirle que informe solo los hallazgos de los que tiene mucha confianza (K2). La guía dice que estas instrucciones generales **no mejoran la precisión** como lo hacen los criterios categóricos específicos.
+Cuando un revisor es ruidoso, se ocurren dos arreglos que no exigen pensar en categorías: decirle que sea conservador, o decirle que informe solo los hallazgos de los que tiene mucha confianza (K2). Según la guía, una cautela general de este tipo **deja la precisión donde estaba**, y lo que la mueve es nombrar las categorías que se informan.
 
 *Etiqueta: respaldado por la guía. El mecanismo es una explicación original, y las cifras de confianza son una decisión didáctica.*
 
@@ -46,7 +46,7 @@ La razón es que la confianza responde otra pregunta. La confianza de un revisor
 El Ejemplo 1 agrega un *prompt* de «confianza»: el mismo revisor, pero descarta los hallazgos cuya confianza autoinformada está por debajo de 80 (una decisión didáctica):
 
 ```text
-== confidence: 'be conservative; only report high-confidence findings' (threshold 80)
+== confidence: 'be careful; keep only the findings you are very sure of' (threshold 80)
   all cases: flagged 30; true positives 13; false positives 17; missed 5; precision 0.43; recall 0.72
   comments only: flagged 15; false positives 9; precision 0.40
 == mean self-reported confidence of what the confidence prompt keeps, in the comment category
@@ -66,7 +66,7 @@ De ahí se siguen dos consecuencias, que son criterio y no salida del modelo.
 
 ## Decir qué informar y qué omitir {#report-skip}
 
-El arreglo que enseña la guía es escribir criterios de revisión que **digan qué problemas informar** (errores, seguridad) **y cuáles omitir** (estilo menor, patrones locales), y no apoyarse en la confianza (S1). Un criterio tiene tres partes: las categorías que se informan, cada una con la condición que debe cumplir un hallazgo; las categorías que se omiten, nombradas; y qué hacer con todo lo demás (normalmente: no decir nada).
+El remedio de la guía (S1) es una regla escrita en categorías y no en grados de confianza: **nombrar lo que se informa** (por ejemplo, defectos y huecos de seguridad) **y nombrar lo que nunca se informa** (por ejemplo, observaciones cosméticas o de estilo de la casa). Un criterio tiene tres partes: las categorías que se informan, cada una con la condición que debe cumplir un hallazgo; las categorías que se omiten, nombradas; y qué hacer con todo lo demás (normalmente: no decir nada).
 
 *Etiqueta: respaldado por la guía en cuanto a la separación entre informar y omitir; la plantilla de abajo es un ejercicio original.*
 
@@ -83,7 +83,7 @@ If nothing qualifies, say "no findings".
 La tercera viñeta nombra un *patrón*, no una sensación («grave»), la lista de omisiones nombra el ruido que el equipo ya conoce, y la última línea le da al revisor una manera de callarse. El Ejemplo 1 ejecuta este *prompt* en el modelo simulado:
 
 ```text
-== explicit: 'flag a comment only when its claimed behaviour contradicts the code; report bugs and security issues; skip minor style and local patterns'
+== explicit: 'report a comment only if the code does something other than what it says; report bugs and security holes; never report naming, formatting or house-style choices'
   all cases: flagged 18; true positives 17; false positives 1; missed 1; precision 0.94; recall 0.94
   comments only: flagged 8; false positives 1; precision 0.88
 == what the explicit prompt still gets wrong (teaching choices)

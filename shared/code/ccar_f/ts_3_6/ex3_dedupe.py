@@ -15,7 +15,7 @@ def main(argv: list[str]) -> None:
         print(f"  {name}: " + ", ".join(f"{i.fp}@{line}" for i, line in present))
     for strategy, title in (("none", "A. no prior findings in context: every run posts everything it sees"),
                             ("line", "B. no prior findings; the poster skips a comment on a path:line already commented"),
-                            ("prior", "C. prior findings in context: report only new or still-unaddressed issues")):
+                            ("prior", "C. prior findings in context: new issues inline, open ones listed once")):
         t = simulate(strategy)
         print(f"== {title}")
         for name, _ in COMMITS:

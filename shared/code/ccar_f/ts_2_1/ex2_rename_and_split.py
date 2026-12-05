@@ -2,7 +2,7 @@
 
 Run: python3 -m ccar_f.ts_2_1.ex2_rename_and_split
 
-V0 -> V1: analyze_content becomes extract_web_results with a web-specific description.
+V0 -> V1: analyze_content is renamed extract_web_results and its description now speaks only about web pages.
 V1 -> V2: analyze_document becomes extract_data_points, summarize_content and
 verify_claim_against_source, each with an input schema that states its contract.
 """

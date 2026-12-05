@@ -2,6 +2,17 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-05 — web preview closure (snapshot of all uncommitted files, on the Linux filesystem)
+
+| Suite | Result |
+|---|---|
+| Clean full build, warnings (ANSI-stripped) | 0 |
+| `pytest` | 705 passed |
+| `npm run test:js` | 26 passed |
+| `npm run test:e2e` | 287 passed (first run) |
+
+`validate_questions.py`: 243 questions, 0 errors, 0 warnings. `paraphrase_check.py --all`: 0 findings.
+
 ## Run 2026-12-05 — pre-publication closure (isolated worktree: previous commit + all uncommitted files)
 
 | Suite | Run 1 | Run 2 (after the CSS fix) |

@@ -20,7 +20,7 @@ LEGACY = DATA["legacy"]
 
 TASKS = {
     "security + style + tests review of a PR": {"aspects_known_up_front": True, "next_step_depends_on_findings": False},
-    "add comprehensive tests to a legacy codebase": {"aspects_known_up_front": False, "next_step_depends_on_findings": True},
+    "put an untested legacy service under tests": {"aspects_known_up_front": False, "next_step_depends_on_findings": True},
     "nightly migration report with fixed sections": {"aspects_known_up_front": True, "next_step_depends_on_findings": False},
     "investigate intermittent checkout failures": {"aspects_known_up_front": False, "next_step_depends_on_findings": True},
 }

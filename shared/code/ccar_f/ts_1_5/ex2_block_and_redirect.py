@@ -1,4 +1,4 @@
-"""Example 2 — PreToolUse: block a policy-violating call and redirect to escalation.
+"""Example 2 — PreToolUse: deny a refund over the limit and send the case to a person.
 
 Run: python3 -m ccar_f.ts_1_5.ex2_block_and_redirect
 

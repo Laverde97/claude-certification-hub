@@ -57,9 +57,9 @@ REDIRECT_HTML = """<!doctype html>
   })();
 </script>
 <noscript><meta http-equiv="refresh" content="0; url=en/"></noscript>
-<style>body{font-family:system-ui,sans-serif;background:#FBF8F3;color:#29251F;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#A3452A}</style>
+<style>body{font-family:system-ui,sans-serif;background:#FBF8F3;color:#29251F;display:grid;place-items:center;align-content:center;gap:8px;min-height:100vh;margin:0;padding:16px;box-sizing:border-box}a{color:#A3452A}.preview{background:#F3E3DA;color:#29251F;padding:8px 12px;max-width:34rem;text-align:center;font-size:.9rem}</style>
 </head>
-<body><p><a href="en/">English</a> · <a href="es/" lang="es">Español</a></p></body>
+<body>__BANNER__<p><a href="en/">English</a> · <a href="es/" lang="es">Español</a></p></body>
 </html>
 """
 
@@ -68,15 +68,18 @@ NOT_FOUND_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Page not found · Claude Certification Learning Hub</title>
 <style>
-  :root{--bg:#FBF8F3;--fg:#29251F;--muted:#675E55;--accent:#A3452A}
-  @media (prefers-color-scheme: dark){:root{--bg:#1A1816;--fg:#EDE6DC;--muted:#B6AB9E;--accent:#E39272}}
+  :root{--bg:#FBF8F3;--fg:#29251F;--muted:#675E55;--accent:#A3452A;--soft:#F3E3DA}
+  @media (prefers-color-scheme: dark){:root{--bg:#1A1816;--fg:#EDE6DC;--muted:#B6AB9E;--accent:#E39272;--soft:#3A2920}}
+  .preview{background:var(--soft);color:var(--fg);padding:8px 12px;font-size:.9rem}
   body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
   main{max-width:34rem}h1{font-family:Georgia,serif}a{color:var(--accent);font-weight:600}p{color:var(--muted)}
 </style>
 </head>
 <body><main>
+__BANNER__
 <h1>Page not found · Página no encontrada</h1>
 <p>The page you requested does not exist or has moved. · La página solicitada no existe o cambió de ubicación.</p>
 <p><a id="en" href="en/">English home</a> · <a id="es" href="es/" lang="es">Inicio en español</a></p>
@@ -93,6 +96,62 @@ NOT_FOUND_HTML = """<!doctype html>
 </body>
 </html>
 """
+
+
+PREVIEW_BANNER = (
+    '<div class="preview" role="note"><p><strong>Preview · Work in progress.</strong> Content is agent-reviewed, not human-validated. Unofficial.</p>'
+    '<p lang="es"><strong>Vista previa · En construcción.</strong> Contenido revisado por agentes, sin validación humana. No oficial.</p></div>'
+)
+
+# What the deployed site needs from _shared/. Everything else (review records, example code,
+# SCSS sources, include templates, unused modules) stays in the repository only.
+PUBLISHED_FILES = re.compile(
+    r"css/site\.css|images/[\w-]+\.svg|js/(?:[\w-]+|exam/grader)\.js|data/i18n/(?:en|es)\.json|"
+    r"data/certifications/registry\.json|data/ccar-f/(?:blueprint|questions|glossary|flashcards)\.json|"
+    r"data/ccar-f/units/ts-[\d.]+\.json")
+QUESTION_FIELDS = ("question_id", "certification_id", "scenario_id", "domain_id", "task_statement_ids", "difficulty",
+                   "question_type", "selection_count", "question_en", "question_es", "options", "correct_option_ids",
+                   "explanation_en", "explanation_es", "distractor_explanations", "source_references", "scope")
+REFERENCE_FIELDS = ("source", "ref", "pages", "url")
+UNIT_FIELDS = ("id", "domain_id", "path", "sections", "objectives", "exercises", "competence", "mastery")
+
+
+def keep(record: dict, fields: tuple[str, ...]) -> dict:
+    return {k: record[k] for k in fields if k in record}
+
+
+def published_data(rel: str, data: dict) -> dict:
+    """Reduce one data file to what the pages and browser code read (allowlists, so new
+    internal fields are not published by default). Idempotent."""
+    if rel == "data/ccar-f/questions.json":
+        return {**keep(data, ("schema_version",)), "questions": [
+            {**keep(q, QUESTION_FIELDS), "source_references": [keep(r, REFERENCE_FIELDS) for r in q["source_references"]]}
+            for q in data["questions"]]}
+    if rel.startswith("data/ccar-f/units/"):
+        unit = keep(data, UNIT_FIELDS)
+        unit["exercises"] = [keep(e, ("id",)) for e in unit.get("exercises", [])]
+        unit["competence"] = keep(unit.get("competence", {}), ("criteria",))
+        unit["mastery"] = keep(unit.get("mastery", {}), ("knowledge_threshold",))
+        return unit
+    if rel == "data/ccar-f/flashcards.json":
+        return keep(data, ("schema_version", "cards"))
+    if rel == "data/ccar-f/blueprint.json":
+        return {**data, "source": keep(data["source"], ("title", "version", "effective", "pages"))}
+    return data
+
+
+def sanitise(shared: Path) -> None:
+    """Prune and reduce one assembled _shared/ tree (never the sources in shared/)."""
+    for path in sorted(shared.rglob("*"), reverse=True):  # children before their directories
+        rel = path.relative_to(shared).as_posix()
+        if path.is_dir():
+            if not any(path.iterdir()):
+                path.rmdir()
+        elif not PUBLISHED_FILES.fullmatch(rel):
+            path.unlink()
+        elif rel.startswith("data/") and path.suffix == ".json":
+            data = published_data(rel, json.loads(path.read_text(encoding="utf-8")))
+            path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def prepare(lang: str) -> None:
@@ -140,8 +199,11 @@ def page_map() -> dict:
 
 
 def assemble() -> None:
-    (SITE / "index.html").write_text(REDIRECT_HTML, encoding="utf-8")
-    (SITE / "404.html").write_text(NOT_FOUND_HTML, encoding="utf-8")
+    # Every build mode ends here, so incremental re-syncs are reduced too.
+    for lang in LANGS:
+        sanitise(SITE / lang / "_shared")
+    (SITE / "index.html").write_text(REDIRECT_HTML.replace("__BANNER__", PREVIEW_BANNER), encoding="utf-8")
+    (SITE / "404.html").write_text(NOT_FOUND_HTML.replace("__BANNER__", PREVIEW_BANNER), encoding="utf-8")
     (SITE / ".nojekyll").write_text("", encoding="utf-8")
     (SITE / "page-map.json").write_text(json.dumps(page_map(), indent=1), encoding="utf-8")
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 REQUESTS: list[dict] = [
     {"id": "r1", "text": "Fix the null error at line 88 of checkout.py (stack trace attached)",
      "files": 1, "approaches": 1, "architectural": False, "scope_clear": True, "stack_trace": True},
-    {"id": "r2", "text": "Add a date validation conditional to the invoice form",
+    {"id": "r2", "text": "Reject invoice dates later than today (one check in one function)",
      "files": 1, "approaches": 1, "architectural": False, "scope_clear": True, "stack_trace": False},
     {"id": "r3", "text": "Rename a helper that three modules import",
      "files": 3, "approaches": 1, "architectural": False, "scope_clear": True, "stack_trace": False},
@@ -18,7 +18,7 @@ REQUESTS: list[dict] = [
      "files": 47, "approaches": 2, "architectural": False, "scope_clear": True, "stack_trace": False},
     {"id": "r5", "text": "Choose between webhooks and polling for the payment integration",
      "files": 6, "approaches": 2, "architectural": True, "scope_clear": False, "stack_trace": False},
-    {"id": "r6", "text": "Restructure the monolith into services",
+    {"id": "r6", "text": "Split the order platform into separately deployed services",
      "files": 120, "approaches": 3, "architectural": True, "scope_clear": False, "stack_trace": False},
     {"id": "r7", "text": "Make the export faster (no profile, no trace, no target)",
      "files": 4, "approaches": 2, "architectural": False, "scope_clear": False, "stack_trace": False},
@@ -30,11 +30,11 @@ REQUESTS: list[dict] = [
 
 # Tasks for the rework cost model: (id, text, files, estimated probability that the first approach is wrong).
 TASKS: list[tuple[str, str, int, float]] = [
-    ("t1", "Add a date validation conditional", 1, 0.02),
+    ("t1", "Reject future invoice dates (one check)", 1, 0.02),
     ("t2", "Fix a bug from a stack trace", 1, 0.05),
     ("t3", "Rename a helper in three modules", 3, 0.10),
     ("t4", "Migrate a library across 45 files, two designs possible", 45, 0.50),
-    ("t5", "Split a monolith into services", 120, 0.70),
+    ("t5", "Break the order platform into deployable services", 120, 0.70),
 ]
 
 # Phases of a multi-phase task for the context-budget simulator: (name, tokens added to the main context if done inline).

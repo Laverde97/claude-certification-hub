@@ -146,7 +146,7 @@ def test_error_result_carries_failure_attempt_and_partial_results():
 
 def test_antipattern_comparison():
     r = ex5_antipatterns.compare()
-    assert r["A narrow_decomposition"]["areas_searched"] == 1 and r["A narrow_decomposition"]["synthesis_gaps"] == 3
+    assert r["A narrow_decomposition"]["areas_searched"] == 2 and r["A narrow_decomposition"]["synthesis_gaps"] == 2
     assert r["B assumed_inheritance"]["synthesis_gaps"] == 1
     assert r["C correct"] == {"areas_searched": 4, "subagent_failures": 0, "synthesis_gaps": 0}
 

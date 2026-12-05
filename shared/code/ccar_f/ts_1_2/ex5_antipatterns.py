@@ -2,8 +2,8 @@
 
 Run: python3 -m ccar_f.ts_1_2.ex5_antipatterns
 
-  A. narrow_decomposition  — the coordinator splits "AI in agriculture" into three crop-farming
-                              subtopics; every subagent succeeds, yet coverage is 1 of 4 areas
+  A. narrow_decomposition  — the coordinator reads the question as "what farms produce" and assigns only crops and
+                              livestock; every subagent succeeds, yet two of the four areas are never searched
   B. assumed_inheritance   — the synthesis task says "synthesise the findings above", assuming the
                               subagent can see the coordinator's history; it cannot
   C. correct               — distinct subtopics across areas, findings passed explicitly
@@ -16,17 +16,16 @@ import sys
 from ..ts_1_1.mock_client import TextBlock, Turn
 from .orchestration import TOPICS, Coordinator, Decide, delegate, findings_task, hub_findings, research_team
 
-QUESTION = "What is the impact of AI on agriculture?"
+QUESTION = "How is AI changing agriculture?"
 
 
 def narrow_decomposition() -> list:
-    subtopics = ["crop-yield prediction", "drone imaging", "soil sensors"]  # all inside crop farming
-    # All three go to the crops searcher; its mock ignores the task text, which is enough
-    # here: the point is that no other area was ever assigned.
-    return [Turn([delegate(f"toolu_a{i}", "search_crops", f"Find evidence on AI in {s}.")
-                  for i, s in enumerate(subtopics, 1)], "tool_use"),
+    # The coordinator reads the question as "what farms produce": nobody is asked about
+    # the supply chain or farm labour, so those areas can never reach the report.
+    return [Turn([delegate("toolu_a1", "search_crops", "Find evidence on AI in crops."),
+                  delegate("toolu_a2", "search_livestock", "Find evidence on AI in livestock.")], "tool_use"),
             Decide(lambda h: Turn([delegate("toolu_a9", "synthesis", findings_task("Synthesise.", hub_findings(h)))], "tool_use")),
-            Turn([TextBlock("AI is transforming crop-yield prediction, drone imaging and soil sensors.")], "end_turn")]
+            Turn([TextBlock("AI is used on farms for crops and livestock.")], "end_turn")]
 
 
 def assumed_inheritance() -> list:

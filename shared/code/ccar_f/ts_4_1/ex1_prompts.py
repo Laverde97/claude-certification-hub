@@ -10,9 +10,9 @@ from .fixtures import CASES
 from .reviewer import CONFIDENCE_THRESHOLD, MODES, comment_cases, mean_confidence, score
 
 TITLES = {
-    "vague": "vague: 'check that comments are accurate' (flag anything that looks off)",
-    "confidence": f"confidence: 'be conservative; only report high-confidence findings' (threshold {CONFIDENCE_THRESHOLD})",
-    "explicit": "explicit: 'flag a comment only when its claimed behaviour contradicts the code; report bugs and security issues; skip minor style and local patterns'",
+    "vague": "vague: 'make sure the comments are right' (flag anything that looks off)",
+    "confidence": f"confidence: 'be careful; keep only the findings you are very sure of' (threshold {CONFIDENCE_THRESHOLD})",
+    "explicit": "explicit: 'report a comment only if the code does something other than what it says; report bugs and security holes; never report naming, formatting or house-style choices'",
 }
 
 

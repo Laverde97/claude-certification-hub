@@ -1,4 +1,4 @@
-"""Example 4 — fork-based sessions: divergent approaches from a shared analysis baseline.
+"""Example 4 — forking a session: one analysis done once, then two refactoring ideas tried on separate copies.
 
 Run: python3 -m ccar_f.ts_1_3.ex4_fork_sessions
 

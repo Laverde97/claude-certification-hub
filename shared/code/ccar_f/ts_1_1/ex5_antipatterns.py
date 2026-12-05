@@ -73,7 +73,7 @@ def text_means_final(client) -> str:
         messages.append({"role": "user", "content": _tool_results(r)})
 
 
-# --- Anti-pattern C: an arbitrary iteration cap as the primary stopping mechanism -----------
+# --- Anti-pattern C: a fixed iteration count used as the stop rule -----------
 def cap_as_stop_rule(client, iterations: int = 2) -> str:
     messages = [{"role": "user", "content": QUESTION}]
     r = None

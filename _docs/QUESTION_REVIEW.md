@@ -4,6 +4,10 @@ Review pipeline: `draft` → `structurally-validated` (automated validator) → 
 
 The authoritative per-question trail is the `review_log` field of each question in `shared/data/ccar-f/questions.json`. Every entry records its reviewer type. A `content_hash` ties each review to the exact reviewed text: editing a question resets its status to `draft`.
 
+## Preview originality closure
+
+q-0019, q-0027, q-0051, q-0053, q-0114, q-0188, q-0190 and q-0194 were rewritten and reviewed again by independent agents; all **quality-assured**. **Human-approved: 0.**
+
 ## Pre-publication originality closure — 2026-12-05
 
 q-0022, q-0047, q-0048, q-0052, q-0076, q-0109, q-0147, q-0153, q-0156, q-0157, q-0164, q-0177, q-0181 and q-0188 were rewritten or edited and reviewed again by independent agents; all **quality-assured**. **Human-approved: 0.**

@@ -6,6 +6,7 @@
 - Originality screen extended to every unit and text file (`paraphrase_check.py --all`).
 - Task-statement and lab headings replaced by this project's own descriptions; requirement rows, q-0041 and other questions rewritten after a Spanish originality review.
 - Spanish lesson prose reviewed domain by domain by agents; close wording rewritten in EN and ES.
+- Web preview: bilingual preview banner, noindex, generated progress figures, internal records stripped from the published data; English pages, example code and outputs rewritten where close to the guide.
 - Bilingual README; allowlisted export tool for a public snapshot.
 - Partial-render guard and test-server connection queue (see the test report).
 

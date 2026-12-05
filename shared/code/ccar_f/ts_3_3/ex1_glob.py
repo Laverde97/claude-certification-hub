@@ -23,7 +23,7 @@ CASES: list[tuple[str, str]] = [
     ("terraform/**/*", "terraform/modules/net/vpc.tf"),
     ("terraform/**/*", "terraform"),
     ("terraform/**/*", "infra/terraform/main.tf"),
-    ("src/components/*.tsx", "src/components/Button.tsx"),
+    ("src/components/*.tsx", "src/components/Badge.tsx"),
     ("src/components/*.tsx", "src/components/forms/Field.tsx"),
     ("*.md", "README.md"),
     ("*.md", "docs/guide.md"),

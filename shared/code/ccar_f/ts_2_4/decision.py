@@ -5,8 +5,8 @@ from __future__ import annotations
 def choose_server(need: dict) -> dict:
     """need keys: standard_integration (bool), community_server_exists (bool), team_specific_workflow (bool).
 
-    Rule of thumb from the guide: take an existing community server for a standard integration and keep custom
-    servers for workflows specific to the team. The helper adds the checks a community choice still needs.
+    Rule of thumb from the guide: if many teams need the same integration, reuse a maintained server; build your
+    own only for a workflow nobody else has. The helper adds the checks a community choice still needs.
     """
     reasons: list[str] = []
     if need["team_specific_workflow"]:

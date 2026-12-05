@@ -2,8 +2,8 @@
 
 TEACHING MODEL of judgement, not a product feature. Documented: CLAUDE.md is loaded in every session that includes it (TS 3.1); a
 skill's description is in context and its body loads only when the skill is used (Claude Code skills documentation, re-verified
-2026-11-29). The guide's rule: skills for task-specific workflows invoked on demand, CLAUDE.md for universal standards that are
-always loaded. The personal-variant guidance (use a different name) is the guide's; the shadowing it avoids follows the documented
+2026-11-29). The guide's rule: what everyone must always follow goes in CLAUDE.md; a procedure someone runs only for a
+particular job becomes a skill. The personal-variant guidance (use a different name) is the guide's; the shadowing it avoids follows the documented
 order enterprise > personal > project (X-02).
 
 TEACHING CHOICES: the word counts, and the rule that an instruction with both a universal part and a long procedure is split.

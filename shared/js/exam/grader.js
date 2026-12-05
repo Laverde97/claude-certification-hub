@@ -1,4 +1,4 @@
-// Pure grading and shuffling utilities shared by practice sets and (Phase 4) the simulator.
+// Pure grading and shuffling utilities shared by practice sets and the planned simulator.
 // Options are identified by stable ids, so display order never affects grading.
 
 /** Exact-set grading: correct only if the selected ids equal the correct ids. */

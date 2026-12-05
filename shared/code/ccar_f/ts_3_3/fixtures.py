@@ -110,12 +110,12 @@ BILLING_TEXT = (
 # Example 4: a repository whose tests live at several depths, and four rules that are meant to cover them.
 REPO_FILES: list[str] = [
     "src/index.tsx", "src/cart/Cart.tsx", "src/cart/Cart.test.tsx", "src/checkout/Checkout.tsx",
-    "src/checkout/Checkout.test.tsx", "src/ui/Button.tsx", "src/ui/Button.test.tsx", "packages/api/orders/handler.py",
+    "src/checkout/Checkout.test.tsx", "src/ui/Badge.tsx", "src/ui/Badge.test.tsx", "packages/api/orders/handler.py",
     "terraform/main.tf", "terraform/modules/net/vpc.tf", "README.md",
 ]
-INTENDED_TESTS = ["src/cart/Cart.test.tsx", "src/checkout/Checkout.test.tsx", "src/ui/Button.test.tsx"]
+INTENDED_TESTS = ["src/cart/Cart.test.tsx", "src/checkout/Checkout.test.tsx", "src/ui/Badge.test.tsx"]
 INTENDED_TF = ["terraform/main.tf", "terraform/modules/net/vpc.tf"]
-INTENDED_TSX = ["src/index.tsx", "src/cart/Cart.tsx", "src/checkout/Checkout.tsx", "src/ui/Button.tsx"]
+INTENDED_TSX = ["src/index.tsx", "src/cart/Cart.tsx", "src/checkout/Checkout.tsx", "src/ui/Badge.tsx"]
 
 BROKEN_RULES: list[dict] = [
     {"case": "wrong glob: * does not cross directories", "intended": INTENDED_TESTS,

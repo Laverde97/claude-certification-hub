@@ -1,4 +1,5 @@
-"""A scoped cross-role tool (verify_fact) and the routing of complex cases through the coordinator. Mock data."""
+"""verify_fact: one narrow check the synthesis role may run itself; anything harder goes back through the coordinator.
+Mock data."""
 from __future__ import annotations
 
 FACTS = {

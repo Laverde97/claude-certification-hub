@@ -2,7 +2,7 @@
 
   * `Workflow` runs a Messages-API-style loop over scripted model turns (TS 1.1 mock client)
     and executes tools through `execute()`, where PROGRAMMATIC PREREQUISITES are enforced:
-    `process_refund` is blocked until `get_customer` has returned a verified customer and
+    `process_refund` refuses to run unless this session has already verified the customer through `get_customer` and
     `lookup_order` has returned an order owned by that customer, and it is blocked when the
     amount exceeds the order total or the policy limit an agent may approve (the case must
     be escalated to a human). A blocked call returns a structured `is_error` result naming

@@ -20,7 +20,7 @@ import sys
 from ..ts_1_1.mock_client import TextBlock, Turn
 from .orchestration import TOPICS, Coordinator, Decide, delegate, findings_task, hub_findings, research_team
 
-QUESTION = "What is the impact of AI on agriculture?"
+QUESTION = "How is AI changing agriculture?"
 
 
 def coordinator_script() -> list:

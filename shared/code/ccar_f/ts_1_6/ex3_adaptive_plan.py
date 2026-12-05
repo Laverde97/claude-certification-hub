@@ -2,7 +2,7 @@
 
 Run: python3 -m ccar_f.ts_1_6.ex3_adaptive_plan
 
-Task: "add comprehensive tests to a legacy codebase". There is no fixed list of steps. The
+Task: "put an untested legacy service under tests". There is no fixed list of steps. The
 agent first maps the structure, ranks high-impact areas (churn, incidents, low coverage),
 orders the plan by dependencies, and re-plans when testing `payments` reveals an untested
 `clock` dependency that was not in the initial map.

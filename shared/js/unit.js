@@ -45,7 +45,7 @@ export function unitStatus(state, unit, questionIds = []) {
   return {
     sections, objectives, exercises, criteria,
     studied, exercisesDim, knowledge, competence, mastered,
-    // Back-compat aliases (Phase 1–2 callers): "complete" means content studied, not mastered.
+    // Back-compat aliases (older callers): "complete" means content studied, not mastered.
     fraction: studied.fraction, complete: studied.complete,
   };
 }

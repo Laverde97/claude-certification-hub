@@ -9,9 +9,9 @@ WORLD: dict[str, str] = {
     # ---- the team's repository (committed) ------------------------------------------------------------------
     ".claude/skills/review/SKILL.md": (
         "---\n"
-        "description: Review the changes on the current branch against the team checklist\n"
+        "description: Review this branch's diff for missing tests, unmapped errors and committed secrets\n"
         "---\n"
-        "Review the diff. Check the team checklist: tests added, errors mapped, no secrets.\n"
+        "Review the diff. Look for three things: tests added for new code, every new error mapped, no secrets in the change.\n"
     ),
     ".claude/skills/fix-issue/SKILL.md": (
         "---\n"

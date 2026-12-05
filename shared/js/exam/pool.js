@@ -7,7 +7,7 @@ function eligibilityConfirmed(q) {
   return Boolean(last) && last.checks?.automated === "pass";
 }
 
-/** Pool for the official-format simulator (Phase 4). Never contains complementary items. */
+/** Pool for the official-format simulator (not built yet). Never contains complementary items. */
 export function officialPool(questions) {
   return questions.filter((q) => q.scope === "exam-core" && q.simulator_eligible === true && eligibilityConfirmed(q));
 }

@@ -58,6 +58,46 @@ SCENARIO_HEAD = {
 }
 
 
+PROGRESS_TEXT = {
+    "en": {"domain": "Domain", "built": "Learning units built", "of": "of", "total": "Total",
+           "questions": "Practice questions", "eligible": "Questions marked eligible for the exam simulator (not built yet)",
+           "terms": "Glossary terms", "cards": "Flashcards",
+           "note": "Reviewed by agents only: no human validation. No license has been granted yet."},
+    "es": {"domain": "Dominio", "built": "Unidades de aprendizaje construidas", "of": "de", "total": "Total",
+           "questions": "Preguntas de práctica", "eligible": "Preguntas marcadas como aptas para el simulador de examen (aún no construido)",
+           "terms": "Términos del glosario", "cards": "Flashcards",
+           "note": "Revisado solo por agentes: sin validación humana. Aún no se concede ninguna licencia."},
+}
+
+
+def progress_figures(bp: dict) -> dict:
+    """Counts of what actually exists in shared/data (never hand-written in pages)."""
+    data = SHARED / "data" / "ccar-f"
+    load = lambda name: json.loads((data / name).read_text(encoding="utf-8"))
+    questions = load("questions.json")["questions"]
+    domains = {d["id"]: (sum((data / "units" / f'{t["id"]}.json').exists() for t in d["task_statements"]),
+                         len(d["task_statements"])) for d in bp["domains"]}
+    # Same rule as officialPool() in shared/js/exam/pool.js.
+    eligible = sum(q["scope"] == "exam-core" and q["simulator_eligible"] is True
+                   and bool(q.get("metadata_log")) and q["metadata_log"][-1].get("checks", {}).get("automated") == "pass"
+                   for q in questions)
+    return {"domains": domains, "built": sum(b for b, _ in domains.values()), "total": sum(n for _, n in domains.values()),
+            "questions": len(questions), "eligible": eligible,
+            "terms": len(load("glossary.json")["terms"]), "cards": len(load("flashcards.json")["cards"])}
+
+
+def progress_fragment(lang: str, bp: dict) -> str:
+    fig, t = progress_figures(bp), PROGRESS_TEXT[lang]
+    lines = ["::: {.cch-figures}", "", f'| {t["domain"]} | {t["built"]} |', "|---|---|"]
+    for d in bp["domains"]:
+        built, total = fig["domains"][d["id"]]
+        lines.append(f'| D{d["number"]} · {d[f"title_{lang}"]} | {built} {t["of"]} {total} |')
+    lines += [f'| **{t["total"]}** | **{fig["built"]} {t["of"]} {fig["total"]}** |', ""]
+    lines += [f'- {t[k]}: {fig[k]}' for k in ("questions", "eligible", "terms", "cards")]
+    lines += ["", t["note"], "", ":::"]
+    return "\n".join(lines) + "\n"
+
+
 def generate_includes(lang: str) -> Path:
     """Write language-specific Markdown fragments derived from blueprint.json.
 
@@ -85,6 +125,8 @@ def generate_includes(lang: str) -> Path:
             lines.append(f'- `{t["number"]}` {title}{extra} [p. {t["guide_pages"]}]{{.cch-pill}}')
         lines.append(":::\n")
     (out / "ccar-f-task-statements.md").write_text("\n".join(lines), encoding="utf-8")
+
+    (out / "ccar-f-progress.md").write_text(progress_fragment(lang, bp), encoding="utf-8")
 
     rows = [SCENARIO_HEAD[lang]]
     for s in bp["scenarios"]:
