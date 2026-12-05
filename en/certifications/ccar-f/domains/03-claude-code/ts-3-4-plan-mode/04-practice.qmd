@@ -1,0 +1,188 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 3.4 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 3.4."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: *plan mode* is the permission mode in which Claude explores and writes a plan without editing the source, *direct execution* is making the change without a planning step, and the *Explore subagent* is the read-only built-in subagent that returns a summary.
+
+### Basic 1 — Classify the requests {#ex-basic-1}
+
+Choose plan mode or direct execution for each request, and give the reason in one sentence.
+
+1. "Fix the division by zero in `report.py`; the stack trace ends at line 52."
+2. "Replace the HTTP client library across 52 files; two candidate libraries."
+3. "Add a maximum-length check to one form field."
+4. "Decide between server-sent events and polling for notifications; five files would change."
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Direct execution.** One file, a known cause and place, a clear fix.
+2. **Plan mode.** Many files and two candidate designs: the first edits would commit to a choice nobody has compared.
+3. **Direct execution.** One check in one place: the guide's own example of a simple change.
+4. **Plan mode.** Two approaches with different infrastructure needs, an architectural decision. The count of five files is not the criterion.
+
+The unit's tests build each request with the signals above and assert the classifier's recommendation. The scorer's threshold is a teaching choice; the reasons are the guide's.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — What can Claude do in plan mode? {#ex-basic-2}
+
+Before the plan is approved, say which of these are allowed: (a) read a source file; (b) run `grep -rn "old_logger"` over the repository (a read-only search); (c) edit a source file; (d) write the plan.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a), (b) and (d) are allowed; (c) is not. Plan mode reads, runs shell commands to explore and writes a plan, and does not edit the source until the plan is approved (D-24). The guide's "safe exploration" means that nothing in the source changes, not that no command runs. Shell commands are still checked: a classifier reviews them when auto mode is available, otherwise commands outside the built-in read-only set prompt for approval (X-19, D-24). A read-only `grep` is the easy case.
+
+The unit's tests run these four actions through the plan-mode stand-in.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Is the plan worth its overhead? {#ex-int-1}
+
+Use the cost model of Example 2 for a 30-file migration with two designs. (a) What is the cost of direct execution if the chance of a wrong first approach is 0.5? (b) What does plan then execute cost? (c) What is the break-even chance? (d) What happens at 0.7, and what do you conclude about the decision?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A wrong approach is noticed after 10 files (a third of 30), so a wrong first approach wastes 10 and reverts 10.
+
+- (a) Direct: 30 + 0.5 × 2 × 10 = **40**.
+- (b) Plan: 30 + 4 units of review + 0.2 × 30 reading = **40**.
+- (c) Break-even: (4 + 6) ÷ 20 = **0.5**.
+- (d) At 0.7, direct costs 30 + 0.7 × 20 = **44**, against 40 for the plan, so planning wins.
+
+The two are equal at 0.5, so the model alone does not decide. The decision depends on the chance, which you judge from the signals: two designs and no comparison push it above 0.5, a well-known pattern pushes it below. The unit's tests assert these four figures. All numbers are teaching choices.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Will the context last? {#ex-int-2}
+
+A task has 6,000 tokens of startup context, 60,000 of discovery, 10,000 of design and 25,000 of implementation, in a window of 100,000 tokens. A good Explore summary costs 2,500 tokens and its delegation prompt 500. Does the task fit when discovery is done inline? And when it is delegated? Where does the inline run stop?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Inline: 6,000 + 60,000 = 66,000 after discovery; 76,000 after design; 101,000 after implementation, which is over 100,000. It **stops in implementation**, over the window by only 1,000 tokens. Delegated: 6,000 + 3,000 = 9,000; 19,000 after design; **44,000** after implementation. It fits with 56,000 to spare.
+
+Note how small the overrun is: a slightly shorter discovery would have let the inline run finish, which is why the symptom is hard to anticipate. The unit's tests run the simulator on these phases. The window and sizes are teaching choices.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Design the workflow {#ex-int-3}
+
+For each task, say which of Explore, plan mode and direct execution you would use, in which order, and why.
+
+1. Replace a deprecated SDK in 80 files; two replacement designs are possible.
+2. Fix a null reference with a stack trace that names the function.
+3. The nightly build became slow, and nobody knows which module is responsible.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Explore, then plan mode, then direct execution of small steps.** Explore maps the 80 files and returns a summary; plan mode compares the two designs and splits the work; each step is then a small, well-scoped change.
+2. **Direct execution.** The place and cause are known. The stack trace settles the "where".
+3. **Explore first.** The problem is discovery, with an unknown location and verbose output. What it finds decides the rest: if one module is at fault and the fix is clear, direct execution; if the fix is a design choice with several options, plan mode.
+
+The unit's tests classify requests 1 and 2 with the signals above (80 files and two approaches: plan mode; one file with a trace: direct execution).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Repair a team's habits {#ex-adv-1}
+
+A team reports five symptoms: (1) every ticket, even typo fixes, starts in plan mode; (2) in migrations they begin editing and, about twenty files in, change the approach and revert; (3) discovery runs in the main conversation and the context is nearly full when implementation starts; (4) the plan from an Explore summary proposes editing files that `CLAUDE.md` forbids; (5) a policy says "use plan mode when more than ten files change". Give the diagnosis, the order of the fixes and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) Plan mode as a habit: it adds a step where nothing is left to discover. (2) Direct execution on a task with several approaches: the rework the guide warns about. (3) Context crowded by inline discovery. (4) Explore starts without `CLAUDE.md` and was not told the constraint. (5) A threshold that the documentation does not give: it fails in both directions.
+
+**Order.** Start with **(2)**, which costs the most: plan the migrations and split the work into steps of a few files. Then **(3)**, which causes the late failures: delegate discovery to Explore and plan from its summary. Then **(4)**: put the constraints in the delegation prompt and check each plan against the written rules. Then **(5)**: replace the number with the criteria and their questions. Last, **(1)**: use direct execution for changes whose cause, place and fix are known.
+
+**Verification.** Migrations have an approved plan before the first edit; the main context after discovery is small; the plan does not touch the forbidden files; decisions state a reason; a typo fix runs without a plan. Check one of each with the classifier of Example 1.
+
+The unit's tests assert that a one-file typo fix is direct execution and that a four-file change with an infrastructure choice is plan mode, which is the case that breaks the ten-file policy.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a task triage assistant {#integrative}
+
+Build a small module, reusing the ideas of `classify.py`, `cost.py`, `context.py` and `workflow.py`:
+
+1. Write a **classifier** that scores a change request on the guide's signals (files, approaches, architectural impact, scope clarity, stack trace) and prints the reasons. Write down which parts come from the guide and which are your choices (the weights, the threshold).
+2. Write a **cost model** of rework for a task, with a break-even chance. Test the cases where planning never pays and where it wins.
+3. Write a **context simulator** for a multi-phase task with inline and delegated discovery, including a delegation whose summary is too large.
+4. Write a **plan-mode session** that allows reading, exploring and writing a plan and denies edits until approval, and an **Explore stand-in** that checks the thoroughness level.
+5. Write a **workflow** that turns an Explore summary into a plan of small steps and classifies each step. Check that the whole task is plan mode and each step is direct execution.
+6. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-3.4"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 3.4 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-3.4"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.4"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.4" data-unit="ts-3.4"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 3.4 when you can, without notes:
+
+- say what plan mode does and does not do before approval, and how a session enters it;
+- apply the guide's criteria (large-scale change, several approaches, architectural decisions, many files) and say why no file count is a documented threshold;
+- choose direct execution for a one-file bug with a clear stack trace and for a single validation conditional, and say when plan mode would be overkill;
+- explain how planning prevents costly rework and when its overhead is not worth paying;
+- use the Explore subagent for verbose discovery, say that it is read-only, starts without `CLAUDE.md` and returns only a summary, and say what a summary leaves out;
+- combine Explore, plan mode and direct execution of small steps;
+- name the anti-patterns and the failure symptoms with the first check and the fix for each.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.4, p. 14 | Official exam guide | Knowledge K1–K4, skills S1–S3 | 2026-11-29 |
+| [Claude Code: permission modes](https://code.claude.com/docs/en/permission-modes), [common workflows](https://code.claude.com/docs/en/common-workflows) and [subagents](https://code.claude.com/docs/en/sub-agents) | Official documentation | Plan mode reads, runs shell commands to explore and writes a plan without editing the source until approval; entering with `Shift+Tab`, `/plan` or `--permission-mode plan`; the approval options; the built-in Explore subagent (read-only, quick, medium or very thorough, starts without `CLAUDE.md`) and the Plan subagent; a subagent works in its own context and returns only its summary; no multi-file or complexity threshold (D-24) | 2026-11-29 |
+| [TS 1.2, context isolation](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) | This hub | Isolation of subagent context; the summary is all the caller knows | 2026-11-29 |
+| [TS 1.3, explicit context](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) | This hub | What a delegation prompt must carry | 2026-11-29 |
+| [TS 3.2, `context: fork`](../ts-3-2-commands-skills/02-fork-and-judgement.qmd#fork) | This hub | Running a skill in a forked context | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope and the criteria. What plan mode does and does not do, how it is entered and approved, the Explore subagent's read-only nature, thoroughness levels and start without `CLAUDE.md`, the Plan subagent and the summary-only return are **docs-backed**; the absence of a documented file-count threshold is stated as a finding of the documentation consulted. Every score, weight, threshold, cost and token figure in the code is a teaching model. The judgement on when each approach wins, the anti-patterns and the failure symptoms are an original explanation.
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="practice"}
+:::

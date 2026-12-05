@@ -1,0 +1,210 @@
+---
+title: "2 · Bifurcación, variantes personales y elección entre un skill y CLAUDE.md"
+subtitle: "TS 3.2 · Qué aísla context: fork y qué no ahorra, cuándo perjudica, ubicación de equipo frente a personal, variantes con un nombre distinto, antipatrones y síntomas de fallo"
+description: "Cómo context: fork ejecuta un skill en un contexto de subagente aparte, cuándo usarlo para salida extensa o exploratoria, cuándo perjudica porque el skill necesita la conversación, por qué el aislamiento no es un ahorro, elegir entre un skill y CLAUDE.md, ubicación de equipo frente a personal, variantes personales con un nombre distinto, antipatrones con sus correcciones y síntomas de fallo."
+body-classes: cch-unit
+---
+
+## context: fork {#fork}
+
+Un *skill* (capacidad empaquetada que Claude Code ejecuta bajo demanda) normalmente se ejecuta **en tu conversación**: el texto del skill, cada archivo que lee y cada resultado de herramienta se suman al contexto en el que sigues trabajando. `context: fork` cambia dónde se ejecuta.
+
+- El cuerpo del skill se convierte en **el *prompt* (la instrucción de entrada) de un subagente nuevo**.
+- El subagente **no recibe el historial de la conversación**.
+- `agent` elige el tipo de subagente; el valor por defecto es general-purpose.
+- **Solo vuelve a tu conversación el resultado del subagente.**
+- Con una bifurcación, `background` vale true por defecto. **La conversación no se bifurca**: el nombre se refiere al subagente, cuyo *prompt* es el cuerpo del skill, sin el historial de la conversación. Con `agent: Explore` la bifurcación adopta el comportamiento del [subagente Explore](../ts-3-4-plan-mode/02-explore-judgement.qmd#explore), que empieza sin CLAUDE.md.
+
+*Rótulo: docs-backed (skills de Claude Code, consultado el 2026-11-29; X-02; algunos detalles vienen de un resumen de la página).* La guía reserva la bifurcación para skills cuyo trabajo genera mucho texto o mucho tanteo que no conviene arrastrar en la sesión principal (guía §6, TS 3.2, p. 13); sus ilustraciones son un análisis del código y una lluvia de ideas, que el Ejemplo 3 modela.
+
+El Ejemplo 3 lo mide con números inventados: las palabras hacen de *tokens*, y el presupuesto de 9.000 palabras no es una cifra del producto.
+
+```text
+== main conversation before: 2400 words; made-up budget 9000
+-- audit-codebase
+  without context: fork main 10580 (+8180)  subagent context     0  turns left in main: 0
+  with context: fork    main  2624 (+ 224)  subagent context  8180  turns left in main: 18
+-- brainstorm-alternatives
+  without context: fork main  3625 (+1225)  subagent context     0  turns left in main: 15
+  with context: fork    main  2584 (+ 184)  subagent context  1225  turns left in main: 18
+```
+
+*Salida real del Ejemplo 3 (abreviada).* La auditoría sin bifurcación agrega 8.180 palabras a la conversación principal y se pasa del presupuesto; con bifurcación agrega 224, el informe corto más la línea que la inició. La lluvia de ideas es menor pero muestra el mismo patrón.
+
+**El aislamiento no es un ahorro.** Las últimas líneas del ejemplo lo dejan claro:
+
+```text
+== the fork keeps 7956 words out of the main context; the work done is the same (8180 words read by the subagent)
+```
+
+El subagente sigue leyendo todo, así que el trabajo total es el mismo. Lo que cambia es **dónde cae**, y por tanto cuánto tiempo sigue siendo útil tu conversación principal y qué tan limpia queda para la pregunta siguiente. Si el problema es el costo del análisis, una bifurcación no ayuda; ayuda acotar el análisis.
+
+Usa `context: fork` cuando se cumplan **todas** estas condiciones:
+
+1. el skill produce mucha salida, o explora y descarta;
+2. necesitas de vuelta la **conclusión**, no el rastro;
+3. el cuerpo del skill, junto con sus argumentos, contiene todo lo que el trabajo necesita.
+
+### Cuándo perjudica bifurcar {#fork-hurts}
+
+La condición 3 es donde fallan las bifurcaciones. **El subagente bifurcado no tiene historial de la conversación**, así que un skill que depende de la conversación se rompe.
+
+```text
+== when fork hurts: the skill needs the conversation
+  fork=False the skill runs in the main conversation; it sees the history: True  warnings: none
+  fork=True  the skill runs in a forked subagent; it sees the history: False  warnings: ['the body refers to the conversation, but the forked subagent starts without it: the result will be about nothing']
+```
+
+*Salida real del Ejemplo 3.* El skill `explain-last-failure` dice «el fallo del que hablamos antes en esta conversación». En la conversación principal funciona. Bifurcado, el subagente recibe esas palabras y nada de lo que señalan, y responderá sobre algo, cualquier cosa, con seguridad. El modelo lo detecta con una heurística de palabras clave (una **decisión didáctica**); la documentación no describe una advertencia así en el producto.
+
+Bifurcar también perjudica en estos casos:
+
+- **Quieres guiar el trabajo.** El rastro que el subagente ocultó es también la parte que habrías corregido. Si vas a querer decir «ese archivo no, este» a mitad de camino, deja el skill en la conversación principal.
+- **El resultado pierde demasiado.** Un informe corto descarta detalle. Si el paso siguiente necesita los detalles, pide que el informe los incluya o no bifurques.
+- **El skill es corto.** Un skill que agrega cuarenta palabras no justifica un segundo contexto.
+
+La corrección cuando un skill necesita un poco de contexto suele ser **pasarlo de forma explícita**: como argumentos o escrito en el cuerpo. El último bloque del Ejemplo 3 muestra tres auditorías seguidas: 26.940 palabras en la conversación principal sin bifurcación y 3.072 con ella. Las bifurcaciones importan más cuando el mismo skill extenso se ejecuta varias veces.
+
+## Skill o CLAUDE.md {#skill-or-claude-md}
+
+Ambos contienen instrucciones. Se diferencian en **cuándo están en el contexto**:
+
+| | CLAUDE.md | Skill |
+|---|---|---|
+| En el contexto | **Siempre**, en toda sesión que incluya el archivo ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading)) | La **descripción** siempre; el **cuerpo** solo cuando se usa el skill |
+| Lo inicia | Nadie: simplemente está | Un desarrollador que escribe el comando |
+| Sirve para | **Estándares universales** | **Flujos de trabajo específicos de una tarea** invocados bajo demanda |
+
+*Rótulo: guide-backed para la división (guía §6, TS 3.2, p. 13); docs-backed para las descripciones en el contexto y los cuerpos al usarse (consultado el 2026-11-29).*
+
+La pregunta que hay que hacerse es: **«¿lo necesita toda sesión, se le ocurra o no a alguien?»** Si sí, es un estándar y va en `CLAUDE.md`. Si es un procedimiento que alguien ejecuta cuando lo necesita, es un skill. El Ejemplo 4 juzga cinco instrucciones:
+
+```text
+  naming      -> CLAUDE.md (project)
+  release     -> skill in .claude/skills/ (committed)
+  my-notes    -> personal skill in ~/.claude/skills/
+  migrations  -> both: a short rule in CLAUDE.md, the procedure as a skill
+  mood        -> nowhere
+  total always in context with this placement: 56 words
+  if everything went into CLAUDE.md: 506 words in every session
+```
+
+*Salida real del Ejemplo 4 (abreviada; los conteos de palabras son inventados).* `migrations` es el caso interesante: «escribe siempre migraciones reversibles» es un estándar, mientras que el procedimiento completo para una migración riesgosa es un flujo de trabajo. **Divídelo:** la regla de una línea en CLAUDE.md, el procedimiento como skill. `mood` («Sé amable») no es universal de una forma comprobable ni un flujo de trabajo: es demasiado vago para actuar sobre él y aun así cuesta contexto.
+
+Una regla que debe cumplirse siempre no debería depender de que alguien invoque un skill, porque las sesiones donde nadie lo pensó no la tendrán. **Igualmente, un procedimiento en CLAUDE.md se paga en todas las sesiones.** Y si algo debe *hacerse cumplir*, ninguno de los dos basta: usa reglas de permisos o *hooks* (TS 3.1 y [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd)).
+
+## Equipo o personal {#team-or-personal}
+
+La ubicación sigue la misma pregunta que en el TS 3.1: quién debe tenerlo y dónde.
+
+| Flujo de trabajo | Ubicación | Por qué |
+|---|---|---|
+| Lista de revisión, procedimiento de lanzamiento, receta para arreglar incidencias | Proyecto: `.claude/skills/` (o `.claude/commands/`), confirmado | Todos necesitan el mismo comportamiento; se revisa como código |
+| Tus notas de reunión diaria, tu propio estilo de revisión | Personal: `~/.claude/skills/` | Solo tuyo; nadie pidió que el equipo lo adoptara |
+| La línea base obligatoria de una organización | Ubicación empresarial | Aplica a todos y tiene más rango que los skills personales y de proyecto del mismo nombre |
+| Un skill que se distribuye para muchos repositorios | *Plugin* (extensión instalable que distribuye skills) | Lleva un espacio de nombres, así que no colisiona |
+
+Dos principios resuelven la mayoría de los casos. **Todo lo que un compañero deba tener está en el repositorio.** Y **un skill confirmado es una decisión del equipo**: cambiarlo cambia el comportamiento de todos, así que los cambios pasan por revisión.
+
+## Variantes personales {#personal-variants}
+
+El `/review` de tu equipo se parece a lo que quieres, pero quieres una versión más estricta. El consejo de la guía es crear una **variante personal en `~/.claude/skills/` con un nombre distinto**, para no afectar a los compañeros (guía §6, TS 3.2, p. 13).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** una variante personal tiene un **nombre distinto**.
+
+**Lo que agrega la precedencia documentada** (consultada el 2026-11-29; X-02): cuando existen skills del mismo nombre en varios niveles, **empresa gana a personal y personal gana a proyecto**. Así que un skill personal llamado `review` **oculta el `review` del equipo solo para ti**. Los compañeros no se ven afectados, porque tu directorio personal no está en el repositorio. Pero dejas de ejecutar la versión del equipo, dejas de recibir sus actualizaciones y tus resultados se alejan de los de tus colegas. Y un skill personal con el nombre de uno empresarial **nunca se ejecuta**. El nombre distinto evita ambas cosas.
+:::
+
+El Ejemplo 4 comprueba cuatro nombres contra el registro:
+
+```text
+== personal variants
+  ~/.claude/skills/review/: shadows the team skill for you only: you silently stop getting the team's version and updates, and your results drift from your teammates'
+  ~/.claude/skills/security-baseline/: never runs: an enterprise skill with this name wins over a personal one
+  ~/.claude/skills/standup/: shadows the team command for you only: you silently stop getting the team's version and updates, and your results drift from your teammates'
+  ~/.claude/skills/release-checklist/: free: nothing else uses this name
+  suggested name for a personal variant of review: review-mine
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Un nombre como `review-strict` te da ambos skills lado a lado. Si tu variante es mejor, **propón el cambio al skill del equipo** mediante un *pull request* en lugar de mantenerlo en privado.
+
+::: {.callout-tip}
+## Cuándo gana la opción contraria
+
+Un skill personal con el mismo nombre es deliberado cuando **quieres** reemplazar el del equipo para ti, por ejemplo mientras pruebas un cambio antes de proponerlo. Entonces hazlo a sabiendas y quítalo después. Lo que falla es la sombra accidental, no la intencional.
+:::
+
+## Antipatrones y sus correcciones {#anti-patterns}
+
+| Antipatrón | Por qué perjudica | Corrección |
+|---|---|---|
+| **Un flujo del equipo solo en tu directorio personal** | Te funciona a ti; todo clon carece de él | Muévelo a `.claude/skills/` o `.claude/commands/` y confírmalo |
+| **Un skill personal del mismo nombre por accidente** | Oculta sin avisar la versión del equipo para ti | Renómbralo (`review-mine`) o bórralo |
+| **Una regla universal escrita como skill** | Falta en las sesiones donde nadie invocó el skill | Muévela a CLAUDE.md o a `.claude/rules/` |
+| **Un procedimiento largo en CLAUDE.md** | Se carga en todas las sesiones | Muévelo a un skill y deja atrás una regla de una línea |
+| **Bifurcar un skill que necesita la conversación** | El subagente nunca ve lo que señala el cuerpo | No lo bifurques, o pasa los datos como argumentos |
+| **Un análisis extenso en la conversación principal** | El contexto se llena de salida que ya no necesitas | `context: fork`, pidiendo un informe corto |
+| **`allowed-tools` como candado** | Las herramientas no listadas aún pueden ejecutarse según los ajustes de permisos | `disallowed-tools` o una regla de permisos para lo que no debe ejecutarse |
+| **Una pista sin marcador, o argumentos sin pista** | La entrada se agrega sin ubicar al final, o nunca se le dice al desarrollador qué escribir | Haz que ambos coincidan; maneja un argumento vacío en el cuerpo |
+| **Un archivo de comando viejo junto al skill que lo reemplazó** | Texto muerto que confunde al próximo lector | Bórralo; el skill gana de todos modos |
+
+## Síntomas de fallo y diagnóstico {#symptoms}
+
+| Síntoma | Causa probable | Primera comprobación |
+|---|---|---|
+| `/review` se comporta distinto para ti y para un compañero | Un skill personal o empresarial con ese nombre oculta al del proyecto | El registro: ganador y archivos ocultos |
+| Editar un archivo de comando viejo no cambia nada | Un skill del mismo nombre gana al archivo de comando | Busca `.claude/skills/<nombre>/` |
+| Un compañero dice que el comando no existe | Vive en una ubicación personal | ¿Está el archivo en el repositorio y confirmado? |
+| Un skill bifurcado responde de forma genérica o sobre nada | El cuerpo se refiere a la conversación, que el subagente nunca recibió | Busca en el cuerpo «arriba», «hablamos» y similares |
+| El contexto está lleno tras un análisis | El skill extenso se ejecutó en la conversación principal | Agrega `context: fork` y pide un informe corto |
+| Se ejecuta una herramienta que no listaste | `allowed-tools` preaprueba y no bloquea las demás | Ajustes de permisos, `disallowed-tools` |
+| Un skill parece ignorar lo que escribió el desarrollador | La entrada llega sin ubicar (se agrega como `ARGUMENTS: <value>`) o fuera de contexto, porque el cuerpo no tiene `$ARGUMENTS` ni `$0` | *Lint*: una pista sin marcador |
+| `/standup` es ambiguo | Un comando del proyecto y uno personal comparten el nombre | Renombra uno |
+
+Empieza siempre por **dónde está el archivo ganador**; la mayoría de estos síntomas son de ubicación y nombre, no de redacción.
+
+## Concepciones erróneas frecuentes {#misconceptions-fork}
+
+- **«Una bifurcación abarata el análisis.»** El subagente hace la misma lectura. Ahorras contexto principal, no trabajo.
+- **«Una bifurcación hereda lo que hemos hablado.»** La documentación dice que el subagente empieza sin el historial.
+- **«Los skills son para texto largo y CLAUDE.md para texto corto.»** El criterio es cuándo debe estar el contenido en el contexto, no su longitud.
+- **«Un skill personal con el mismo nombre es una copia privada.»** Reemplaza la versión del equipo para ti.
+- **«Las instrucciones de un skill se hacen cumplir.»** Como las líneas de CLAUDE.md, son contexto. El cumplimiento viene de las reglas de permisos y los *hooks*.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un skill `/dependency-audit` lee trescientas entradas de *lockfile* y escribe hallazgos. Los ingenieros se quejan de que, tras ejecutarlo dos veces, su sesión pierde el hilo de la tarea en la que estaban. ¿Qué cambias y qué le pides al skill?
+
+Agrega `context: fork` para que la lectura y los hallazgos vivan en un subagente, y pide al cuerpo un **informe corto y estructurado**: eso es lo único que vuelve. El análisis cuesta lo mismo; la conversación principal deja de crecer con él. Si los ingenieros necesitan cuestionar los hallazgos después, pide que el informe lleve la evidencia que necesitarán, porque el rastro no se conserva.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un compañero bifurcó `/explain-bug` y ahora produce consejos genéricos. El cuerpo dice «explica el error a partir del *stack trace* que pegué arriba». Corrígelo.
+
+El *stack trace* estaba en la conversación, que un subagente bifurcado no recibe. O quitas la bifurcación (este skill trata de la conversación) o cambias el skill para que el rastro se **pase como entrada**: por ejemplo `/explain-bug <ruta-al-rastro>` con `$ARGUMENTS` en el cuerpo y un `argument-hint`. La primera opción es más simple; la segunda es la correcta si la salida es larga.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Ubica cada cosa en su lugar: «Nunca uses `any` en TypeScript», «cómo cortar un lanzamiento», «mi propia revisión semanal», «la línea base de seguridad obligatoria de la organización».
+
+`any` es un estándar universal: **CLAUDE.md** (proyecto). El procedimiento de lanzamiento es un flujo del equipo: un **skill del proyecto**, confirmado. Tu revisión semanal es tuya: un **skill personal**. La línea base obligatoria pertenece a la ubicación **empresarial**, donde tiene más rango que los skills personales y de proyecto del mismo nombre.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Copias el `/review` del equipo a `~/.claude/skills/review/` y lo endureces. Dos semanas después el equipo mejora su versión. ¿Qué obtienes y qué debiste hacer?
+
+Obtienes **tu** copia, no la mejora: el skill personal oculta al del equipo para ti. Debiste nombrarlo distinto, por ejemplo `review-mine`, para que existan ambos y el del equipo siga actualizándose. Mejor aún, propón tu endurecimiento como *pull request* contra el skill del equipo si ayuda a todos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 5. Una líder de seguridad dice «este skill nunca debe ejecutar `Bash`» y el autor escribió `allowed-tools: Read, Grep, Edit`. ¿Qué respondes, para el examen y para un despliegue real?
+
+**Examen:** la guía enseña `allowed-tools` como el campo que limita las herramientas durante la ejecución del skill, así que listar las herramientas permitidas es la respuesta esperada. **Despliegue real:** en la documentación actual el campo preaprueba las herramientas listadas y no bloquea `Bash`; agrega `disallowed-tools: Bash` o una regla de permisos. La redacción de la documentación está confirmada textualmente (X-17); y `disallowed-tools` vale solo para el turno, así que una restricción que deba mantenerse en todos los turnos es una regla de permisos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="fork"}
+:::

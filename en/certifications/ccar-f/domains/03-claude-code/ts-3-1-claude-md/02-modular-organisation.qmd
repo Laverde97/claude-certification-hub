@@ -1,0 +1,213 @@
+---
+title: "2 · Modular organisation: imports, rules files and /memory"
+subtitle: "TS 3.1 · Keeping CLAUDE.md small with @ imports and a .claude/rules/ directory, choosing between them, splitting a monolith, and diagnosing what Claude actually loaded"
+description: "How @ imports work (relative paths, four hops, code spans and blocks skipped, approval for external files), selective imports per package, the .claude/rules/ directory as an alternative to a monolithic file, imports versus rules files, a safe procedure for splitting a large CLAUDE.md, the /memory command, and a table of failure symptoms with their diagnosis and fixes."
+body-classes: cch-unit
+---
+
+## The @ import {#imports}
+
+A `CLAUDE.md` can pull in another file with an `@` followed by a path. The imported file is loaded with it. This keeps each file short and lets several `CLAUDE.md` files share one source of truth: a standards document is written once and imported where it applies (guide §6, TS 3.1, p. 12–13).
+
+The rules that matter in practice (docs-backed, [Claude Code memory](https://code.claude.com/docs/en/memory), consulted 2026-11-29):
+
+| Rule | What it means |
+|---|---|
+| **Relative to the importing file** | `@../../docs/standards/api-style.md` inside `packages/api/CLAUDE.md` points at `docs/standards/api-style.md`, whatever directory you launched from |
+| **At most four hops** | A file imports a file that imports a file, up to four levels deep. Anything deeper is not loaded |
+| **Skipped in code spans and code blocks** | An `@path` written inside backticks or a fenced block is text, so you can document the syntax without triggering it |
+| **External imports need approval** | A file outside the project triggers an approval dialog before it is loaded |
+
+Example 2 runs all four rules on a small lab tree:
+
+```text
+== what counts as an import in the lab's CLAUDE.md (line, reference)
+  [(2, 'docs/one.md'), (8, 'docs/not-there.md'), (9, '../shared/notes.md')]
+== expansion, at most 4 hops (external import not approved)
+  hop 0  CLAUDE.md
+  hop 1  docs/one.md
+  hop 2  docs/two.md
+  hop 3  docs/three.md
+  hop 4  docs/four.md
+  skipped @five.md (from docs/four.md): beyond 4 hops
+  skipped @docs/not-there.md (from CLAUDE.md): file not found
+  skipped @../shared/notes.md (from CLAUDE.md): outside the project: waits for approval
+```
+
+*Real output of Example 2 (abridged). The span `` `@docs/ignored-span.md` ``, the fenced line and the address `support@example.org` in the lab's file are not imports, and a missing target is reported instead of failing silently.*
+
+*Label: the four rules are docs-backed. The details of the model are **teaching choices**: a reference needs a `.` or a `/` to count as a path (so `@team` is text), a file imported twice is loaded once, a cycle is cut where it closes (`import cycle: already being loaded`), and the hop count starts at 0 for a file loaded directly.*
+
+### Selective imports per package {#imports-per-package}
+
+The guide's skill is to import **only the standards that are relevant to each package**, using the maintainer's knowledge of the domain. In the unit's repository the standards live in one place (`docs/standards/`) and each package pulls in its own:
+
+```text
+packages/api/CLAUDE.md   ->  @../../docs/standards/api-style.md   @../../docs/standards/errors.md
+packages/web/CLAUDE.md   ->  @../../docs/standards/web-a11y.md
+```
+
+```text
+launched in packages/api: ['docs/standards/api-style.md', 'docs/standards/errors.md']
+launched in packages/web: ['docs/standards/web-a11y.md']
+```
+
+*Real output of Example 2.* The web package never loads the error-mapping rules, and the API package never loads accessibility rules. Compare the two ways to get this wrong:
+
+- **Importing everything everywhere** (a root file that imports every standards file). Each session carries all standards, and the guidance that matters competes with guidance that does not.
+- **Copying the text into each package file.** The copies drift: someone updates `api-style.md` and the pasted version in `packages/api/CLAUDE.md` stays old. An import keeps one source.
+
+Choosing what each package needs is a **judgement that needs domain knowledge**: a maintainer knows that the billing package must follow the error mapping and the idempotency rules, and that the marketing site must not. No tool can infer that from file names.
+
+## The .claude/rules/ directory {#rules-directory}
+
+A second way to avoid a monolith is a **directory of topic files**: `.claude/rules/testing.md`, `.claude/rules/api-conventions.md`, `.claude/rules/deployment.md` (guide §6, TS 3.1, p. 12–13). Documented behaviour (consulted 2026-11-29; discrepancy X-05):
+
+- Rules are **discovered recursively**, so subdirectories such as `.claude/rules/frontend/` work.
+- A rule file **without a `paths` field loads at launch**, like the main file. Nothing has to import it.
+- The same layout exists at the user level, in `~/.claude/rules/`, for personal rules that apply to every project. Symlinks are supported, for example to reuse one directory of rules in several places.
+- Rules **with** a `paths` field load only when Claude works with a matching file. That is **path-specific loading, taught in TS 3.3 (see the [domain map](../index.qmd#task-statements))**; here you only need to know the field exists, and the model reports such files as "path-scoped rule: not loaded at launch".
+
+```text
+.claude/rules/api-docs.md: path-scoped rule: not loaded at launch (TS 3.3)
+```
+
+*Real output of Example 1 (in the "waiting" list).*
+
+A rules directory has two practical benefits over one big file: **each topic has an owner and a history** (a change to deployment rules appears in a small diff of `deployment.md`), and **a person can find a rule by its file name**.
+
+## Imports or rules files? {#imports-vs-rules}
+
+Both break up a large instruction set, and they solve different problems.
+
+| Question | `@` import | `.claude/rules/` file |
+|---|---|---|
+| Must you list it somewhere for it to load? | Yes: some `CLAUDE.md` names it | No: a file without `paths` is found by discovery |
+| Can one document be shared by several `CLAUDE.md` files? | Yes, each imports it | One location; scope comes from where the directory is |
+| Is it tied to one package? | Yes, through the `CLAUDE.md` that imports it | No, unless it uses `paths` (TS 3.3) |
+| Typical use | A standards document that several packages choose from | A topic that applies to the whole repository: testing, security, deployment |
+| Risk | A forgotten import means the file silently does not load | A rule file nobody knows exists; keep names clear |
+
+Neither option lowers the context cost: an imported file loads together with the file that imports it, and a rules file without `paths` loads at launch.
+
+Rule of thumb: **use a rules file for a topic that applies to the whole project, and an import when only some `CLAUDE.md` files need a shared document.** They combine well: a root file with six lines, a rules directory for whole-repository topics, and package files that import the standards of that package.
+
+The guide frames the rules directory as the alternative to a monolithic file, and both are valid. A third path is simply keeping a short `CLAUDE.md` with no splitting at all; for a small project that is the best choice, and splitting 60 lines into five files makes things harder to find.
+
+## Splitting a monolith {#splitting}
+
+When a file has grown past the target (200 lines), split it by topic. The procedure that Example 4 follows is safe because it **checks that nothing is lost**:
+
+1. **Read the file and list its sections.** Headings are the natural cut lines.
+2. **Decide what each section is.** A person makes this choice: which sections are team topics (they become files under `.claude/rules/`), which stay in the main file (a short overview and the commands everyone needs), which are personal (they go to the user file or `CLAUDE.local.md`), and which are secrets (they are deleted).
+3. **Move each topic into its own file**, named after the topic.
+4. **Check the result**: no content line lost, the main file well under the target, and every new file under the target too.
+5. **Verify with `/memory`** that the same instructions are loaded.
+
+```text
+== the monolith: 227 lines (target: under 200; over the target: True)
+  secret-like assignments: [('CLAUDE.md', 226, 'DEPLOY_TOKEN')]
+== after the split
+  CLAUDE.md                              16 lines
+  .claude/rules/testing.md               65 lines
+  .claude/rules/api-conventions.md       64 lines
+  .claude/rules/deployment.md            41 lines
+  .claude/rules/code-style.md            31 lines
+  personal part (move to the user file or CLAUDE.local.md): 4 lines
+  original content lines lost: 0; lines added by the split: ['Topic files live in .claude/rules/: api-conventions.md, code-style.md, deployment.md, testing.md.']
+== launch sees the same instructions as before
+  every non-personal bullet still loaded: True
+```
+
+*Real output of Example 4 (abridged).* Notice what the split does and does not do. **The total instructions loaded at launch are the same**, because rules without `paths` load at launch. The gain is maintainability, not a smaller context. A smaller context comes from the other tools: directory-level files that load on demand, imports chosen per package, and (in TS 3.3) path-scoped rules.
+
+*Label: the splitter is a teaching model of a refactoring, not a Claude Code feature. The section sizes come from a synthetic file.*
+
+**When splitting is the wrong move:** a file that is long because it repeats itself needs editing, not splitting. A file that is long because it contains one 300-line topic needs that topic moved to its own place and then cut down. Example 4 ends by showing that a single topic file of 210 lines is still flagged: splitting does not excuse an unfocused file.
+
+## The /memory command {#memory-command}
+
+The guide's tool for checking which memory files are in play, and for diagnosing behaviour that differs between sessions, is the `/memory` command. It answers the question every configuration problem starts with: *which memory files does this session have?* Use it before theorising.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** answer that `/memory` verifies which memory files are loaded and helps diagnose inconsistent behaviour across sessions (guide §6, TS 3.1, p. 12–13).
+
+**In the current documentation (consulted 2026-11-29; discrepancy X-06):** `/memory` lists the locations of `CLAUDE.md`, `CLAUDE.local.md` and other memory files across user and project scopes, opens a file you select in your editor (creating it if it is missing) and toggles auto memory. The documentation does not describe it as a report of exactly what the current session loaded. In practice, use it to see which files exist and where, then read them and compare.
+:::
+
+Example 3 prints a report that models the idea. **It is a teaching model:** its layout, its "why loaded" column and its "who gets it" column are this unit's own and are not the output of the command.
+
+```text
+Alice /memory: launch directory packages/api
+  scope    path                                 lines  why loaded -> who gets it
+  user     ~/.claude/CLAUDE.md                      4  launch -> only you, all projects, not shared
+  project  CLAUDE.md                                9  launch (parent directory) -> the team, through version control
+  project  packages/api/CLAUDE.md                   4  launch -> the team, through version control
+  project  docs/standards/api-style.md              3  import from packages/api/CLAUDE.md -> the team, through version control
+  not loaded:
+    packages/web/CLAUDE.md: its directory has not been touched yet (loads when a file there is read, written or edited)
+```
+
+*Real output of Example 3 (abridged).* Reading a report like this, you check four things (in the real command, the files and scopes it lists; the rest you confirm by reading them): **is the file you expect in the list**, **at which scope**, **who else has that scope** and **was anything skipped** (a missing import, a path-scoped rule, a directory not yet touched).
+
+## Diagnosing configuration problems {#diagnosis}
+
+The guide asks you to trace why configuration does not reach someone; the typical case is an instruction kept in a user-level file instead of the project's, which a newcomer never receives (guide §6, TS 3.1, p. 13). The method is always the same: **compare what is loaded for the person who gets the behaviour with what is loaded for the person who does not**, and find the file that differs.
+
+| Symptom | Likely cause | How to check | Fix |
+|---|---|---|---|
+| A new teammate does not follow a rule the rest of the team follows | The rule lives in someone's user file or `CLAUDE.local.md` | `/memory` on both machines: the file with the rule is at scope `user` or `local` | Move the rule to the project file or a rules file and commit it |
+| Behaviour differs between two sessions of the same person | A different launch directory, so different files load; or a subdirectory file that has not been touched yet | `/memory` in each session: compare the lists and the launch directory | Put the rule where it loads in both, or launch from the same place |
+| A rule in `packages/web/CLAUDE.md` seems ignored while working in the API package | The file loads only when Claude works in that subtree | `/memory` shows it under "not loaded" | Correct: the rule is for the web package. If the API package also needs it, move it up or import it |
+| An imported standards file has no effect | The import path is wrong (relative to the *importing* file), the file is deeper than four hops, or the import sits inside a code span | `/memory`: the file is not listed. Re-read the path from the importing file's directory | Fix the path, flatten the chain, move the `@` out of backticks |
+| An import to a file outside the project does nothing | It is waiting for approval | The approval dialog, or `/memory`: the file is not listed | Approve it, or copy the content into the repository if the team needs it |
+| A rule file is not loaded at launch | It has a `paths` field, or it is outside `.claude/rules/` | Open the file's header; check the directory | If it should always apply, remove `paths` (TS 3.3 explains when to keep it) |
+| Claude "sometimes" ignores a line | Two files say opposite things, or the line is vague, or the file is so long that the line is lost | `/memory` for contradictions and size; read the lines side by side | Remove one side of the contradiction, make the line specific, shorten the file |
+| The same instruction appears twice | An import and a pasted copy, or two rules files | `/memory` shows both sources | Keep one source and import it |
+
+Example 3's second half applies the first row end to end: it moves the rule into the project standards file and shows that both people now receive it, with the project file as the source.
+
+## Common misconceptions {#misconceptions-modular}
+
+- **"Splitting into rules files reduces the context."** Rules without `paths` load at launch, so the context is the same. The gain is maintenance.
+- **"An import is a link Claude follows when it feels like it."** It is expanded when the file loads, up to four hops, outside code spans and blocks.
+- **"Paths in an import are relative to where I launch Claude."** They are relative to the file that contains the import.
+- **"`/memory` fixes problems."** It shows what is loaded and opens the files. The fix is a change to a file, made by a person.
+- **"More files means better organisation."** For a small project, a short single file is easier to read and maintain.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Your `packages/billing/CLAUDE.md` contains `@docs/standards/idempotency.md`, but the standards file is not loaded when you work in the billing package. The file exists at `docs/standards/idempotency.md`. What do you check first?
+
+The path is resolved relative to the *importing* file, so `@docs/...` points at `packages/billing/docs/standards/idempotency.md`. The path should be `@../../docs/standards/idempotency.md`. Confirm with `/memory`, where the standards file should now appear.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A 260-line CLAUDE.md is split into five rules files without `paths`. A colleague expects each session to start with a smaller context. Is that right?
+
+No. Rules without `paths` load at launch, so the same instructions are loaded; what improved is that each topic has its own file and history. To reduce what loads in sessions that do not need a topic, use directory-level files (loaded when Claude works in that subtree), per-package imports, or path-scoped rules (TS 3.3).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The web and API packages both need the same 15-line security checklist. Import or rules file?
+
+A rules file if the checklist applies to the whole repository (it loads at launch without any import). An import if only some `CLAUDE.md` files should carry it, because each of those names the shared document once and the text lives in one place. Pasting the checklist into both package files is the option to reject: the copies drift.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Two engineers report different behaviour for the same prompt in the same repository. Walk through the diagnosis.
+
+Run `/memory` in both sessions and compare: the launch directory, the scopes and the "not loaded" lists. A file present for one and absent for the other is the cause. The usual culprits are a rule in a user or local file, a different launch directory or a directory-level file that one session has touched and the other has not. Then fix the file, not the session: move the shared rule to project level.
+:::
+
+::: {.callout-tip collapse="true"}
+## 5. A repository has `.claude/rules/security.md` (no `paths`), `packages/ui/CLAUDE.md` importing `@../../docs/a11y.md`, and a lead whose user file says "Always run the linter". A newcomer launches Claude inside `packages/ui`. What loads, what is missing, and how do you confirm it?
+
+The newcomer gets the root `CLAUDE.md` (a parent directory), the security rules (they load at launch), `packages/ui/CLAUDE.md` and the imported `a11y.md`. The linter rule is missing, because it lives in the lead's user file. Confirm with `/memory` on both machines and compare the files each one lists; the fix is to move the rule to the project file or a rules file. Note that nothing about the split between rules and imports changed what is loaded: both load without extra context savings.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="modular"}
+:::

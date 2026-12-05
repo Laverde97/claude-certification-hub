@@ -1,0 +1,206 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 1.1 · Five progressive examples, all runnable offline"
+description: "Five progressive Python implementations of an agentic loop: minimal loop, multiple and parallel tools, error handling and stop reasons, a production-shaped loop, and anti-patterns versus the correct loop."
+body-classes: cch-unit
+---
+
+## Setup and reproducibility {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10 or newer; mock mode uses only the standard library |
+| Optional SDK (live mode only) | `anthropic==2.14.0` (PyPI, verified 2026-11-25); pinned in `shared/code/requirements-live.txt` |
+| Model id used in requests | `claude-opus-5-5` (the official models overview recommends Claude Opus 5.5 as the starting point) |
+| Data | Synthetic: a fictional outdoor-gear shop, *Brisa Outdoor Co.* (`data/store.json`) |
+| Tests | `uv run pytest tests/unit/test_ts11_code.py tests/unit/test_ts11_unit.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_1.ex1_basic_loop      # mock mode: offline, free, deterministic
+```
+
+The **expected output** blocks on this page are not hand-written: the build runs every example and inserts its real output.
+
+::: {.callout-warning}
+## Live mode makes billed API calls
+
+Every example accepts `--live`, which swaps the mock for `anthropic.Anthropic()` and uses your own credentials. This project never runs live mode. If you do, set your key in a local, git-ignored `.env` file, and expect different wording, because real models are not scripted.
+:::
+
+### The mock client {#mock}
+
+`mock_client.py` returns objects with the same attribute names as the SDK's `Message`: `stop_reason`, and `content` blocks with `type`, `id`, `name`, `input` and `text`. The test suite validates every scripted response against `anthropic.types.Message` from the real SDK. The mock also **enforces the main tool-use contract rules**. Every `tool_use` must be answered by exactly one `tool_result` with the same id in the next user turn, with results first. Results cannot answer ids that were never requested, and content cannot be empty. Like the API, it first merges consecutive same-role turns. A broken loop therefore raises the same kind of error the real API returns (HTTP 400). This is a teaching subset of the API's validation, not a full reimplementation. Only the model's *decisions* are scripted; the loop around them is real code.
+
+::: {.callout-note collapse="true"}
+## Source: mock_client.py
+
+{{< include /_generated/code/ccar_f/ts_1_1/mock_client.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: tools.py (tool definitions and implementations)
+
+{{< include /_generated/code/ccar_f/ts_1_1/tools.md >}}
+:::
+
+## Example 1 — the minimal loop {#ex1}
+
+**Goal:** the smallest correct loop, with one tool (skill S1). The entire control flow is decided by `stop_reason`.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex1_basic_loop.md >}}
+
+::: {.callout-tip}
+## Predict before you read on
+
+How many times will the model be called, and what will the history contain when the loop returns? Write down your answer, then compare it with the run below.
+:::
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex1_basic_loop.md >}}
+
+**How the components work together:**
+
+- `messages` is the conversation history. It starts with the user question and grows by two turns per iteration.
+- The assistant turn is appended **before** branching, exactly as returned. This keeps `tool_use` blocks, which the next `tool_result` must reference.
+- On `"tool_use"`, every `tool_use` block is executed and all results go back in **one** user message with the matching `tool_use_id`.
+- On `"end_turn"`, the loop returns. Any other value raises an error rather than guessing. Examples 3 and 4 handle those values properly.
+
+```{mermaid}
+%%| fig-cap: "Example 1 as a sequence: two model calls, one tool call."
+sequenceDiagram
+  participant U as Customer
+  participant App as run_agent
+  participant M as Model (mock)
+  participant T as get_order_status
+  U->>App: Where is my order BR-1042?
+  App->>M: messages = [user]
+  M-->>App: stop_reason=tool_use · toolu_01
+  App->>T: order_id=BR-1042
+  T-->>App: shipped, shipment SH-5501
+  App->>M: messages = [user, assistant, user(tool_result toolu_01)]
+  M-->>App: stop_reason=end_turn · final text
+  App-->>U: Your order BR-1042 has shipped
+```
+
+## Example 2 — several tools and parallel calls {#ex2}
+
+**Goal:** a tool **registry** instead of an if/elif chain, **parallel** tool calls answered in a single message, and a visible case of **model-driven** sequencing (skill S2, knowledge items K2 and K3).
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex2_multi_tool.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex2_multi_tool.md >}}
+
+**What to notice:**
+
+- **Turn 1** contains a preamble *and* a tool call. A loop that treats text as the final answer would stop here (see Example 5).
+- **Turn 2** contains two independent calls. Both results return in one user message, in the order of the calls, and the mock checks it.
+- **Turn 2** also carries a `thinking` block, as current models can. The loop appends it back unchanged because it appends `response.content` as a whole.
+- **Turn 3** depends on the data. The model tracks only the order that has a shipment. Here the script stands in for a decision a real model makes from the tool results; no loop code selects the tool. This is model-driven decision-making.
+
+## Example 3 — errors and every stop_reason {#ex3}
+
+**Goal:** tool failures become information for the model instead of crashes, and each `stop_reason` gets a deliberate branch.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex3_error_handling.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex3_error_handling.md >}}
+
+**Design decisions explained:**
+
+| Situation | Handling | Why |
+|---|---|---|
+| Business or validation failure (unknown order) | `tool_result` with `is_error: true` and an actionable message | The model can explain the problem or ask for a corrected id |
+| Transient failure (timeout) | `is_error: true` plus a hint that retrying may work | The model decides whether to retry, which it does here |
+| Unexpected exception | Generic `is_error` message without internal details | Never crash the run, and never leak stack traces into the context |
+| Unknown tool name | `is_error` result | Every `tool_use` still needs a `tool_result` |
+| `max_tokens` with an incomplete `tool_use` as the last block | Never execute it; do not append the truncated turn; retry the same request with a doubled limit, up to a ceiling | The documented remedy for a truncated `tool_use`; the ceiling is a safeguard |
+| `max_tokens` with truncated text | Return the partial text marked as `truncated` (a caller may ask the model to continue) | Retrying blindly would repeat the cost; the caller decides |
+| `refusal`, `model_context_window_exceeded` | Return an explicit status | Resending unchanged cannot fix them; the caller surfaces them or applies a fallback policy |
+
+## Example 4 — a production-shaped loop {#ex4}
+
+**Goal:** the same loop with the properties a production service needs. Termination still comes **only** from `end_turn`, and safeguards end failed runs with an **explicit status**.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex4_production_loop.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex4_production_loop.md >}}
+
+**Architecture of `AgentLoop`:**
+
+| Component | Responsibility |
+|---|---|
+| Injected `client` and `clock` | The loop can be tested with the mock and a fake clock, and run with the real SDK unchanged. Exception: the per-tool timeout uses real time, because tools run in threads, so its tests use short real sleeps |
+| `Tool` registry | Keeps each schema next to its implementation; unknown names produce `is_error` results |
+| `_run_tools` | Executes parallel calls concurrently under one shared deadline; a call still running at the deadline gets an `is_error` result and the loop does not wait for it; results keep the call order |
+| `LoopBudget` | Model-call, input-token, output-token and wall-clock limits, checked **before** each new call, plus a cap on consecutive failures of the same tool. To bound a single slow model call, also set the SDK's request timeout |
+| `LoopResult` | Status, reason, counters, transcript and trace; callers never parse text to learn what happened |
+| `on_event` / `trace` | Structured events for logging, metrics and debugging |
+
+The runaway scenario simulates a model that keeps re-checking the same order. After four model calls the safeguard trips before a fifth one is made, and the run ends as `needs_human`, keeping the transcript for whoever takes over. It does not return a half-finished answer as if it were complete.
+
+## Example 5 — wrong vs right {#ex5}
+
+**Goal:** show the three termination anti-patterns named in the guide (skill S3) failing on the **same** scripted run, next to the correct loop.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex5_antipatterns.md >}}
+
+::: {.callout-tip}
+## Predict before you read on
+
+For each of loops A–C, at which model call will it stop, and what will it return? Only then read the run.
+:::
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex5_antipatterns.md >}}
+
+| Loop | Stopping rule | What went wrong in the run |
+|---|---|---|
+| A — text sniffing | Stops when the text contains "done", "finished" or "complete" | The model said "Done with the first lookup" mid-task; the loop stopped after 2 of 4 calls and left a `tool_use` unanswered |
+| B — text means final | Stops at the first response with any text | Stopped at the preamble "Let me check your orders." after 1 call |
+| C — cap as stop rule | Runs 2 iterations, then returns the last text | Returned a partial, misleading sentence as if it were the answer. Raising the cap does not fix it: any fixed number is either too short for some task or, when reached, returns mid-task text as if it were the answer |
+| D — correct | Continues on `tool_use`, stops on `end_turn` | Completed after 4 calls with the right answer |
+
+## Current SDK alternative: the tool runner {#tool-runner}
+
+*Current product practice, outside the exam's focus.* The current documentation recommends the SDK's **tool runner** for most applications: `client.beta.messages.tool_runner(...)` with the `@beta_tool` decorator, still in **beta**. It runs this loop for you ([Tool runner](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner); [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consulted 2026-11-25). The docs reserve the manual loop for cases that need custom control, such as human-in-the-loop approval, custom logging or conditional execution. The runner's `max_iterations` option is a **safeguard**, not a termination rule, in the sense of this unit. Even with a runner, you need this unit's mental model to configure it, debug it and reason about its behaviour, and that model is what the exam tests.
+
+## How the examples are tested {#tests}
+
+`tests/unit/test_ts11_code.py` checks:
+
+- **Fidelity to the SDK.** Every scripted response validates as `anthropic.types.Message`; every `stop_reason` belongs to the SDK's `StopReason` type; `tool_result` keys belong to `ToolResultBlockParam`.
+- **The contract.** Missing, duplicate or misplaced results, unknown ids and empty content are rejected, and consecutive same-role turns are merged like the API (`test_consecutive_user_turns_are_merged_like_the_api`).
+- **The behaviour of each example**, including parallel-call pairing, preserved `thinking` blocks, the `max_tokens` retry, terminal stop reasons, budget, time and tool-timeout safeguards, and the anti-pattern comparison.
+- **Determinism.** Every example produces identical output twice.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why does Example 1 append the assistant turn before checking stop_reason?
+
+So that the history always contains the model's turn exactly as returned, whatever happens next. The next request needs the `tool_use` blocks that the `tool_result` blocks refer to, and the final turn also belongs in the transcript.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 3, why is the truncated turn *not* appended before retrying?
+
+Its last block is an incomplete `tool_use`. Appending it would put an invalid tool call into the history, and executing it could run an action with missing arguments. The request is retried unchanged with more output room instead.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What does `AgentLoop.run` return when the model-call budget is exhausted, and why not the last text?
+
+`LoopResult(status="needs_human", text=None, …)`, with the transcript kept. Returning the last text would present unfinished work as an answer and hide the failure from the caller.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="implementation"}
+:::

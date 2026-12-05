@@ -1,0 +1,154 @@
+---
+title: "2 · Falsos positivos y extracción"
+subtitle: "TS 4.2 · Patrones aceptables frente a genuinos, estructuras documentales variadas, valores nulos e inventados, cuándo bastan las instrucciones, antipatrones y diagnóstico"
+description: "Cómo los ejemplos que separan patrones de código aceptables de problemas genuinos reducen los falsos positivos y siguen detectando problemas nuevos, cómo un ejemplo puede generalizar de más, cómo los ejemplos de estructuras documentales variadas reducen los valores nulos e inventados en la extracción, cuándo bastan las instrucciones detalladas por sí solas, y los antipatrones y síntomas de fallo de los prompts few-shot."
+body-classes: cch-unit
+---
+
+## Aceptable frente a genuino {#false-positives}
+
+El [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip) redujo los falsos positivos con una lista de qué informar y una de qué omitir por categoría. Algunos falsos positivos no respetan las categorías. Una excepción silenciada es un error en un lugar y una limpieza correcta en otro; un `assert` es un defecto en código de producción y la comprobación misma en una prueba. Una lista de categorías no puede separarlos, porque el mismo patrón está en los dos lados. Lo que los separa es el **contexto**, y la manera eficiente de dar contexto es un par de ejemplos que se parecen y se juzgan distinto (S3, p. 17 de la guía).
+
+*Etiqueta: respaldado por la guía en cuanto a la habilidad. Los patrones, las características y la verdad de referencia son un ejercicio original y una decisión didáctica.*
+
+El Ejemplo 3 tiene 15 fragmentos: 8 problemas genuinos y 7 patrones aceptables. Un revisor de referencia marca todo fragmento con un patrón sospechoso, así que marca los 15 (precisión 0,53, 7 falsos positivos). Cada ejemplo del *prompt* es un fragmento con un veredicto, la señal que lo volvió aceptable y una razón:
+
+| Fragmento | Veredicto | Por qué |
+|---|---|---|
+| `os.remove(tmp)` dentro de `except FileNotFoundError: pass` | Aceptable | El archivo puede haberse ido ya; nombrar ese error exacto y no hacer nada es la limpieza prevista |
+| `gateway.charge(order)` dentro de `except Exception: pass` | Problema genuino | Una captura amplia sin manejo esconde todo fallo, incluido un cobro fallido |
+| `assert total == 3` en un archivo de prueba | Aceptable | En una prueba, un `assert` es la comprobación misma |
+| `assert request.user.is_staff` en código de producción | Problema genuino | Un `assert` se puede quitar con la opción de optimización del intérprete, así que no es una comprobación de acceso |
+
+Los pares son el punto. Cada ejemplo aceptable va seguido de uno genuino que comparte con él una característica superficial (ambos silencian una excepción, ambos usan `assert`), así que el modelo ve qué **característica** cambia el veredicto: una excepción específica frente a una amplia, un archivo de prueba frente a código de producción.
+
+```text
+== precision and recall by reader (flagged / false positives / missed)
+  no examples: 15 / 7 / 0; precision 0.53; recall 1.00
+  4 examples, read literally: 14 / 6 / 0; precision 0.57; recall 1.00
+  4 examples, read for their cues: 8 / 1 / 1; precision 0.88; recall 0.88
+  5 examples, read for their cues: 9 / 1 / 0; precision 0.89; recall 1.00
+```
+
+*Salida real del Ejemplo 3 (abreviada).* Leídos como una lista de excepciones, cuatro ejemplos quitan un falso positivo: el fragmento que es copia de un ejemplo. Leídos por sus señales, los mismos cuatro quitan seis de los siete falsos positivos, entre ellos fragmentos que los ejemplos nunca mostraron (`except KeyError`, `except ProcessLookupError`, un `assert` en otro archivo de prueba). No se pierde nada genuino que los ejemplos no mencionen: el cargador inseguro, el comando de *shell* construido con entrada, la consulta construida por concatenación, el argumento por defecto mutable y la comparación con `None` se siguen marcando. Esa es la generalización que pide la guía: menos falsos positivos **y** problemas genuinos nuevos todavía detectados.
+
+Un fragmento aceptable sigue marcado: un `print` en un script de línea de comandos. Ningún ejemplo mostró esa familia, y el modelo simulado no adivina. **Los ejemplos quitan los falsos positivos de las familias que muestran.** Una familia nueva de falso positivo es un ejemplo nuevo.
+
+### Un ejemplo que generaliza de más {#overfitting}
+
+La misma ejecución tiene un error que importa más. Con cuatro ejemplos el revisor **pierde** un problema genuino: una escritura a un archivo de facturas dentro de `except OSError: pass`. El fragmento tiene la señal del primer ejemplo aceptable (una excepción específica, un cuerpo que no hace nada) y nada que un ejemplo marque como problema, así que el revisor lo trata como la limpieza del archivo. Es el error opuesto al falso positivo: una escritura perdida es silenciosa.
+
+Esto es **sobreajuste a características superficiales**. Los ejemplos eran consistentes con la regla que el autor quería («una excepción específica cuyo manejo es limpieza prevista») y con una regla más amplia que el autor no quería («una excepción específica y nada en el cuerpo»), y el modelo tomó la más amplia. El arreglo no es quitar el ejemplo, es agregar el **límite** que separa las dos reglas: un quinto ejemplo, `receipt_file.write(data)` dentro de `except OSError: pass`, juzgado problema genuino porque una escritura fallida pierde datos. El fragmento vuelve a marcarse, con 9 marcados, 1 falso positivo y ninguno perdido.
+
+*Etiqueta: explicación original. La regla del modelo simulado sobre qué cuenta como característica distintiva es una decisión didáctica; el comportamiento de un modelo real ante un fragmento no visto tiene que medirse, y por eso la unidad mantiene el conjunto de prueba aparte de los ejemplos.*
+
+Cómo encontrar los ejemplos de límite es un método, no una inspiración. Ejecuta el *prompt* sobre un conjunto etiquetado, enumera los veredictos **equivocados** y para cada uno pregunta qué característica dejaron ambigua los ejemplos. Los veredictos equivocados son los candidatos para el ejemplo siguiente, y el par suele ser «el fragmento que se trató mal, frente al ejemplo con el que se confundió».
+
+## Extracción de documentos variados {#varied-documents}
+
+La extracción falla de otra manera. La tarea es clara y los valores están en el documento; el modelo no los encuentra porque están en un lugar o en una forma para la que el *prompt* no lo preparó (K4, S4). La guía nombra tres variaciones que importan:
+
+- **Dónde vive la cita.** Una cita en el texto como «(Okafor, 2019)» lleva el año en el texto. Una referencia numerada como «[2]» no lleva nada, y el año está en la bibliografía al final.
+- **Dónde vive el método.** En un artículo «n = 48» está en una sección de metodología. En otro, el tamaño de la muestra es una frase en la narrativa: «seguimos a 62 voluntarios».
+- **Cómo se escribe una medida.** «Duration: 90 minutes» es formal. «About an hour and a half», «half an hour» y «a couple of hours» son informales y hay que leerlos como números.
+
+*Etiqueta: respaldado por la guía en cuanto a las variaciones y al uso de ejemplos. Los documentos, los tres campos y las estrategias son un ejercicio original y una decisión didáctica.*
+
+El Ejemplo 4 tiene 12 documentos cortos y tres campos: `sample_size`, `duration_minutes` y `cited_year`. De los 36 campos, 30 tienen un valor en el documento y 6 no. El extractor simulado tiene una pequeña biblioteca de maneras de encontrar cada campo, y con **instrucciones solas** conoce solo la formal de cada uno: el `n = ` de la metodología, la línea `Duration:` y la cita en el texto. Una demostración es un documento con su extracción correcta, y el modelo simulado aprende una estrategia cuando ejecutarla sobre la demostración reproduce el valor demostrado.
+
+El efecto de la variedad de los documentos es la razón para **diversificar** los ejemplos. El Ejemplo 4 compara dos pares de ejemplos: dos en el formato formal, y uno en el formato formal con uno en un formato variado:
+
+```text
+  2 examples, both plain format, required: correct 16/36; null where a value exists 0/30 (0.00); wrong value 14/30 (0.47); fabricated where none exists 6/6 (1.00)
+  2 examples (plain + varied formats), required: correct 30/36; null where a value exists 0/30 (0.00); wrong value 0/30 (0.00); fabricated where none exists 6/6 (1.00)
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Dos ejemplos del mismo formato no agregan nada: el extractor ya conocía ese formato, y el resultado es el mismo que sin ejemplos (16 de 36). Reemplazar uno de ellos por un ejemplo del formato variado, que tiene un tamaño de muestra en la narrativa, una duración informal y una referencia numerada con bibliografía, corrige los 14 valores equivocados: 30 de 36. Los seis que quedan son los campos que no tienen valor en el documento.
+
+## Valores nulos e inventados {#null-fabrication}
+
+Las cifras anteriores muestran dos fallos distintos que necesitan dos arreglos distintos.
+
+```text
+  instructions alone, nullable: correct 22/36; null where a value exists 14/30 (0.47); wrong value 0/30 (0.00); fabricated where none exists 0/6 (0.00)
+  instructions alone, required: correct 16/36; null where a value exists 0/30 (0.00); wrong value 14/30 (0.47); fabricated where none exists 6/6 (1.00)
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Cuando los campos admiten nulos y el formato es desconocido, 14 de 30 campos que tienen valor vuelven **nulos** (0,47), y no se inventa nada. Esa es la extracción vacía o nula de S5. Cuando las instrucciones dicen que cada campo es **obligatorio**, el modelo simulado rellena lo que no encuentra con un valor típico: los nulos desaparecen, los 14 se vuelven **valores equivocados** y los seis campos que el documento no tiene se **inventan** (1,00). Volver obligatorio un campo no hizo que el modelo encontrara el valor; le quitó la manera honesta de decir que no lo encontró.
+
+Dos tipos de ejemplo arreglan los dos tipos de fallo:
+
+- **Ejemplos de cada formato**, como arriba, arreglan los nulos y los valores equivocados: el valor estaba y el modelo aprende dónde mirar.
+- **Un ejemplo en el que la respuesta correcta es nula**, para un documento que no tiene el valor, arregla los valores inventados: el modelo aprende que *null* es una respuesta correcta.
+
+```text
+  3 examples (plain, varied, one with nulls), required: correct 36/36; null where a value exists 0/30 (0.00); wrong value 0/30 (0.00); fabricated where none exists 0/6 (0.00)
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Con el ejemplo formal, el variado y el de nulos, los 36 campos quedan bien. Tres ejemplos, el punto medio del rango de la guía. El resultado es **ordenado porque el modelo simulado es ordenado**: cada documento de prueba usa un formato que algún ejemplo demostró, y un corpus real tendrá formatos que nadie anticipó. La afirmación de la unidad no es que tres ejemplos basten, es que los tres tipos de demostración (el caso formal, el caso variado y el caso ausente) son aquellos cuya ausencia se observa como un fallo específico.
+
+::: {.callout-note}
+## Campos obligatorios y nulos honestos
+
+Si un esquema marca un campo como obligatorio y el documento puede no tenerlo, el esquema y los ejemplos están en conflicto. O permites *null* en el esquema (y muestras un ejemplo de *null*), o le das al campo un valor que diga «no declarado» y lo muestras en un ejemplo. Donde el esquema lo comprueba código, la comprobación no puede distinguir un valor correcto de uno inventado: solo el ejemplo, y una revisión de los resultados contra la fuente, pueden.
+:::
+
+## Cuándo bastan las instrucciones {#when-instructions}
+
+Los ejemplos no son gratis. Cada uno ocupa *tokens* en cada llamada, desplaza otro contexto y hay que mantenerlo cuando cambian el formato o la política. Las instrucciones por sí solas son la mejor opción cuando:
+
+- **La salida tiene una sola forma obvia** y las ejecuciones coinciden sin ejemplos. Mide la coincidencia entre ejecuciones antes de agregar nada.
+- **Una regla se puede enunciar como una condición** que dos lectores aplican igual ([TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria)). Una frase que nombra la condición cuesta menos que un ejemplo y es más fácil de revisar.
+- **El formato lo impone un esquema** que rechaza lo que no encaja. Un esquema puede imponer la forma, pero un esquema no decide entre dos valores plausibles ni distingue código aceptable de un problema genuino, y ahí los ejemplos siguen siendo útiles.
+- **Las entradas son tan variadas que tres ejemplos engañarían.** Si los patrones son muchos y cada uno importa, el arreglo correcto puede ser un criterio más estricto o un diseño distinto (un paso de clasificación primero) y no más ejemplos.
+
+*Etiqueta: explicación original. La afirmación de la guía es que los ejemplos son la técnica más eficaz **cuando** las instrucciones detalladas producen resultados inconsistentes; esta sección es la otra mitad, cómo saber que no estás en ese caso.*
+
+## Antipatrones y sus arreglos {#anti-patterns}
+
+| Antipatrón | Qué sale mal | Arreglo |
+|---|---|---|
+| Un ejemplo, copiado | El modelo repite su redacción, su severidad y su longitud en cada entrada | De dos a cuatro ejemplos que difieran en todo lo que debe variar |
+| Ejemplos que comparten un valor | Una severidad, una herramienta o un archivo repetidos se vuelven parte del formato | Un ejemplo por nivel o por elección |
+| Ejemplos que no coinciden en el formato | La salida no coincide en la misma proporción | Renderiza cada ejemplo desde la misma plantilla |
+| La respuesta sin la razón | El modelo coincide con las palabras y falla con una redacción nueva | Agrega la señal que decidió y la alternativa que perdió |
+| Solo los casos enumerados | El primer patrón nuevo se trata como uno viejo, o no se trata | Agrega el ejemplo que aporta la decisión faltante |
+| Una entrada de prueba como ejemplo | La medición se ve mejor de lo que es el *prompt* | Mantén los ejemplos y el conjunto de prueba aparte |
+| Un campo obligatorio, sin ejemplo de *null* | Los valores ausentes se vuelven inventados | Permite *null* y muestra uno |
+| Muchos ejemplos de un solo tipo | El costo sube y no se aprende nada | Agrega un tipo distinto, o detente |
+
+## Síntomas de fallo y diagnóstico {#diagnosis}
+
+| Síntoma | Causa probable | Primera comprobación |
+|---|---|---|
+| Salida casi correcta, unos campos faltan o se reordenan | El formato está subdeterminado | Cuenta cuántos hallazgos cumplen; agrega de dos a cuatro ejemplos en una plantilla |
+| La salida sigue la redacción de un ejemplo | Muy pocos ejemplos, o demasiado parecidos | Compara las salidas con los ejemplos; agrega variedad |
+| Un mismo valor en todas partes (severidad, herramienta, categoría) | Los ejemplos lo comparten | Revisa los valores de los ejemplos |
+| Bien con entradas parecidas a los ejemplos, mal en las demás | Falta el razonamiento, así que los ejemplos se leen como una lista | Agrega señales y razones; prueba una redacción nueva |
+| Un ejemplo arregló un caso y rompió otro | Generalizó de más | Encuentra el fragmento de límite y agrega su par |
+| Quedan falsos positivos de una familia | Ningún ejemplo muestra esa familia | Agrega un par para ella |
+| Nulos donde el valor existe | El formato nunca se mostró | Agrega un ejemplo de ese formato |
+| Valores inventados donde el documento calla | Campo obligatorio, sin ejemplo de *null* | Muestra *null* como respuesta correcta |
+
+## Comprueba lo que entendiste {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un *prompt* de extracción tiene un ejemplo, un artículo limpio con una sección de metodología y una cita en el texto. La mitad de las salidas trae tamaños de muestra nulos. ¿Qué agregas?
+
+Un ejemplo en el que el tamaño de la muestra esté en la narrativa, porque el modelo nunca vio ese formato y por eso no informa nada. Un segundo artículo limpio no agregaría información. Si después de eso los valores ausentes vuelven inventados, agrega uno en el que la respuesta correcta sea nula.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Después de agregar un ejemplo que juzga aceptable `except OSError: pass` para un archivo temporal, un recibo de pago que no se guarda ya no se informa. ¿Qué haces?
+
+No borres el ejemplo: quitaba ruido real. Agrega su límite, un fragmento que tenga la misma superficie (una excepción específica, nada en el cuerpo) en algo cuyo fallo importa, juzgado problema genuino con la razón. Después vuelve a ejecutar el conjunto etiquetado y comprueba que la pérdida desapareció y que los falsos positivos originales siguen fuera.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un *prompt* de formateo obtiene la misma forma en 20 ejecuciones sin ningún ejemplo. Un compañero de equipo quiere agregar cuatro ejemplos «para estar seguros». ¿Lo haces?
+
+No. La medición dice que las instrucciones por sí solas bastan para esta salida, y cada ejemplo cuesta *tokens* en cada llamada y un lugar que hay que mantener en sintonía con el formato. Agrega ejemplos cuando la coincidencia entre ejecuciones baje, y agrégalos de un tipo a la vez.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="precision"}
+:::

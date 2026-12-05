@@ -1,0 +1,76 @@
+---
+title: "TS 1.2 · Orquestación coordinador–subagente"
+subtitle: "Coordinadores y agentes especialistas"
+description: "Unidad de aprendizaje del task statement 1.2 de CCAR-F: arquitectura hub-and-spoke, aislamiento del contexto, papel del coordinador, descomposición de tareas, delegación dinámica, refinamiento iterativo y enrutamiento para la observabilidad y el manejo de errores."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 1 · 27 %]{.cch-pill} [Guía v1.1, pp. 5–6]{.cch-pill} [≈ 3,5 horas]{.cch-pill} [Se apoya en el TS 1.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Algunas tareas son demasiado amplias para el contexto y la atención de un solo agente: revisar un campo de estudio, investigar varios sistemas a la vez o combinar búsqueda, análisis y redacción. La respuesta habitual es un **coordinador** que reparte el trabajo y **subagentes** que se ocupan cada uno de una parte.
+
+Repartir el trabajo trae consigo nuevas formas de fallar:
+- partes de la pregunta que nadie recibió;
+- subagentes a los que les falta información que se suponía que tenían;
+- esfuerzo duplicado;
+- fallos que desaparecen entre agentes.
+
+Esta unidad enseña el patrón que espera el examen, la **orquestación hub-and-spoke**, y el criterio de ingeniería necesario para hacerlo fiable.
+
+Esta unidad da por sabido el bucle agéntico del [TS 1.1](../ts-1-1-agentic-loops/index.qmd): cada coordinador y cada subagente de esta unidad es un bucle de ese tipo.
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías ser capaz de lo siguiente. Marca cada objetivo solo cuando puedas cumplirlo sin consultar apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-1.2"}
+1. Diseñar y justificar una arquitectura hub-and-spoke.
+2. Redactar tareas autocontenidas para subagentes.
+3. Descomponer una pregunta amplia sin vacíos ni solapamientos.
+4. Seleccionar subagentes de forma dinámica.
+5. Tras cada síntesis, buscar ángulos que falten, enviar búsquedas de seguimiento acotadas y parar cuando no falte nada importante o se agoten las rondas.
+6. Decidir cuándo se justifica un diseño multiagente.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| El bucle agéntico: `stop_reason`, `tool_use`/`tool_result`, historial, salvaguardas | [TS 1.1](../ts-1-1-agentic-loops/index.qmd) |
+| Salida estructurada en JSON | JSON básico; el TS 4.3 lo trata a fondo |
+| Python 3.10+ | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro requisitos de conocimiento y cuatro habilidades para el TS 1.2 (guía, pp. 5–6), que aquí se parafrasean.
+
+| ID | Requisito (parafraseado de la guía) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Describir un diseño en estrella (*hub-and-spoke*) en el que un agente principal canaliza todos los intercambios, atiende los fallos y decide a dónde va la información | [Arquitectura](01-architecture.qmd#hub-and-spoke) | 1, 4 | Intermedio 3 | 15, 16 |
+| K2 | Reconocer que un subagente empieza con un contexto en blanco: nada de lo dicho al coordinador le llega si nadie se lo transmite | [Aislamiento del contexto](01-architecture.qmd#context-isolation) | 1, 5 | Básico 2 | 17, 18 |
+| K3 | Explicar de qué responde el agente principal: dividir la petición, repartir el trabajo, reunir lo que regresa y llamar solo a los especialistas que la pregunta necesita | [Papel del coordinador](01-architecture.qmd#coordinator-role), [Selección dinámica](02-orchestration.qmd#dynamic-selection) | 1, 2 | Intermedio 1 | 19, 24 |
+| K4 | Anticipar los vacíos que aparecen cuando un asunto amplio se corta en porciones demasiado delgadas para abarcarlo | [Descomposición estrecha](02-orchestration.qmd#narrow-decomposition) | 5 | Básico 1, Avanzado 1 | 20 |
+| S1 | Construir un coordinador que lea lo que pide cada pregunta y escoja qué agentes ejecutar, en vez de hacer pasar toda petición por todas las etapas | [Selección dinámica](02-orchestration.qmd#dynamic-selection), [Ejemplo 2](03-implementation.qmd#ex2) | 2 | Intermedio 1 | 19, 23 |
+| S2 | Asignar a cada agente de investigación su propio terreno, como un subtema o una clase de fuente distinta, para no repetir esfuerzos | [Reparto del alcance](02-orchestration.qmd#partitioning) | 1, 5 | Intermedio 2 | 21 |
+| S3 | Tras cada síntesis, buscar ángulos que falten, enviar búsquedas de seguimiento acotadas y parar cuando no falte nada importante o se agoten las rondas | [Refinamiento iterativo](02-orchestration.qmd#iterative-refinement), [Ejemplo 3](03-implementation.qmd#ex3) | 3 | Avanzado 1 | 22 |
+| S4 | Hacer del agente principal la única vía entre especialistas, de modo que los intercambios queden registrados, los fallos se traten igual y cada agente vea solo lo que le corresponde | [Hub-and-spoke](01-architecture.qmd#hub-and-spoke), [Ejemplo 4](03-implementation.qmd#ex4) | 4 | Intermedio 3 | 16, 24 |
+{.cch-ks-table}
+
+::: {.callout-note}
+## Alcance del examen frente a documentación actual del producto
+
+La guía describe subagentes creados con la **Task tool**. En el Claude Code actual (versión 2.1.63 y posteriores) y en el Claude Agent SDK, esa herramienta se llama **`Agent`**. Las referencias `Task(...)` en configuraciones y definiciones de agentes siguen funcionando como alias, y la lista de herramientas de `system:init` del SDK todavía muestra `"Task"`. Las respuestas del examen usan el vocabulario de la guía. Consulta [Guía frente a documentación vigente](../../../resources/index.qmd#discrepancies), punto X-01.
+:::
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-1.2"}
+1. [Arquitectura hub-and-spoke](01-architecture.qmd)
+2. [Descomposición, delegación y refinamiento](02-orchestration.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::

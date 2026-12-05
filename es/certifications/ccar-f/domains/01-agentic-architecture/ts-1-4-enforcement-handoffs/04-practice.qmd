@@ -1,0 +1,253 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 1.4 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.4."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — ¿Código o prompt? {#ex-basic-1}
+
+Clasifica cada regla como **impuesta en código** o **guía del prompt**, con una razón:
+
+1. Verificar la identidad de quien llama antes de cualquier reembolso.
+2. Los reembolsos por encima de 500 requieren la intervención de una persona.
+3. Mantener un tono amable.
+4. Sugerir accesorios que encajen con el producto.
+5. No revelar nunca los datos de otro cliente.
+6. Preguntar al cliente antes de cerrar un ticket.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Código.** Una verificación omitida mueve dinero; el ID verificado es un hecho registrado que una compuerta puede comprobar.
+2. **Código.** Un límite numérico es comprobable, y el costo de un error es financiero.
+3. **Prompt.** El tono es un juicio; ningún código puede verificarlo y un error cuesta poco.
+4. **Prompt.** La pertinencia de una sugerencia es un juicio, y nada se rompe si se omite.
+5. **Código.** Una filtración es irreversible. Impónlo limitando cada consulta al ID del cliente verificado, de modo que los datos de otros clientes nunca estén en el contexto del modelo. El prompt puede repetir la regla.
+6. **Depende, normalmente prompt.** Es una cortesía y un juicio. Si el negocio exige consentimiento explícito, regístralo como estado y aplica la compuerta a la acción de cierre.
+
+El patrón: código para las reglas con un hecho comprobable y un error costoso; prompt para el juicio. Las reglas impuestas en código aun así merecen una línea en el prompt, para reducir las llamadas bloqueadas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Escalar o no? {#ex-basic-2}
+
+En cada caso el cliente está verificado y el pedido es suyo. Decide si el agente debe escalar a un agente humano, nombra el desencadenante e indica qué debe contener el traspaso. El límite de reembolso es 500.
+
+1. El cliente quiere un reembolso de 620,00 por un horno dañado (pedido BR-6001).
+2. El cliente quiere un reembolso de 120,00 por una lámpara dañada (pedido BR-6002) y escribe: «Prefiero hablar con una persona».
+3. El cliente pregunta por qué la factura de un vendedor de un marketplace muestra un código tributario distinto. Ninguna de las herramientas del agente puede ver facturas del marketplace.
+4. El cliente quiere un reembolso de 85,00 por una taza dañada (pedido BR-6004). El cliente está verificado, el pedido es suyo y el monto está dentro del total del pedido.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Escalar. Desencadenante: límite de política.** 620,00 supera 500, así que la compuerta bloquea `process_refund`. El traspaso lleva `customer_id`, el problema, la causa raíz (daño confirmado por `lookup_order`), `refund_amount` (620,00), las acciones realizadas y una acción recomendada (aprobar o rechazar).
+2. **Escalar. Desencadenante: solicitud explícita de una persona.** El reembolso está dentro del límite, pero el cliente pidió a un agente humano, así que el límite no es la única razón para escalar. El traspaso lleva los mismos campos, con el reembolso como decisión pendiente: el agente humano puede aprobar 120,00 sin volver a preguntar, y la solicitud misma queda indicada en `issue`.
+3. **Escalar. Desencadenante: el problema no se puede resolver con las herramientas disponibles.** Aquí no hay reembolso, así que `refund_amount` es null; el traspaso lleva el ID del cliente, la pregunta exacta, lo que el agente comprobó, la causa raíz hasta donde se conoce (la factura está fuera de su alcance) y `open_questions` (el tratamiento tributario del vendedor). Inventar una respuesta sería peor.
+4. **No escalar.** Se cumplen todos los prerrequisitos y el monto está dentro del límite, así que la compuerta deja ejecutar `process_refund`. Escalar de todos modos manda trabajo rutinario a una persona y le da al cliente una respuesta más lenta. Se escala por un desencadenante, no por precaución.
+
+El patrón: los tres desencadenantes son un límite superado, una solicitud explícita de una persona y un problema que las herramientas no pueden resolver. Cada escalamiento necesita un resumen validado, porque el agente humano no tiene la transcripción.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Escribir una compuerta de prerrequisitos {#ex-int-1}
+
+Escribe una comprobación de prerrequisitos para `change_email(customer_id, new_email)`. Requiere una **identidad verificada Y un código de un solo uso confirmado en la misma sesión**. Muestra el error estructurado y dos pruebas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class State:
+    verified_customer_id: str | None = None
+    otp_confirmed_for: str | None = None   # customer id the code was confirmed for, this session
+
+def missing_for_change_email(args: dict, state: State) -> list[str]:
+    missing = []
+    if state.verified_customer_id is None:
+        missing.append("verify the customer first (get_customer)")
+    elif state.verified_customer_id != args.get("customer_id"):
+        missing.append("customer_id does not match the verified customer")
+    if args.get("customer_id") is None or state.otp_confirmed_for != args["customer_id"]:
+        missing.append("confirm the one-time code first (confirm_code)")
+    return missing
+
+def execute_change_email(args, state, run):
+    missing = missing_for_change_email(args, state)
+    if missing:
+        return {"blocked": "change_email", "missing_prerequisites": missing,
+                "next_step": "complete the prerequisites, then retry"}, True
+    return run(**args), False
+
+def test_blocked_without_code():
+    ran = []
+    state = State(verified_customer_id="C-1")
+    content, is_error = execute_change_email(
+        {"customer_id": "C-1", "new_email": "a@b.c"}, state, lambda **k: ran.append(k))
+    assert is_error and not ran
+    assert "confirm_code" in content["missing_prerequisites"][0]
+
+def test_allowed_with_both():
+    ran = []
+    state = State(verified_customer_id="C-1", otp_confirmed_for="C-1")
+    _, is_error = execute_change_email(
+        {"customer_id": "C-1", "new_email": "a@b.c"}, state, lambda **k: ran.append(k))
+    assert not is_error and len(ran) == 1
+```
+
+El estado se llena a partir de resultados reales de herramientas, nunca del texto del modelo. El código está ligado al cliente, así que un código confirmado para otra cuenta no cuenta. Las pruebas cubren ambos caminos y comprueban que una llamada bloqueada nunca se ejecuta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Redactar el resumen de traspaso {#ex-int-2}
+
+A partir de este extracto, redacta el JSON del resumen de traspaso e indica qué campos necesita primero el agente humano.
+
+> **Cliente (verificado como C-210):** Mi pedido BR-7001, un horno de 780,00, llegó con la puerta rota. Quiero que me devuelvan el dinero, no un reemplazo.
+> **Agente:** `lookup_order` muestra `damaged=true`, transportista «FastShip». El reembolso supera mi límite de aprobación de 500, así que se lo paso a un colega.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{
+  "customer_id": "C-210",
+  "issue": "BR-7001 (oven) arrived with a cracked door; customer wants a refund, not a replacement",
+  "root_cause": "lookup_order shows damaged=true for BR-7001; carrier FastShip",
+  "actions_taken": ["verified customer with get_customer", "ran lookup_order for BR-7001"],
+  "refund_amount": 780.0,
+  "recommended_action": "approve or decline a refund of 780.00 (above the 500 agent limit)",
+  "open_questions": []
+}
+```
+
+El agente humano necesita primero: `customer_id` (encontrar el caso), `refund_amount` y `recommended_action` (la decisión que debe tomar). `root_cause` respalda esa decisión, y `actions_taken` evita que repita la verificación. Observa que la preferencia del cliente (reembolso, no reemplazo) está en `issue`, así que no se vuelve a preguntar.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Descomponer un mensaje con varios asuntos {#ex-int-3}
+
+Un cliente escribe: «Me cobraron dos veces la factura de marzo, mi paquete lleva dos semanas de retraso y quiero cancelar mi suscripción». Descompónlo, indica qué contexto se comparte y qué se ejecuta en paralelo, y escribe el esquema de la respuesta unificada.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Elementos:** (1) cobro doble, (2) entrega tardía, (3) cancelación de la suscripción.
+
+**Contexto compartido, obtenido una vez:** el registro del cliente y el ID verificado, el estado de la suscripción de la cuenta y la lista de pedidos.
+
+**En paralelo:** la comprobación de facturación de la factura de marzo, el estado del envío del paquete y la comprobación de elegibilidad para la cancelación (plazo de preaviso, cobros pendientes). Leen sistemas independientes.
+
+**Dependencia que vigilar:** la cancelación puede depender del cobro doble. Si el reembolso está pendiente, cancela después de que se liquide, o indica el orden en la respuesta. Si encuentras una dependencia así, ejecuta esos dos elementos en secuencia.
+
+**Esquema de la respuesta unificada:**
+
+1. Reconocer los tres elementos en un solo mensaje.
+2. Cobro doble: hallazgo, acción de reembolso y plazo (escalar si supera el límite).
+3. Entrega tardía: estado del envío y siguiente paso.
+4. Cancelación: confirmar la fecha efectiva y lo que se adeude.
+5. Una línea final con lo que el cliente debe esperar a continuación.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Revisión posterior al incidente {#ex-adv-1}
+
+Un agente reembolsó 2.300 a una persona que llamó sin verificar su identidad, aunque el prompt del sistema decía que primero se verificara al cliente. Encuentra la causa raíz, diseña la corrección (compuerta, escalamiento por umbral y traspaso) e indica qué monitorear.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Causa raíz.** La regla de verificación existía solo como guía del prompt, y una operación financiera exige cumplimiento determinista. El prompt tiene una tasa de fallo distinta de cero, y nada en el código comprobó que `get_customer` hubiera devuelto un ID verificado antes de ejecutar `process_refund`. Una segunda brecha: no había umbral en el código, así que 2.300 no requirió a ninguna persona.
+
+**Corrección.**
+
+- **Compuerta:** en el ejecutor de herramientas, bloquear `process_refund` hasta que el estado registrado muestre un ID de cliente verificado y un pedido que pertenezca a ese cliente. Devolver un resultado `is_error` que nombre el prerrequisito faltante y el siguiente paso.
+- **Escalamiento por umbral:** el límite de política (500) vive en el código o en la configuración. La compuerta bloquea `process_refund` por encima de él (y del total del pedido), y el mensaje indica escalar con un resumen de traspaso.
+- **Traspaso:** el escalamiento lleva un resumen validado (ID del cliente, problema, causa raíz, acciones realizadas, monto del reembolso, acción recomendada).
+- **Conservar la línea del prompt:** reduce las llamadas bloqueadas y explica la regla.
+
+**Monitorear.** Cantidad de llamadas bloqueadas por prerrequisito (un aumento indica que el prompt y el código no coinciden); bucles de la compuerta que llegan al límite de turnos (el error no es accionable); reembolsos por encima del límite que se escalaron; traspasos rechazados por campos faltantes; cualquier reembolso cuyo pedido pertenezca a alguien distinto del cliente verificado (debería ser cero).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un flujo de soporte con imposición y traspaso {#integrative}
+
+Construye un pequeño flujo de soporte reutilizando `workflow.py`:
+
+1. Anota cada regla de negocio de tu flujo como **impuesta en código** o **guía del prompt**, con la razón.
+2. Aplica una compuerta a una herramienta financiera según prerrequisitos registrados (y un umbral), con un error estructurado.
+3. Atiende una solicitud con varios asuntos con una sola obtención de contexto compartido, investigación en paralelo y una resolución.
+4. Escala con un resumen de traspaso validado.
+
+Escribe pruebas sin conexión que muestren que una llamada bloqueada nunca se ejecuta, que una llamada permitida se ejecuta, que los elementos se ejecutan en paralelo y que un resumen incompleto se rechaza. Anota qué reglas dejaste al prompt y por qué.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.4"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 1.4 en escenarios realistas, más la q-0014 del TS 1.1, que también evalúa este task statement. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para practicar con la redacción del examen.
+
+::: {data-cch="practice-set" data-ts="ts-1.4"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.4"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.4" data-unit="ts-1.4"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.4 cuando puedes, sin consultar apuntes:
+
+- explicar la diferencia entre la imposición programática y la guía del prompt, y clasificar una regla;
+- explicar por qué una regla en el prompt no puede ser la única protección cuando se mueve dinero;
+- implementar una compuerta de prerrequisitos que compruebe hechos registrados, bloquee antes de ejecutar y devuelva un error estructurado;
+- comprobar la pertenencia además de la existencia de los datos de los que depende la compuerta;
+- descomponer una solicitud con varios asuntos, obtener el contexto compartido una vez, investigar en paralelo y sintetizar una resolución;
+- redactar un resumen de traspaso con todos los campos obligatorios para un agente humano sin la transcripción, y validarlo en código;
+- diagnosticar un incidente causado por confiar en el prompt donde hacía falta una compuerta;
+- explicar que los turnos del modelo en los ejemplos están guionados y que la ejecución solo con prompt no es una tasa de fallo medida.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.4, p. 7 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3 | 2026-11-25 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Documentación oficial | Resultados de herramienta con error (is_error) | 2026-11-25 |
+| Unidades [TS 1.1](../ts-1-1-agentic-loops/index.qmd), [TS 1.2](../ts-1-2-coordinator-subagent/index.qmd) y [TS 1.3](../ts-1-3-subagent-invocation/index.qmd) | Este hub | El bucle y los resultados de herramientas, la descomposición a cargo de un coordinador, la creación en paralelo | 2026-11-25 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance.
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="practice"}
+:::

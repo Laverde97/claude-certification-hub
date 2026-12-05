@@ -1,0 +1,146 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 2.3 · Role manifests and an audit, a selection mock, constrained and scoped tools, tool_choice semantics and a forced-first pipeline, all offline"
+description: "Python teaching model of tool distribution: role manifests with an audit, scoped versus unscoped selection, load_document versus fetch_url, a scoped verify_fact with coordinator routing, tool_choice semantics with a validator, and a forced-first pipeline, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `catalog.py` (tools, role manifests, audit), `selection.py` (selection mock, illustrative curve), `constrained.py` (`fetch_url`, `load_document`), `scoped.py` (`verify_fact`, routing), `choice.py` (`tool_choice` semantics, validator, documented restrictions), `pipeline.py` (forced-first pipeline) |
+| Data | Synthetic tools, hosts, claims and documents; no network, no model, no API |
+| Tests | `uv run pytest tests/unit/test_ts23_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_3.ex1_manifests_audit
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an agent framework and not Claude. The mock model in `choice.py` returns what a scripted *intent* says, adjusted by the semantics of `tool_choice`; the intents are assumptions about behaviour that can happen. The preference order in `selection.py` encodes one idea (a visible, plausible tool gets picked). The curve of assumed selection errors (a base of 0.02 plus 0.012 for each tool beyond four) is an **illustrative assumption, not a measurement**. The limit of five tools per manifest, one cross-role tool per role, and the three-document pipeline are also teaching choices.
+
+The tests prove structure: the role manifests pass the audit and the full set does not; scoped manifests remove the misuse in the mock and route the out-of-role task; `load_document` rejects each listed input where `fetch_url` accepts them; `verify_fact` serves the simple case and everything else is handed to the coordinator; each `tool_choice` value behaves as defined and the validator flags responses that break it; forcing the first call fixes the order where `auto` and `any` do not; forcing every turn never finishes; and the documented restrictions are reproduced. They say nothing about how often a real model would misuse a tool.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: catalog.py (tools, manifests and the audit)
+
+{{< include /_generated/code/ccar_f/ts_2_3/catalog.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: selection.py (the selection mock)
+
+{{< include /_generated/code/ccar_f/ts_2_3/selection.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: constrained.py (generic and constrained tools)
+
+{{< include /_generated/code/ccar_f/ts_2_3/constrained.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: scoped.py (the scoped cross-role tool and routing)
+
+{{< include /_generated/code/ccar_f/ts_2_3/scoped.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: choice.py (tool_choice semantics and validator)
+
+{{< include /_generated/code/ccar_f/ts_2_3/choice.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: pipeline.py (the forced-first pipeline)
+
+{{< include /_generated/code/ccar_f/ts_2_3/pipeline.md >}}
+:::
+
+## Example 1 — role manifests and an audit {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex1_manifests_audit.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex1_manifests_audit.md >}}
+
+**What to notice:**
+
+- The four role manifests have two to four tools each and no findings. `load_document` appears in two manifests; it is declared cross-role for the search agent, which is why it passes.
+- The same synthesis agent given all thirteen tools gets eleven findings: eight out-of-role tools, two generic tools (`fetch_url`, `run_shell`, which has no home role and so appears only as generic) and a size warning against the assumed maximum of five.
+- The last manifest looks scoped and is not. It has three findings: `fetch_url` twice (it is generic, and it belongs to the search agent), and `load_document`, which is declared cross-role for the search agent but not for synthesis. `verify_fact` passes because it is declared for synthesis.
+- The audit checks scope, not wording. A manifest can pass and still contain two tools with overlapping descriptions.
+
+## Example 2 — scoped and unscoped selection {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex2_selection.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex2_selection.md >}}
+
+**What to notice:**
+
+- With scoped manifests: `ok=5, routed=1`. Task `t5` (the synthesis agent needs a quotation from a PDF) has no tool to call and is routed to the coordinator.
+- With every tool for every agent: `ok=3, misuse=2, wrong-tool=1`; the two misuses are `t4` and `t5`, as in the table on page 1, and `t2` shows the generic `fetch_url` where `load_document` was right.
+- `wrong-tool` and `misuse` are different failures. The first is a tool inside the role chosen badly; the second is a tool outside it.
+- The final block is **an assumption**: `4` tools give `0.020`, `8` give `0.068`, `13` give `0.128`, `30` give `0.332`. The curve exists to show the direction of the argument, not to predict a rate.
+
+## Example 3 — a constrained tool and a scoped cross-role tool {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex3_constrained_and_cross_role.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex3_constrained_and_cross_role.md >}}
+
+**What to notice:**
+
+- `fetch_url` "accepts" all seven URLs, including `file:///etc/passwd` and one with embedded credentials. Nothing in it can say no. (The mock fetches nothing.)
+- `load_document` accepts the one document on an approved host and rejects six, each with a specific reason (the path with `..` is refused as a traversal, not as a non-document). A refusal is a validation error with `isRetryable: false` and a hint (see TS 2.2), so the agent corrects the input or asks the coordinator.
+- Three of the five requests never reach the tool: each is handed to the coordinator with a `reason`. The tool cannot search, so the complex case has to travel; that is the boundary working.
+
+## Example 4 — tool_choice and a forced first step {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex4_tool_choice.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex4_tool_choice.md >}}
+
+**What to notice:**
+
+- Under `any`, the response to a conversational intent is a tool call, `enrich_entities`, which the mock chose only because it had to. Under the forced setting it is `extract_metadata`. Under `auto` and `none` it is text. The validator reports no issue for those four, and an issue for a text reply to `any`.
+- In `auto` mode, `doc-2` jumps to enrichment and `doc-3` calls no tool. In `any` mode, `doc-3` calls a tool but the wrong one first. Only `forced_first` gives the right order for all three, and its turn list shows the choice returning to `auto` after the first turn.
+- `forced_always` repeats `extract_metadata` four times and never finishes.
+- The last block reproduces the documented restrictions: a `400` on `Claude Sonnet 5.5` for a forced choice, a `400` with manual thinking, and no error with adaptive thinking on `Claude Opus 5`. It is a reproduction of what the documentation says, consulted 2026-11-28, not a call.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate adds a new tool, `export_csv`, to the synthesis agent's manifest, and the audit still passes. What can you conclude?
+
+Only that the tool is in a permitted place: the audit checks home role, declared cross-role use, generic tools and size. Whether `export_csv` belongs to synthesis is the question the audit forces you to answer, by giving it a home role. If it was given the synthesis role as its home, a reviewer should still ask whether the role needs it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. You must show a manager that scoping improves reliability. What can Example 2 support, and what can it not?
+
+It supports that, under its scripted preferences, scoped manifests remove the out-of-role calls and route the leftover task. It does not support any rate for Claude. To claim an improvement you would run the real agents on your tasks with each manifest and count the misuse; the curve in the example is an assumption for illustration.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. In your own pipeline, `forced_first` passes every test but the real agent sometimes still calls an enrichment tool first. List what you would check.
+
+Whether the first request really sets the forced `tool_choice` (and not only a later one), whether the request is rejected on the model in use (the documented restrictions) and the code silently falls back to `auto`, whether manual thinking is enabled, and whether the application, not the model, appends the tool result before the second request.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="implementation"}
+:::

@@ -1,0 +1,124 @@
+---
+title: "1 · Descriptions drive tool selection"
+subtitle: "TS 2.1 · What the model reads, what a good description contains, and how overlap causes misrouting"
+description: "Why the tool description is the primary mechanism for tool selection, the parts of a good description, a checklist linter, how overlapping descriptions cause misrouting, a diagnosis table and a self-check."
+body-classes: cch-unit
+---
+
+## Descriptions are the primary mechanism {#primary-mechanism}
+
+When your application sends a request to Claude with tools, each tool is a small definition. The documentation on defining tools lists the fields:
+
+| Field | Role | Required |
+|---|---|---|
+| `name` | The identifier Claude uses to call the tool | Yes |
+| `description` | Plain-language statement of what the tool does and when to use it | Yes; the documentation advises at least three to four sentences |
+| `input_schema` | A JSON Schema for the arguments: names, types, required fields, allowed values | Yes |
+| `input_examples` | Example inputs, validated against the schema | Optional |
+| `strict`, `defer_loading`, `cache_control` | Other optional settings, outside this unit | Optional |
+
+*Label: docs-backed. Source: [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), consulted 2026-11-28.*
+
+Claude does not see your function body, your tests or your team's habits. To decide whether a request calls for a tool, and which one, it has the **name**, the **description**, the **schema** and the conversation. The guide's position (guide §6, TS 2.1, p. 9) is that the description is the primary mechanism for that choice, and the documentation advises at least three to four sentences per tool.
+
+The schema says *how* to call a tool: which fields, which types. It does not say *whether* to call it. Two tools can have identical schemas (both take a string) and different purposes; only the description tells them apart. So when selection goes wrong between similar tools, the first place to look is the description.
+
+**Minimal descriptions are the typical cause.** A description such as "Looks up a store." gives the model something to match "store" against and nothing about what the tool is not for. Put it beside "Looks up stock." and a question about whether a product is available at a particular branch can go either way. The model is not failing; the definitions leave the choice open.
+
+::: {.callout-note}
+## The simulator in this unit is a teaching model
+
+`router.py` scores tools by the words a request shares with each tool's name and description, and reports a tie when the best two scores are close. **This is not how Claude selects tools.** It keeps one property, the one the guide builds on: the description is the main signal, so near-identical descriptions leave nothing to decide with. The margins and weights in the code are teaching assumptions.
+:::
+
+## What a description contains {#anatomy}
+
+A description the guide would call complete says what the tool is for, what goes in and what comes out, and when to prefer it over a neighbour. It also shows the accepted formats, sample requests, awkward cases and where its job ends. As a checklist:
+
+| Part | Question it answers | Example (`check_stock`) |
+|---|---|---|
+| Purpose | What does it do? | "Returns on-hand quantity and next restock date for one product at one store." |
+| Inputs and format | What do I pass, and in what form? | "Input: `sku` in the form SKU-12345 and `store_id` in the form ST-042, taken from find_store or the user." |
+| Example request | What request is this tool for? | "Example request: is SKU-48213 in stock at ST-042?" |
+| Boundary | When this tool, and when a neighbour? | "Use it for product availability, not for store hours or addresses; use find_store for that." |
+| Edge cases | What happens when things go wrong or are missing? | "An unknown SKU returns a not found error; a store that does not carry the product returns quantity 0 with carried: false." |
+
+The two thin descriptions of Example 4, "Looks up a store." and "Looks up stock.", each fail all of the last four rows. After the rewrite the linter reports nothing missing, and each description is five sentences long.
+
+Some judgement goes with the checklist.
+
+- **Say what the tool is not for.** The boundary sentence does the work of separating neighbours. "Use it for X" alone does not stop the model choosing it for Y.
+- **Name the format, not just the field.** A parameter called `store_id` is read as "something that identifies a store", and a city name can look like one. "In the form ST-042, taken from find_store" prevents it. The same detail can also go in the schema (a `pattern`, an `enum`, a description on the property), and the description is where the reason lives.
+- **Be concrete about outputs.** A downstream step, or the model's next decision, depends on what comes back: "returns supported, contradicted or not found, with the deciding passage".
+- **`input_examples` complement the description.** The documentation lists `input_examples` as an optional field of example inputs validated against the schema, costing roughly 100 to 200 tokens each. They show what a well-formed call looks like; they do not replace the sentence that says when to use the tool.
+- **Every sentence costs tokens in every request.** Do not pad. A tool with no similar neighbour needs less boundary text than one with three, but it still needs purpose and input format. When a rule belongs in a workflow ("always verify the customer before a refund"), it belongs in enforcement code, as in [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd), not in a description.
+
+## Linting a description {#lint}
+
+Reviewing descriptions by eye works until a team has thirty tools. `lint_description` in `router.py` is a **checklist** over the five rows above: it looks for each part with simple word patterns and returns what is missing. `lint_overlap` compares every pair of tools and flags those whose names and descriptions share most of their words.
+
+Example 4 shows both. The thin retail pair is missing inputs, example, edge cases and boundary; the rewritten pair misses nothing and does not overlap.
+
+What the linter **cannot** tell you: whether the description is true, whether the boundary is the right one, or whether the model will now choose well. A description can pass every check and still describe the wrong behaviour, or a tool that does not exist. It catches the omissions that are easiest to make and easiest to find; the real test is running realistic requests against the tool set and checking the choices, which is what Example 2 and Example 3 do in miniature.
+
+## Overlap and misrouting {#overlap}
+
+The guide's example is a pair of tools, `analyze_content` and `analyze_document`, with near-identical descriptions. A request to analyse a web page and a request to analyse an attached report both fit either tool. The model must pick, and nothing in the definitions says how.
+
+Example 1 runs this on the teaching router with six requests: web pages, a report to pull figures from, a market study to condense, a claim to check. The result is `correct: 0, WRONG: 0, ambiguous: 6`. The router never prefers one tool, because the two descriptions share 60 % of their words and the only words that would separate the tools are absent.
+
+Notice what this does and does not say. It does not say the model always picks wrongly; with ambiguity it may pick right some of the time, and differently on the next run. **Inconsistency is the symptom**: the same request routed to the web tool on Monday and to the document tool on Tuesday. That is harder to diagnose than a constant error, because a single test passes.
+
+Overlap has several sources, and word-for-word duplication is only one:
+
+- **Generic names.** `analyze_content` and `analyze_document` both promise "analysis"; neither name says what is extracted, from what.
+- **Parallel one-line descriptions.** "Looks up X." and "Looks up Y." differ in one noun.
+- **A broad tool next to a narrow one.** A tool described as "works with any document" overlaps with every tool that works with a particular kind.
+- **Shared vocabulary in the boundary text.** If a description mentions the neighbour's job without a clear instruction, the model can read it as an invitation.
+
+The remedy is not more tools. It is making each tool say what it is for, which is the subject of [the next page](02-boundaries.qmd#rename).
+
+Overlap also grows with the size of the tool set; [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many) covers how many tools each agent should see.
+
+## Common misconceptions {#misconceptions}
+
+- **"A clear name is enough."** The name helps, and a name such as `extract_web_results` is much better than `analyze_content`. But names are short, and the boundary, the input format and the edge cases only fit in the description.
+- **"The schema already says what the tool takes."** It says the types, not the purpose or the boundary. Two tools with the same schema need descriptions that differ.
+- **"A longer description is a better one."** Length is not the measure: "a powerful, flexible tool for any document task" is long and tells the model nothing to choose by. Each sentence should answer one row of the checklist.
+- **"If selection is wrong, tell the model to be careful."** A request to choose carefully adds no information. The definitions have to differ.
+- **"Forcing a tool fixes misrouting."** `tool_choice` can force a particular tool or any tool (the options are `auto`, `any`, `tool` and `none`). Forcing removes the choice rather than improving it, and it sends every request to one tool, including the ones that belong elsewhere. Using it well is [a TS 2.3 topic](../ts-2-3-tool-distribution/02-tool-choice.qmd#options).
+
+## Diagnosing a selection problem {#diagnose}
+
+| Symptom | Likely cause | First diagnostic step |
+|---|---|---|
+| The same kind of request goes to different tools on different runs | Overlapping or near-identical descriptions | Put the two descriptions side by side and look for a sentence that separates them |
+| A tool is called with the wrong kind of value (an email where an ID belongs) | No input format or example in the description | Check whether the description states the format and where the value comes from |
+| A tool is used for jobs it was not built for | No boundary: nothing says what it is not for | Look for "not for" and "use X instead" sentences |
+| Requests are sent to one tool whatever they ask | A system-prompt rule, or a very broad description | Read the system prompt for instructions that name the tool ([next page](02-boundaries.qmd#system-prompt)) |
+| A tool is never chosen | Its description is narrower than the requests, or a neighbour covers its job | Compare the description with real requests that should reach it |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Two tools take the same single string argument. Why can their descriptions still decide which one is chosen?
+
+The schema describes how to call a tool, not whether to call it. With identical schemas, only the descriptions (and names) carry the purpose and the boundary that let the model choose.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Example 1 prints six ambiguous results and no wrong ones. Does that mean misrouting is not a problem here?
+
+No. Ambiguous means the definitions give nothing to decide with, so the real model may choose either tool, and not always the same one. The symptom is inconsistency across runs, which a single correct result can hide.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A description passes the linter. Is it good?
+
+Not necessarily. The linter checks that parts are present with word patterns. It cannot check that the content is true, that the boundary is right or that the model now selects well; that takes testing with realistic requests.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="descriptions"}
+:::

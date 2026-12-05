@@ -1,0 +1,82 @@
+---
+title: "TS 4.2 · Few-shot prompting"
+subtitle: "Teaching by example with few-shot prompts · Format examples, ambiguous-case reasoning, generalisation, false-positive reduction and extraction from varied documents"
+description: "Learning unit for CCAR-F task statement 4.2: why two to four worked examples make a reviewer's output format consistent when detailed instructions alone do not, how examples that show the reasoning for one choice over plausible alternatives let a model generalise to cases nobody listed, how examples that separate acceptable patterns from genuine issues cut false positives, and how examples of varied document structures reduce null and fabricated values in extraction. Includes four mock models, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 4 · 20 %]{.cch-pill} [Guide v1.1, pp. 16–17]{.cch-pill} [≈ 1.5 hours]{.cch-pill} [Builds on TS 4.1 and 3.5]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+A prompt that describes what you want in words leaves decisions open, and a model closes them differently on different runs. [TS 4.1](../ts-4-1-explicit-criteria/index.qmd) made the instruction itself explicit: it named the condition under which a finding is reported and gave one code example per severity level. This unit takes the next step, from a sentence to a **worked example**. A few well-chosen examples in the prompt show the model what the output looks like, which way to decide when two choices are plausible, which patterns to leave alone, and what a correct extraction from an awkward document looks like. The unit teaches the **judgement** behind that: how many examples, which ones, what they must not have in common by accident, and when no example is needed.
+
+- **The format that drifts.** Detailed instructions list the four fields of a finding, and the output still arrives as prose, as a table or with a field missing.
+- **The ambiguous request.** Two tools both seem right, and the prompt does not say which wins or why.
+- **The list of cases.** Examples read as a lookup table fail on the first pattern nobody listed.
+- **The noisy reviewer.** Acceptable patterns are reported next to genuine issues.
+- **The empty field.** A document puts the value somewhere the extractor did not look, and the field comes back null or, worse, invented.
+
+The unit uses four small models that you can run offline: a mock reviewer whose output format depends on the examples in its prompt, a tool selector that reads examples literally or for their reasoning, a code reviewer that learns which features make a pattern acceptable, and an extractor that learns where values hide in documents of different shapes. The way examples are given inside Claude Code (input/output examples, test cases) is [TS 3.5](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#examples); the explicit criteria that examples build on are [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria).
+
+::: {.callout-note}
+## What this unit claims about products
+
+This is a **prompt technique** unit. Everything the guide states (examples are the most effective way to get consistent output when instructions alone are not, examples show ambiguous-case handling, they let the model generalise, they reduce hallucination in extraction) is *guide-backed*. The reasoning, the models and every figure are an *original explanation*. The unit makes no statement about how any Claude model behaves, about any product setting or about any API parameter, so there is no entry in the discrepancy log for it. Every conformance, precision, null and fabrication figure comes from a mock that you can read, and is a **teaching choice**, not a measurement.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-4.2"}
+1. Explain why worked examples make output more consistent than detailed instructions alone, and write two to four examples that show the exact output format (location, issue, severity, suggested fix).
+2. Write examples for an ambiguous case that show the reasoning for choosing one action over plausible alternatives, and explain why that lets a model handle a case nobody listed, where a list of matched cases does not.
+3. Choose how many examples to give and make them diverse enough that the model learns the rule and not an accident of the examples, such as one repeated severity.
+4. Write examples that separate an acceptable code pattern from a genuine issue to reduce false positives while still catching new genuine issues, and recognise when an example generalises too far.
+5. Write examples that show correct extraction from different document structures (inline citation against bibliography, methodology section against embedded detail, informal measurements).
+6. Reduce null and fabricated values in extraction by demonstrating each format and by demonstrating that null is the right answer for an absent field.
+7. Judge when instructions alone suffice, recognise the anti-patterns and failure symptoms of few-shot prompts, and say what to change.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| That a criterion that names a condition beats a vague quality, and that a concrete example per level anchors severity | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) and [severity examples](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#severity) |
+| That concrete input/output examples settle what prose leaves open | [TS 3.5](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#examples) |
+| What a report-and-skip list is | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip) |
+| Precision (the share of reports that are real) and recall (the share of real issues that are reported) | Defined in [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) |
+| Python 3.10+ and basic data classes | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and five skills for TS 4.2 (all on guide p. 17), restated here in other words. The guide gives the number of examples as a range, two to four.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | When long instructions still drift, a few finished examples settle the format faster | [Why examples fix the format](01-formats-and-ambiguity.qmd#consistency) | 1 | Basic 1, Intermediate 1 | 212 |
+| K2 | When the prompt does not say which of two plausible actions wins, a worked example supplies that decision; this applies to routing a request as much as to judging an untested branch | [Showing the reasoning](01-formats-and-ambiguity.qmd#ambiguous) | 2 | Intermediate 2 | 213, 216 |
+| K3 | A few examples can carry judgement over to patterns nobody listed, rather than only matching the cases shown | [Generalising against matching](01-formats-and-ambiguity.qmd#generalise) | 2, 3 | Intermediate 2, Intermediate 3 | 214, 221, 223 (complementary) |
+| K4 | Explain how worked examples discourage invented values when documents state quantities informally or are laid out in unlike ways | [Extraction from varied documents](02-precision-and-extraction.qmd#varied-documents) | 4 | Advanced 1 | 215, 219 |
+| S1 | Pick a few hard cases, between two and four, and in each one say what made the chosen action better than the tempting one | [Showing the reasoning](01-formats-and-ambiguity.qmd#ambiguous) | 2 | Intermediate 2, Advanced 2 | 216, 222 |
+| S2 | Fix the shape of each finding by showing one with its place, problem, seriousness and proposed change | [Why examples fix the format](01-formats-and-ambiguity.qmd#consistency) | 1 | Basic 1, Intermediate 1 | 217 |
+| S3 | Pair a pattern that is fine with a similar one that is a defect, so that the model learns the dividing line rather than a list, and raises fewer false positives | [Acceptable against genuine](02-precision-and-extraction.qmd#false-positives) | 3 | Intermediate 3, Advanced 2 | 218, 221 |
+| S4 | Give examples for documents laid out differently, such as references cited in the text or listed at the end, and methods in their own section or scattered through the prose | [Extraction from varied documents](02-precision-and-extraction.qmd#varied-documents) | 4 | Advanced 1 | 219 |
+| S5 | When required fields come back blank, show examples that find the same fact in differently arranged documents | [Null and invented values](02-precision-and-extraction.qmd#null-fabrication) | 4 | Advanced 1, Advanced 2 | 220 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.2"}
+1. [Formats and ambiguous cases: why examples fix the format, how many and how varied, showing the reasoning, generalising against matching](01-formats-and-ambiguity.qmd)
+2. [False positives and extraction: acceptable against genuine patterns, varied documents, null and invented values, when instructions suffice, anti-patterns and diagnosis](02-precision-and-extraction.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope (worked examples for consistent format, for ambiguous cases and for generalisation, two to four targeted examples, acceptable patterns against genuine issues, varied document structures, and examples against null extraction) comes from the guide (*guide-backed*). The explanations of **why** each works, the four mock models, the cases with their ground truth, the slot tables, the lapse rates, the number-reading rules and the figures in every output are **teaching choices**, labelled where they appear; no figure is a measurement of any model or of any team. The judgement on how many examples and how varied, on when instructions alone suffice, the anti-patterns and the failure symptoms are an **original explanation**.

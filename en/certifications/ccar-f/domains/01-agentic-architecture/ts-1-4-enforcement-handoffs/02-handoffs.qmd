@@ -1,0 +1,114 @@
+---
+title: "2 · Multi-concern requests and handoffs"
+subtitle: "TS 1.4 · Decompose, investigate in parallel, resolve once, and escalate with a summary"
+description: "Decomposing multi-concern customer requests with shared context and parallel investigation, mid-process escalation protocols, structured handoff summaries, diagnosis and trade-offs."
+body-classes: cch-unit
+---
+
+## Multi-concern requests {#multi-concern}
+
+A customer writes: "Order BR-5001 arrived damaged, I moved house, and I never got points for BR-5001." That is three items in one message. Answering them one after another, each in its own reply, produces three partial answers and repeats the same lookups.
+
+The pattern has four steps:
+
+1. **Decompose** the message into distinct items (damaged item, address change, missing points).
+2. **Fetch shared context once.** The customer record is the same for all three, so retrieve it a single time and pass it to every item.
+3. **Investigate the items in parallel.** They are independent, so they can run concurrently (see [TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning) for parallel spawning and [TS 1.2](../ts-1-2-coordinator-subagent/01-architecture.qmd#coordinator-role) for decomposition and delegation by a coordinator).
+4. **Synthesise one resolution.** The customer receives a single reply that covers all items.
+
+```{mermaid}
+%%| fig-cap: "A multi-concern request: shared context is fetched once, the items run in parallel, and one unified resolution is produced; an item above policy goes to escalation."
+flowchart TB
+  Q["Customer message"] --> D["Decompose into items"]
+  D --> C["Fetch customer record once"]
+  C --> I1["Item 1: damaged item"]
+  C --> I2["Item 2: address change"]
+  C --> I3["Item 3: missing points"]
+  I1 --> S["Synthesise one resolution"]
+  I2 --> S
+  I3 --> S
+  I1 -. "above refund limit" .-> H["Escalate with handoff summary"]
+```
+
+Policy thresholds can route an item out of the normal path. In Example 3, order BR-5003 (950.00) is above the 500 limit, so its item resolves to "escalate: above refund limit" instead of a refund.
+
+## Handoff protocols {#handoff-protocols}
+
+A **handoff** transfers a case from the agent to a human mid-process. Escalate when:
+
+- a **policy limit** is exceeded (the refund is above what the agent may approve);
+- the customer **explicitly asks** for a person;
+- the issue is **unresolvable** with the available tools or information.
+
+When to escalate is developed in TS 5.2; this unit owns what the handoff must contain.
+
+The protocol must carry enough for the human to act without starting over: who the customer is, what the issue is, why it happened (root cause analysis), what has already been done, and what the agent recommends. The escalation itself is a decision of the application, which is why the refund threshold belongs in code and is enforced by the gate (Example 2) ([enforcement](01-enforcement.qmd#deterministic-compliance)).
+
+## Handoff summaries {#handoff-summaries}
+
+The human agent **lacks the transcript**. The summary is their only context, so its shape matters.
+
+| Field | Purpose |
+|---|---|
+| `customer_id` | Find the customer without asking again |
+| `issue` | What the customer wants, in one sentence |
+| `root_cause` | What the investigation found |
+| `actions_taken` | What was verified or done, so nothing is repeated |
+| `refund_amount` | The money in question. Required when the issue involves a refund; otherwise null. |
+| `recommended_action` | What the agent suggests the human do |
+| `open_questions` | What is still unknown |
+
+Validate the summary **in code** before sending it. In Example 4 the required fields are `customer_id`, `issue`, `root_cause` and `recommended_action`, plus `refund_amount` whenever the issue involves a refund; a one-line note ("customer wants a refund, see chat") fails with `missing customer_id, missing root_cause, missing recommended_action, missing refund_amount`, and the structured summary passes. (Deciding that money is involved by looking for the word "refund" in `issue` is a simplification of this teaching code; a real system would carry an explicit field.)
+
+Two anti-patterns:
+
+- **Transcript dump.** The human agent must read everything and rebuild the conclusion.
+- **One-line note.** "Customer wants a refund, see chat" tells the human nothing to act on, so they must ask the customer again. Compare the structured summary above, where identity, cause, amount and next step are already filled in.
+
+## Diagnosing failures {#diagnose}
+
+| Symptom | Likely cause | First diagnostic step |
+|---|---|---|
+| An unverified refund was executed | The rule was only in the prompt, or the gate keyed on a model claim | Check the trace: was `get_customer` recorded before `process_refund`? Is there a gate in the executor? |
+| The gate loops until the turn limit | The error does not tell the model how to unblock | Read the blocked result: does it name the missing prerequisite and next step? |
+| The human re-asks the customer everything | Handoff was a transcript or a one-liner | Validate the summary: which required fields were empty? |
+| The customer receives three partial replies | Items answered one by one with no synthesis step | Check whether one final reply is composed after all items finish |
+| A refund went to someone else's order | The gate checked existence, not ownership | Compare the order's owner with the verified customer ID in recorded state |
+
+## Trade-offs {#trade-offs}
+
+| Dimension | Code enforcement | Prompt guidance |
+|---|---|---|
+| Guarantee | A blocked call is never executed | Likely, never certain |
+| Flexibility | Rigid: new cases need code changes | Flexible: the model adapts |
+| Maintenance | Rules in one place, testable | Wording to re-tune as the model changes |
+| User experience | A block costs a turn if the prompt did not prevent it | Smooth when followed |
+
+| Dimension | Parallel investigation | Sequential investigation |
+|---|---|---|
+| Latency | Roughly that of the slowest item | The sum of all items |
+| Dependencies | Only for independent items | Needed when item 2 depends on item 1 |
+| Complexity | Needs shared context and a join step | Simple to reason about |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why fetch the customer record once?
+
+It is shared by every item. Fetching it per item repeats work and could produce inconsistent copies; one fetch is passed to all.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Name three triggers for a mid-process handoff.
+
+A policy limit exceeded, an explicit customer request for a human, and an issue the agent cannot resolve.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Why validate the handoff summary in code?
+
+Because the human has no other context. A missing root cause or recommended action cannot be recovered later, so the application rejects incomplete summaries before they are sent.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="handoffs"}
+:::

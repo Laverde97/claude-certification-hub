@@ -1,0 +1,84 @@
+---
+title: "TS 2.5 · Herramientas integradas: Read, Write, Edit, Bash, Grep y Glob"
+subtitle: "Cómo elegir entre Read, Write, Edit, Bash, Grep y Glob · Qué herramienta responde cada pregunta, cómo se localiza un cambio y cómo entender un código sin leerlo entero"
+description: "Unidad de aprendizaje del task statement 2.5 de CCAR-F: búsqueda por contenido con Grep y por ruta con Glob, Read, Write y Edit y la regla del ancla única, la alternativa de Read más Write, la exploración incremental, el rastreo de una función a través de módulos envoltorio, el conjunto de herramientas por defecto actual, código, ejercicios y once preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 2 · 18 %]{.cch-pill} [Guía v1.1, p. 12]{.cch-pill} [≈ 2,2 horas]{.cch-pill} [Se apoya en el TS 2.1 y el TS 2.4]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Claude Code trabaja sobre un código mediante un conjunto pequeño de herramientas integradas, y buena parte de su comportamiento diario es la suma de elecciones entre ellas. Cada elección es barata cuando es correcta y cara cuando no lo es, y las equivocadas parecen razonables.
+
+- **Buscar en la dimensión equivocada.** Pedirle a Glob «los archivos que mencionan este mensaje» no devuelve nada, porque Glob ve nombres. Pedirle a Grep «todos los archivos de pruebas» devuelve archivos que apenas contienen la palabra. El agente concluye entonces que el código no existe, o lee decenas de archivos para averiguarlo.
+- **Leerlo todo primero.** Cargar cada archivo «para hacerse una idea» gasta la ventana de contexto en archivos que nada tienen que ver con la tarea y entierra los pocos que sí. Entender por pasos cuesta una fracción de eso.
+- **Quedarse en el primer nombre.** Una función rara vez se llama solo por su propio nombre: un paquete la reexporta, una pasarela la renombra al importarla, una función auxiliar la envuelve. Una búsqueda encuentra algunos llamadores y omite el resto, y un cambio hecho con esa evidencia rompe a los demás.
+- **Cambiar un archivo a ciegas.** Una edición dirigida necesita un texto que identifique un solo lugar. Cuando no lo hay, la alternativa (leer el archivo completo y escribirlo de vuelta) funciona, y falla de forma silenciosa y destructiva si la lectura fue parcial.
+
+Esta unidad enseña el **criterio** detrás de esas elecciones, con un pequeño repositorio en memoria que puedes ejecutar. Qué descripciones de herramientas orientan la selección es el [TS 2.1](../ts-2-1-tool-interfaces/index.qmd); cómo compite una herramienta MCP con una integrada es el [TS 2.4](../ts-2-4-mcp-integration/02-discovery-and-resources.qmd#descriptions).
+
+::: {.callout-note}
+## Redacción de la guía y documentación actual
+
+La guía enseña **Grep para contenido, Glob para patrones de ruta, Read y Write para archivos completos, Edit para cambios dirigidos que necesitan un ancla única, y Read más Write cuando Edit no encuentra una** (guía §6, TS 2.5, p. 12). Esta unidad enseña eso para el examen. **La documentación actual de Claude Code (consultada el 2026-11-28) agrega dos condiciones**, registradas como discrepancias X-14 y X-15 y desarrolladas donde se aplican:
+
+- En macOS, Linux y WSL, **Grep y Glob no están en el conjunto de herramientas por defecto**; Claude busca con `find` y `grep` a través de Bash, así que las reglas de permisos y los *hooks* (scripts que la sesión ejecuta en torno a las llamadas a herramientas) ven llamadas de Bash. El criterio (contenido frente a ruta) no cambia; solo cambia la herramienta que lo ejecuta. Véase la [página 1](01-search-tools.qmd#default-tools).
+- **Edit** necesita que su `old_string` aparezca exactamente una vez, salvo que se use una cadena única más larga o `replace_all`, y **siempre se exige una lectura con Read antes de Edit o Write** para Claude Opus 4.6, Claude Haiku 4.5 y modelos anteriores. Véase la [página 2](02-changing-files.qmd#read-rule).
+
+El **repositorio en memoria, el selector, el explorador y los conteos** del código de esta unidad son modelos didácticos. Las reglas de selección son las de la guía; el ajuste de la regla de lectura, los conteos de archivos y de caracteres son **decisiones didácticas o cifras ilustrativas**, rotuladas donde aparecen.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-2.5"}
+1. Elegir entre Grep y Glob para una búsqueda dada preguntando si la respuesta depende de lo que los archivos contienen o de cómo se llaman.
+2. Elegir la herramienta correcta entre Read, Write, Edit y Bash para una tarea, y decir cuándo Bash es la herramienta adecuada y cuándo es un rodeo.
+3. Explicar por qué Edit necesita un ancla que aparezca una sola vez, y predecir qué hace con un ancla que aparece tres veces.
+4. Aplicar con seguridad la alternativa de Read y Write, y reconocer el fallo causado por escribir de vuelta una lectura parcial.
+5. Construir comprensión de un código desconocido de forma incremental, y comparar los archivos y el contexto que usa con una estrategia de leerlo todo.
+6. Rastrear una función a través de reexportaciones, alias y envoltorios listando los nombres con que se expone y buscando cada uno.
+7. Enunciar el conjunto de herramientas por defecto documentado en cada plataforma, qué recupera Grep y Glob, y qué implica para las reglas de permisos y los hooks.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| Cómo una descripción orienta la elección entre herramientas, incluidas las integradas | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Por qué una herramienta integrada puede ganar a una herramienta MCP, y cómo escribir la descripción que lo cambia | [TS 2.4](../ts-2-4-mcp-integration/02-discovery-and-resources.qmd#descriptions) |
+| Python 3.10+ y expresiones regulares al nivel de `\b` y `.*` | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 2.5 (guía p. 12), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Grep sirve para buscar lo que los archivos contienen: nombres de funciones, mensajes de error, líneas de importación | [Grep: buscar por contenido](01-search-tools.qmd#grep) | 1 | Básico 1 | 120, 124, 127, 128, 130 |
+| K2 | Glob sirve para preguntas sobre nombres y ubicación de archivos: todo archivo con una extensión o una forma de nombre | [Glob: coincidir por ruta](01-search-tools.qmd#glob) | 1 | Básico 1 | 121, 128, 130 |
+| K3 | Read y Write manejan un archivo como un todo; Edit cambia un solo lugar, hallado por un texto que aparece una vez | [Read, Write y Edit](02-changing-files.qmd#read-write-edit) | 2 | Básico 2 | 125, 128, 129 |
+| K4 | Conocer la salida cuando el texto de anclaje de Edit aparece más de una vez: leer el archivo entero y volver a escribirlo modificado | [La alternativa Read + Write](02-changing-files.qmd#fallback) | 2 | Intermedio 1 | 122, 126, 129 |
+| S1 | Usar Grep para encontrar todos los llamadores de una función o el origen de un mensaje | [Elegir entre ellas](01-search-tools.qmd#selecting) | 1 | Básico 1, Intermedio 3 | 120, 130 |
+| S2 | Usar Glob para listar archivos que siguen una convención de nombres, como todos los archivos de pruebas de un tipo | [Elegir entre ellas](01-search-tools.qmd#selecting) | 1 | Básico 1, Intermedio 3 | 121, 130 |
+| S3 | Salir de un Edit ambiguo pasando a Read seguido de Write en ese archivo | [La alternativa Read + Write](02-changing-files.qmd#fallback) | 2 | Intermedio 1, Intermedio 3 | 122, 126 |
+| S4 | Ir construyendo la comprensión paso a paso: buscar puntos de entrada, luego leer y seguir las importaciones, en lugar de leerlo todo de entrada | [Construir comprensión de forma incremental](01-search-tools.qmd#incremental) | 3 | Intermedio 2 | 123 |
+| S5 | Rastrear una función a través de módulos envoltorio: listar los nombres con que se exporta y luego buscar cada uno | [Rastrear a través de módulos envoltorio](01-search-tools.qmd#wrappers) | 4 | Avanzado 1 | 124 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.5"}
+1. [Encontrar cosas: Grep, Glob, Bash y exploración incremental](01-search-tools.qmd)
+2. [Cambiar archivos: Read, Write, Edit y la alternativa](02-changing-files.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance proviene de la guía (*guide-backed*). El conjunto de herramientas por defecto por plataforma, las condiciones del ancla única y de la lectura previa a la edición, la base de *ripgrep* de Grep (un programa rápido de búsqueda de texto) y el comportamiento de Glob provienen de la referencia actual de herramientas de Claude Code (*docs-backed*, con fechas en cada página). El criterio sobre cuándo Bash es un rodeo es una **explicación original**. El repositorio, el selector, el explorador y todos los conteos del código son modelos didácticos, y lo que la documentación no afirma se marca como decisión didáctica o supuesto ilustrativo.

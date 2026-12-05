@@ -1,0 +1,231 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 1.7 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 1.7."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Name it so you can find it {#ex-basic-1}
+
+You will investigate intermittent timeouts in a payments service over three days, in the same repository, with other work in between. Write the plan: the CLI commands for each day, what happens if you mistype the name, and how the SDK differs.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Day 1.** Start a named session: `claude -n payments-timeouts` (or start it and run `/rename payments-timeouts`). Naming it at the start means you never have to find it among other conversations.
+
+**Day 2 and day 3.** `claude --resume payments-timeouts`. Do not use `claude --continue` (`-c`): it loads the **most recent conversation in the current directory**, which after other work in between may not be the investigation. If you start the CLI with extra options, such as `--mcp-config`, `--add-dir` or `--allowedTools`, pass them again: resuming restores the messages, tool calls and results, not those flags.
+
+**A typo.** `claude --resume payments-timeout` does not name your session. If a name is ambiguous the CLI opens a picker; in any case, check that the history you see is the investigation before you ask anything. Silently starting a different conversation is the failure to avoid, and the teaching model raises an error that lists the known names (Example 1).
+
+**The SDK.** Resuming by name is a CLI feature. In the SDK, `resume` takes a session **ID**, which you read from `session_id` on the result message, and `continue_conversation` is the counterpart of `--continue`. An application keeps its own table from investigation name to ID.
+
+**Before day 2 and day 3:** the conversation comes back, the filesystem does not; check what changed in the repository (next exercises).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Fork or resume? {#ex-basic-2}
+
+After an hour analysing a checkout service, you want to compare two testing strategies: contract tests against a mock of the payment provider, and integration tests against a sandbox. Choose between resuming one session, forking it and opening a new session, and say why.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Fork the analysed session, once per strategy** (`--fork-session` with `--resume` in the CLI, or `/branch`; `fork_session` with `resume` in the SDK). Each branch starts with the same analysis and has its own new session ID.
+
+- **Not resume twice.** Both strategies would accumulate in one history, and the second would be reasoned about with the first in its context.
+- **Not a new session.** The hour of analysis would be lost or would have to be re-explained.
+
+The branches are independent, so you can compare their conclusions without one contaminating the other. The mechanics of forks are in [TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#forks); what is new here is the use: one shared baseline, divergent approaches. A fork copies the conversation, not the files: if the two strategies edit files, they edit the same working tree.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Write the change notice {#ex-int-1}
+
+Yesterday's session read `auth/session.py`, `auth/login.py` and `api/middleware.py`. This morning `git diff --stat` against yesterday's commit shows:
+
+```text
+ api/routes.py   | 2 +-
+ auth/session.py | 4 ++--
+ docs/README.md  | 6 ++++++
+ 3 files changed, 8 insertions(+), 4 deletions(-)
+```
+
+Write the change notice and say which files the session must re-read.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Only `auth/session.py` is both changed and read by the session. `api/routes.py` and `docs/README.md` changed, but the session never read them, so it holds no stale result about them; they are **new to it** rather than stale.
+
+```text
+Since your last analysis these files changed; re-read only these before answering:
+- auth/session.py (changed)
+Do not rely on your earlier results for those files.
+Changed files you have not read: api/routes.py, docs/README.md
+```
+
+**Re-read:** `auth/session.py`, before answering anything that depends on it; the notice also tells the session not to rely on its earlier results for that file. `auth/login.py` and `api/middleware.py` are unchanged and need no re-read. Mention `api/routes.py` and `docs/README.md` only so the session knows they changed if the question touches them.
+
+What to avoid: "the TTL was lowered" (a paraphrase the session may accept without reading), and "everything may have changed" (it asks for a full re-exploration). One caution: if `auth/session.py` changed a function signature, look at its callers, such as `api/middleware.py`; a short check may justify adding them to the list.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Write the structured summary {#ex-int-2}
+
+A session investigated why invoices round incorrectly. It concluded that `billing/totals.py` rounds each line item and not the total, and that `billing/tax.py` is not involved. Overnight a refactor moved `billing/` to `invoicing/`, merged the rounding logic into one module and renamed most functions. Write the structured summary that starts a new session.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{
+  "goal": "Find why invoices round incorrectly.",
+  "findings_from_previous_session": [
+    "Hypothesis: billing/totals.py rounded each line item instead of the invoice total.",
+    "Hypothesis: billing/tax.py was not involved in the rounding error."
+  ],
+  "files_changed_since": ["billing/ (moved to invoicing/)"],
+  "notes": ["Rounding logic merged into one module", "Most function names changed"],
+  "open_questions": ["Where does the merged rounding logic round: per line or on the total?", "Does tax still play no part?"],
+  "instruction": "Treat earlier findings as hypotheses; verify them against the current code in invoicing/. Do not rely on old paths or function names."
+}
+```
+
+Why this shape: the **goal** and the findings survive, marked as hypotheses so the new session checks them against the code of today; the **changed files** tell it where not to trust old paths; the open questions say what to verify first. What is left out on purpose: the old file contents and tool results, which describe code that no longer exists, and any claim written as settled fact. The model of Example 3 produces the same fields (`goal`, `findings_from_previous_session`, `files_changed_since`, `instruction`); `open_questions` and `notes` are additions you may make.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-int-2"}
+:::
+
+### Advanced 1 — Why was the answer wrong? {#ex-adv-1}
+
+A session resumed on day 2 produced this excerpt:
+
+```text
+[day 1] tool_result  {"read": "config/app.yaml", "sha": "a1b2c3d4e5", "content": "session_timeout: 30"}
+[day 2] user         What is the session timeout in config/app.yaml?
+[day 2] assistant    The session timeout is 30 (config/app.yaml: session_timeout: 30).
+```
+
+The file now says `session_timeout: 15`. Do three things: (1) diagnose; (2) choose the strategy for four scenarios; (3) add a safeguard that records content hashes and checks them before answering.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**(1) Diagnosis.** The answer came from the day-1 tool result. There is no read of `config/app.yaml` on day 2, so the session cited a photograph of the file as if it were current. The session cannot tell the file changed, and nobody told it. This is not a model "hallucination": the history said 30, and the answer faithfully repeated it.
+
+**(2) Strategies.**
+
+| Scenario | Strategy | Reason |
+|---|---|---|
+| Nothing changed since yesterday | Resume as is | Context fully valid |
+| 2 of the 8 files read changed (this config and one more) | Resume and inform: name both files | Most of the history stands; re-read the two |
+| A reorganisation moved 7 of the 8 files read | Start fresh with a structured summary | Most results are stale; carry findings as hypotheses |
+| Tomorrow's task is to document the release process | Start fresh | The old context is unrelated |
+
+The 50 % cut-off in the examples is a teaching assumption; in scenario 3, also ask how much of the investigation depended on the moved files.
+
+**(3) Safeguard.** Record a hash with each read, and compare it with the current content before answering from that file:
+
+```python
+from ccar_f.ts_1_7.sessions import NamedSessionStore, digest
+
+def current_or_reread(store, sid, workspace, path):
+    """Return the current content of `path`; re-read it when the recorded hash is stale."""
+    recorded = store.reads(sid).get(path)
+    if path not in workspace:
+        raise FileNotFoundError(f"{path} no longer exists; do not answer from the old read")
+    if recorded is None or digest(workspace[path]) != recorded:
+        return store.read_file(sid, workspace, path)     # appends a fresh result with the new hash
+    return workspace[path]
+
+def test_guard_rereads_changed_file():
+    store = NamedSessionStore()
+    sid = store.create_named("cfg", "timeout?")
+    day1 = {"config/app.yaml": "session_timeout: 30"}
+    day2 = {"config/app.yaml": "session_timeout: 15"}
+    store.read_file(sid, day1, "config/app.yaml")
+    assert current_or_reread(store, sid, day2, "config/app.yaml") == "session_timeout: 15"
+    assert store.reads(sid)["config/app.yaml"] == digest("session_timeout: 15")
+```
+
+Choices to defend: the check runs **before** answering, not after the user spots an error; a deleted file raises instead of falling back to the old read; the re-read appends a new result, so the latest read is the one the history reports. In a real system the hashes belong to your application (compare against `git` or the file itself) and the check runs where the application builds the prompt. The model cannot hash files by remembering them. What this does not cover: a file the session never read but that affects the answer.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: resumable investigations that notice when they are stale {#integrative}
+
+Build a small module, reusing `sessions.py`:
+
+1. Create and resume investigations **by name**, and make an unknown name fail with a clear error.
+2. Record every file read **with a content hash**, and write a function that lists the stale files against a new snapshot.
+3. Generate a **change notice** for a resumed session and re-read only the files it names.
+4. When most results are stale, start a **fresh** session from a structured summary that carries the conclusions as hypotheses and **no stale tool results**.
+
+Write offline tests that cover each step: an unknown name raises; a changed file is detected and an unchanged one is not; after the targeted re-read nothing is stale and only the named files were read again; the fresh session has no `tool_result` messages. Write down the threshold you chose and why.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-1.7"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 1.7 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-1.7"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.7"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.7" data-unit="ts-1.7"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 1.7 when you can, without notes:
+
+- name a session, resume it by name or ID, and say how the CLI and the SDK differ;
+- explain what resuming restores (messages, tool calls and results) and what it does not (launch flags, the filesystem);
+- use a fork to compare two approaches from a shared baseline, and say why resuming twice is worse;
+- explain why tool results in a resumed history are stale after the code changes, and that the session cannot tell;
+- write a change notice that names the changed files and asks for a re-read;
+- write a structured summary that carries findings as hypotheses and no stale tool results;
+- choose between resuming, resuming with a notice and starting fresh, and justify the choice;
+- explain that `sessions.py` is a teaching model and that the 50 % threshold is an assumption, not a rule from the guide.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.7, pp. 8–9 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-11-26 |
+| [Work with sessions](https://code.claude.com/docs/en/sessions) | Official documentation | Conversation history, resuming, branching | 2026-11-26 |
+| [CLI reference](https://code.claude.com/docs/en/cli-reference) | Official documentation | Name, resume, continue and fork-session options | 2026-11-26 |
+| [Agent SDK sessions](https://code.claude.com/docs/en/agent-sdk/sessions) | Official documentation | Session IDs, continue, fork, conversation versus filesystem | 2026-11-26 |
+| [TS 1.3 unit](../ts-1-3-subagent-invocation/index.qmd) | This hub | Session store, forks, fork versus fresh | 2026-11-26 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope.
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="practice"}
+:::

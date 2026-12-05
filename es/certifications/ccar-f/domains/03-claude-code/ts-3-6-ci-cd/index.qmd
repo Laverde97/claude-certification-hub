@@ -1,0 +1,87 @@
+---
+title: "TS 3.6 · Claude Code en CI/CD"
+subtitle: "Claude Code en CI/CD · Modo de impresión, hallazgos comprobados por esquema, revisión independiente, hallazgos previos y generación de pruebas con contexto"
+description: "Unidad de aprendizaje del task statement 3.6 de CCAR-F: ejecutar Claude Code con -p para que un trabajo nunca espere una entrada, hallazgos legibles por máquina con --output-format json y --json-schema para comentarios en línea de un pull request, CLAUDE.md como contexto de proyecto de una ejecución de CI, por qué una instancia independiente revisa mejor que la sesión que escribió el código, hallazgos previos contra comentarios duplicados, pruebas existentes contra escenarios de prueba duplicados, costo y ruido, antipatrones, síntomas de fallo, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 3 · 20 %]{.cch-pill} [Guía v1.1, pp. 15–16]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en los TS 1.2, 1.3, 2.4 y 3.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Un *pipeline* (la cadena automatizada de pasos que compila, prueba y publica el código) no tiene a nadie frente al teclado. Todo lo que hace cómodo a Claude Code en una terminal (una pregunta cuando necesita permiso, una conversación que recuerda lo que dijo hace cinco minutos, un desarrollador que nota un comentario absurdo) falta en un trabajo de CI, y el costo de cada pieza ausente lo paga otra persona: un trabajo que se queda colgado hasta un tiempo límite, una revisión cuyos hallazgos nadie puede analizar, un *pull request* (la propuesta de cambio que se revisa antes de fusionarla) que acumula el mismo comentario tras cada *push*, un generador que propone las pruebas que la batería ya tiene. Esta unidad enseña el **criterio** para poner Claude Code en un *pipeline*: cómo ejecutarlo para que nunca espere, cómo hacer que su salida sirva a un programa, qué contexto recibe realmente una ejecución de CI y cómo conseguir revisiones y pruebas que valga la pena leer.
+
+- **El trabajo que nunca termina.** Una ejecución interactiva se detiene en su primera confirmación de permiso, y en CI nadie responde.
+- **La revisión que no se puede publicar.** Hallazgos en prosa, de modo que un *script* tiene que adivinar dónde va cada uno.
+- **El comentario que vuelve en cada *push*.** Una nueva ejecución sin memoria de lo que ya dijo.
+- **El revisor que coincide con el autor.** La sesión que escribió el código lo revisa con los supuestos que lo produjeron.
+- **El generador que agrega ruido.** Escenarios duplicados y pruebas triviales, porque no vio ni la batería ni los estándares del equipo.
+- **El trabajo en verde que no hizo nada.** Una ejecución que terminó, con todas las llamadas denegadas.
+
+La unidad usa cuatro modelos pequeños que puedes ejecutar sin conexión: un ejecutor simulado de `claude -p` que compara una ejecución interactiva con una en modo de impresión, un *pipeline* de hallazgos que va de la salida comprobada por esquema a cargas útiles de comentarios en línea, un *pull request* de tres *commits* que cuenta los comentarios duplicados con y sin hallazgos previos, y una comparación de la autorrevisión con una instancia independiente, además de la generación de pruebas con y sin contexto. Dónde vive una regla permanente es el tema del [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs); por qué el contexto aislado se comporta como lo hace es el tema del [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+La guía y la documentación actual (D-26, consultada el 2026-11-29; D-11, 2026-11-25) coinciden en `-p`, `--output-format json` y `--json-schema`. Difieren en un punto (la primera viñeta), la documentación calla sobre la revisión independiente, los hallazgos previos y las pruebas existentes de la guía (las viñetas segunda y tercera), y la última viñeta agrega un flujo documentado que es complementario. Se enseñan todos; la respuesta para el examen es la de la guía.
+
+- **CLAUDE.md en una ejecución de CI.** La guía dice que CLAUDE.md es la forma en que una ejecución invocada por CI recibe el contexto del proyecto (estándares de pruebas, *fixtures*, criterios de revisión). Un `claude -p` simple carga la configuración como una sesión interactiva, así que CLAUDE.md se aplica. Pero la documentación **recomienda `--bare` para llamadas con *scripts* y del SDK que no necesitan *hooks*** (y lo sugiere en CI), y `--bare` **omite CLAUDE.md** además de los *hooks* (incluidos los de la configuración de usuario y de proyecto), las *skills*, los subagentes, los *plugins*, los servidores MCP y la memoria automática, y dice que será el valor por defecto de `-p` en una versión futura. Con `--bare` el contexto debe pasarse de forma explícita, por ejemplo en el *prompt* o con `--append-system-prompt`. Véase la [página 1](01-headless-and-findings.qmd#claude-md-ci).
+- **Revisión independiente.** La guía dice que la sesión que generó el código lo revisa peor que una instancia independiente. La documentación **no lo enuncia** (*respaldado por la guía*). Véase la [página 2](02-review-quality.qmd#isolation).
+- **Hallazgos previos y pruebas existentes.** Las dos habilidades de la guía (hallazgos previos en el contexto para evitar comentarios duplicados, pruebas existentes en el contexto para evitar escenarios duplicados) tampoco están **enunciadas en la documentación** (*respaldado por la guía*). Véase la [página 2](02-review-quality.qmd#prior-findings).
+- **El flujo de revisión.** El flujo de trabajo documentado de GitHub Actions publica comentarios en línea y omite los *pull requests* que ya tienen un comentario de Claude (*respaldado por la documentación, complementario*). Véase la [página 2](02-review-quality.qmd#github-actions).
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-3.6"}
+1. Ejecutar Claude Code en un *pipeline* con `-p` para que nunca espere una entrada, decir qué pasa con una llamada que necesita aprobación y qué significa el código de salida, y reconocer un bloqueo del trabajo y un trabajo en verde que no hizo nada.
+2. Obtener hallazgos legibles por máquina con `--output-format json` y `--json-schema`, convertir `structured_output` en cargas útiles de comentarios en línea y manejar la ausencia de `structured_output`.
+3. Decir qué contexto recibe una ejecución de CI desde CLAUDE.md, qué cambia `--bare` y qué pertenece al archivo (estándares de pruebas, criterios de una prueba valiosa, *fixtures*, criterios de revisión).
+4. Explicar por qué una instancia de revisión independiente supera a la autorrevisión, y darle al revisor de forma explícita lo que le falta (el *diff*, los estándares, el tiquete).
+5. Volver a ejecutar una revisión tras *commits* nuevos con los hallazgos previos en el contexto, y generar pruebas con las pruebas existentes y los estándares en el contexto, de modo que bajen los duplicados y la salida de poco valor.
+6. Juzgar cuándo la automatización en CI vale su costo y su ruido, y reconocer los antipatrones y los síntomas de fallo con sus arreglos.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Debes saber | Dónde |
+|---|---|
+| Dónde vive una regla que se aplica a todas las sesiones y qué se carga cuándo | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading) |
+| Que el contexto de un subagente está aislado del de su padre | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) |
+| Que un subagente recibe solo lo que se le pasa | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) |
+| Que `claude -p` carga los servidores MCP del proyecto sin preguntar | [TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config) |
+| Python 3.10+, diccionarios y clases de datos básicas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 3.6 (los conocimientos en la p. 15 de la guía, las habilidades en la p. 16), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un *pipeline* invoca Claude Code en modo de impresión, la opción `-p` (o `--print`), que funciona sin una persona frente al teclado | [Modo de impresión](01-headless-and-findings.qmd#print-mode) | 1 | Básico 1, Avanzado 2 | 188, 196 |
+| K2 | El formato de salida JSON junto con un esquema JSON acota lo que imprime una ejecución de CI, de modo que otro programa pueda consumirla | [Hallazgos comprobados por esquema](01-headless-and-findings.qmd#structured) | 2 | Básico 2 | 189, 195 |
+| K3 | Saber dónde encuentra una ejecución automática las convenciones del equipo sobre pruebas, *fixtures* y revisión: el CLAUDE.md del proyecto | [CLAUDE.md en una ejecución de CI](01-headless-and-findings.qmd#claude-md-ci) | 4 | Intermedio 3 | 190, 197 |
+| K4 | La sesión que escribió un código lo revisa peor que una instancia aparte que no participó en escribirlo | [Por qué el autor es un mal revisor](02-review-quality.qmd#isolation) | 4 | Intermedio 2 | 191, 198 |
+| S1 | Usar `-p` en el trabajo del *pipeline* para que nunca se detenga a esperar una entrada interactiva | [Modo de impresión](01-headless-and-findings.qmd#print-mode), [Una llamada que necesita aprobación](01-headless-and-findings.qmd#permissions) | 1 | Básico 1, Avanzado 2 | 188, 196 |
+| S2 | Combinar el formato de salida JSON con un esquema para obtener hallazgos que un programa pueda analizar y publicar como comentarios en línea de un *pull request* | [Hallazgos comprobados por esquema](01-headless-and-findings.qmd#structured), [De los hallazgos a los comentarios en línea](01-headless-and-findings.qmd#inline-comments) | 2 | Básico 2, Avanzado 2 | 189, 195, 199 |
+| S3 | Evitar comentarios repetidos tras un envío posterior de cambios: entregar a la nueva ejecución lo ya informado y limitar su salida a los problemas sin resolver o recién introducidos | [Hallazgos previos en el contexto](02-review-quality.qmd#prior-findings) | 3 | Intermedio 1 | 192, 198 |
+| S4 | Mostrar al generador las pruebas que ya existen para que dedique su esfuerzo a los casos aún sin cubrir | [Pruebas existentes en el contexto](02-review-quality.qmd#existing-tests) | 4 | Intermedio 3 | 193 |
+| S5 | Registrar en CLAUDE.md qué deben comprobar las pruebas aquí, cuáles no vale la pena escribir y qué *fixtures* existen | [Estándares en CLAUDE.md](02-review-quality.qmd#standards) | 4 | Intermedio 3, Avanzado 1 | 194, 197 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.6"}
+1. [Ejecuciones sin interfaz y hallazgos estructurados: modo de impresión, permisos, códigos de salida, salida comprobada por esquema, comentarios en línea y CLAUDE.md en CI](01-headless-and-findings.qmd)
+2. [Calidad de la revisión: revisión independiente, hallazgos previos, pruebas existentes, estándares, costo y ruido, antipatrones y diagnóstico](02-review-quality.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance (`-p`, `--output-format json` con `--json-schema`, CLAUDE.md como contexto de proyecto de una ejecución de CI, una instancia de revisión independiente, hallazgos previos contra comentarios duplicados, pruebas existentes contra escenarios duplicados y estándares de pruebas en CLAUDE.md) procede de la guía (*respaldado por la guía*). Que `-p` se ejecute sin diálogo de confianza y sin aprobación por servidor, que una llamada que necesita aprobación se deniegue en una ejecución `-p` en modo Manual salvo que un *hook* o `--permission-prompt-tool` la apruebe, que el código de salida 0 signifique éxito, qué lleva la salida JSON, que `structured_output` esté ausente cuando no hay una salida válida, qué omite `--bare` y cómo se comporta el flujo de revisión de GitHub Actions proceden de la documentación actual (*respaldado por la documentación*, consultada el 2026-11-29). La documentación no enuncia el aislamiento de sesión, los hallazgos previos ni las pruebas existentes como técnicas; la unidad lo dice donde importa. El trabajo simulado y sus necesidades de aprobación, el código de salida 1 para un fallo, el esquema de hallazgos y la carga útil, los tres *commits* y sus huellas, la política de publicación, los supuestos compartidos y los escenarios de prueba candidatos son **decisiones didácticas**, rotuladas como tales, y el modelo de aislamiento es un **supuesto ilustrativo**, no una medición. El criterio sobre cuándo compensa la automatización, los antipatrones y los síntomas de fallo son una **explicación original**.

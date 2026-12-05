@@ -1,0 +1,106 @@
+---
+title: "2 · Revisiones grandes y tareas abiertas"
+subtitle: "TS 1.6 · Dividir las revisiones en pasadas y planificar tareas que se adaptan"
+description: "Revisar archivo por archivo y después entre archivos para que la atención no se disperse, y el enfoque de mapear, ordenar por impacto, planificar y replanificar para tareas de ingeniería abiertas."
+body-classes: cch-unit
+---
+
+## Dividir una revisión de código grande {#code-review-split}
+
+Si le das a una sola pasada un cambio de 40 archivos, suelen fallar dos cosas. En una sola pasada larga, los archivos pueden recibir una profundidad de revisión desigual (lo que la guía llama dilución de la atención), y la pasada no busca los problemas que aparecen solo **entre** archivos, como una llamada y una definición que no concuerdan. Las pasadas por archivo evitan ambas cosas: cada una ve un solo archivo, de modo que puede examinarlo en profundidad.
+
+Los problemas locales y los que abarcan varios archivos requieren pasadas distintas:
+
+| Pasada | Entrada | Puede encontrar | No puede encontrar |
+|---|---|---|---|
+| Por archivo | Un archivo | Errores, patrones inseguros y problemas de estilo dentro de ese archivo | Una llamada que no concuerda con una definición en otro lugar |
+| Integración | Interfaces de todos los archivos | Firmas que no coinciden, contratos de datos, configuración compartida | Errores de lógica dentro del cuerpo de una función |
+
+::: {.callout-note}
+## Qué muestra el Ejemplo 2 y qué no muestra
+
+El Ejemplo 2 le da al revisor simulado un presupuesto de atención de **1.200 líneas por pasada**. Es un **supuesto** simplificador, no una medición de ningún modelo. Cortar la revisión por posición es una simplificación del modelo didáctico, no un mecanismo que se afirme de ningún modelo. La lección es estructural: todo lo que una sola pasada pueda examinar en profundidad, una pasada limitada a un archivo a la vez lo mantiene dentro de ese límite, y los problemas entre archivos necesitan su propia pasada.
+:::
+
+```{mermaid}
+%%| fig-cap: "Revisión dividida: las pasadas por archivo se ejecutan de forma independiente; la pasada de integración ve solo los listados de interfaces; los resúmenes van al informe."
+flowchart TB
+  F["Archivos modificados"] --> P1["Pasada: archivo 1"]
+  F --> P2["Pasada: archivo 2"]
+  F --> PN["Pasada: archivo N"]
+  P1 --> SUM["Resúmenes por archivo"]
+  P2 --> SUM
+  PN --> SUM
+  F --> IF["Listados de interfaces"]
+  SUM --> REP
+  IF --> INT["Pasada de integración"]
+  INT --> REP["Informe"]
+```
+
+## La pasada de integración {#integration-pass}
+
+La pasada de integración mira **solo las interfaces**: firmas de llamadas, contratos de datos y configuración compartida. El paso 1 construye, para cada archivo, un listado de interfaces (exportaciones e importaciones con su aridad; sin código y sin problemas) más un resumen por archivo. En el diseño de esta unidad (la guía no prescribe la entrada), la pasada de integración recibe **solo los listados de interfaces**; los resúmenes no son su entrada y quedan disponibles para el informe final. Eso mantiene pequeño su contexto y precisa su pregunta: ¿las piezas encajan entre sí?
+
+En el Ejemplo 1, la pasada de integración compara cada importación con la exportación correspondiente en esos listados e informa de las discrepancias en el número de argumentos, que una pasada por archivo no puede ver porque cada archivo es internamente coherente.
+
+Las pasadas por archivo son independientes entre sí, de modo que pueden ejecutarse en paralelo ([TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning)). La pasada de integración debe esperar a que terminen.
+
+## Tareas abiertas {#open-ended-tasks}
+
+«Dejar con red de pruebas un módulo heredado» no tiene pasos fijos. En el Ejemplo 3 el trabajo avanza así:
+
+1. **Inventariar** módulos, tamaño y quién depende de quién.
+2. **Puntuar el riesgo** de cada módulo con evidencia (cambios recientes, incidentes, cobertura baja).
+3. **Ordenar** por esa puntuación, adelantando cada dependencia al módulo que la usa.
+4. **Reordenar** cada vez que una prueba destape algo que el inventario no mostraba, y anotar el motivo.
+
+::: {.callout-note}
+## Más allá de la guía
+
+La puntuación de impacto del Ejemplo 3, `(churn / 10 + incidents * 2) * (1 - coverage)`, es una ayuda de diseño complementaria para hacer explícito el paso de ordenación por impacto. No es un requisito del examen y los pesos son ilustrativos.
+:::
+
+En el Ejemplo 3, probar `payments` revela una dependencia `clock` sin pruebas que no estaba en el mapa inicial. El plan cambia: `clock` se prueba antes que `payments`, y el registro anota el motivo.
+
+## Diagnosticar fallos de descomposición {#diagnose}
+
+| Síntoma | Causa probable | Paso de diagnóstico |
+|---|---|---|
+| Se encuentran problemas locales, pero las llamadas fallan después de integrar | No hay paso entre archivos, o nunca recibió las interfaces | Revisa en la traza si hay un paso de integración y qué listado recibió (Ejemplo 1) |
+| Los hallazgos disminuyen en los últimos archivos de una revisión grande | Una sola pasada sobre demasiado material | Compara los problemas por archivo a lo largo de la revisión; divídela en pasadas por archivo (Ejemplo 2) |
+| Una investigación nunca examina el componente al que apuntan los registros | Una cadena fija en una tarea abierta | Comprueba si algún paso podía agregar subtareas; cambia a un plan adaptativo (Ejemplo 4, caso A) |
+| El plan cambia en cada paso y nunca converge | Replanificación sin presupuesto ni regla de parada | Cuenta las replanificaciones por ejecución; agrega un límite de rondas y exige que cada replanificación nombre su causa ([salvaguardas del TS 1.1](../ts-1-1-agentic-loops/04-production.qmd#safeguards)) |
+| Un informe semanal tiene secciones distintas cada semana | Un planificador adaptativo en un flujo predecible | Compara los planes generados entre ejecuciones; fija los pasos como una cadena (Ejemplo 4, caso B) |
+
+## Trade-offs (compromisos de diseño) {#trade-offs}
+
+| Propiedad | Cadena fija | Plan adaptativo |
+|---|---|---|
+| Previsibilidad | Alta: los mismos pasos en cada ejecución | Menor: el camino depende de los hallazgos |
+| Costo | Conocido de antemano | Variable; necesita un presupuesto |
+| Cobertura de sorpresas | Solo lo que anticipó el autor | Puede seguir los descubrimientos |
+| Facilidad de prueba | Cada paso se prueba con una entrada fija | El planificador necesita pruebas de escenarios, como una dependencia descubierta |
+| Latencia | Las pasadas por archivo pueden ejecutarse en paralelo (TS 1.3) | En su mayor parte secuencial, porque cada paso informa al siguiente |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué la pasada de integración recibe solo los listados de interfaces y no los resúmenes ni los archivos completos?
+
+Su única pregunta es si las interfaces concuerdan. Los archivos completos traerían de vuelta el contexto largo que la división buscaba evitar, y los resúmenes agregarían detalle que no necesita; quedan disponibles para el informe.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 3, ¿qué desencadena la replanificación?
+
+Probar `payments` revela una dependencia (`clock`) que no está en el mapa. El plan la agrega y la ordena primero.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿El presupuesto de 1.200 líneas es una propiedad de un modelo real?
+
+No. Es un supuesto simplificador del modelo didáctico. Lo importante es que los problemas locales y los que abarcan varios archivos necesitan pasadas distintas.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="applications"}
+:::

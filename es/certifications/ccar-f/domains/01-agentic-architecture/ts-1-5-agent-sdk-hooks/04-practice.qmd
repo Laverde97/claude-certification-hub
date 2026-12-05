@@ -1,0 +1,317 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 1.5 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.5."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — ¿Qué ve el modelo? {#ex-basic-1}
+
+Un hook `PostToolUse` con la lógica `normalise_mcp_output` del Ejemplo 1 está registrado con `"^mcp__"`. La herramienta `mcp__shipping__get_shipment` devuelve este resultado original:
+
+```json
+{"order": "BR-7001", "shipment": "SH-88", "shipped_at": "2026-03-21T14:05:00-05:00", "state": "IN_TRANSIT"}
+```
+
+Indica exactamente qué devolvió la herramienta, qué ve el modelo y qué no puede hacer el hook.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**La herramienta devolvió** el registro de arriba, sin cambios: el hook nunca modifica la herramienta ni su respuesta.
+
+**El modelo ve**
+
+```json
+{"order": "BR-7001", "shipment": "SH-88", "shipped_at": "2026-03-21T19:05:00+00:00", "status": "in_transit"}
+```
+
+El desfase `-05:00` se convierte a UTC (las 14:05 pasan a las 19:05) y `state` pasa a ser un `status` en minúsculas. El hook reemplazó la salida mediante `updatedToolOutput`.
+
+**Lo que el hook no puede hacer:** deshacer algo que hizo la herramienta. PostToolUse se ejecuta cuando la herramienta ya corrió, así que un efecto secundario ya ocurrió; el hook solo da forma a lo que el modelo aprende. Para impedir una llamada, usa PreToolUse.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Hook o prompt? {#ex-basic-2}
+
+Clasifica cada regla como **hook** (PreToolUse o PostToolUse) o **guía del prompt**, con un motivo:
+
+1. Los reembolsos por encima de un límite requieren una persona.
+2. Nunca borrar datos de producción.
+3. Mantener un tono amable.
+4. Normalizar todas las fechas a ISO 8601 en UTC.
+5. Preferir respuestas cortas.
+6. Bloquear las escrituras fuera del repositorio.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Hook PreToolUse.** El monto es un campo comprobable y un fallo cuesta dinero. Denegar y redirigir al escalamiento a una persona.
+2. **Hook PreToolUse, respaldado por el sistema de permisos y las credenciales.** La herramienta y sus argumentos identifican el daño y un fallo es irreversible. No confíes en un prompt, y tampoco en un único hook: elimina la capacidad donde puedas.
+3. **Prompt.** El tono es cuestión de criterio; ningún código puede verificarlo y un fallo es barato.
+4. **Hook PostToolUse.** La conversión de fechas es mecánica y se puede probar; el modelo nunca debería interpretar la convención de cada servidor.
+5. **Prompt.** La brevedad es una preferencia, y un fallo no perjudica a nadie.
+6. **Hook PreToolUse (o una regla de permisos).** La ruta de destino es un argumento comprobable, y una escritura que se escapa es difícil de deshacer.
+
+El patrón: un hook para un hecho comprobable con un fallo costoso, o para una transformación mecánica; el prompt para el juicio. Las reglas impuestas por hooks aun así merecen una línea en el prompt, para reducir las llamadas denegadas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Escribir un hook de bloqueo que redirige {#ex-int-1}
+
+Escribe un hook PreToolUse (Python, con las formas del SDK) para `mcp__payments__wire_transfer` que deniegue las transferencias **por encima de 10.000** con un motivo que redirija a un flujo de aprobación. Agrega al menos dos pruebas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```python
+import math
+
+WIRE_LIMIT = 10_000
+
+def block_large_wires(input_data, tool_use_id, context):
+    amount = input_data["tool_input"].get("amount")
+    valid = isinstance(amount, (int, float)) and not isinstance(amount, bool) and math.isfinite(amount)
+    if not valid or amount > WIRE_LIMIT:
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                f"Wire transfers above {WIRE_LIMIT:,} (or without a valid numeric amount) need approval. "
+                "Call request_wire_approval with account, beneficiary, amount and reason; "
+                "do not retry this transfer."),
+        }}
+    return {}                                  # no decision: the normal flow applies
+
+def event(amount):
+    return {"hook_event_name": "PreToolUse", "tool_name": "mcp__payments__wire_transfer",
+            "tool_input": {"amount": amount, "beneficiary": "ACME"}}
+
+def test_denies_above_limit_and_redirects():
+    out = block_large_wires(event(25_000), "t1", None)["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"
+    assert "request_wire_approval" in out["permissionDecisionReason"]
+
+def test_no_decision_at_or_below_limit():
+    assert block_large_wires(event(10_000), "t2", None) == {}
+
+def test_invalid_amounts_are_denied():
+    for bad in (None, "9000", True, float("nan"), float("inf")):
+        assert block_large_wires(event(bad), "t3", None)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    no_field = {"tool_input": {"beneficiary": "ACME"}}
+    assert block_large_wires(no_field, "t4", None)["hookSpecificOutput"]["permissionDecision"] == "deny"
+```
+
+Se registra como `HookMatcher(matcher="^mcp__payments__wire_transfer$", hooks=[block_large_wires])`; la prueba del matcher con el nombre real de la herramienta también pertenece a la suite. Decisiones que hay que justificar: el motivo nombra el flujo alternativo y lo que necesita; un monto ausente o no numérico (booleanos, NaN e infinito incluidos) se deniega, de modo que un campo renombrado no deje pasar una transferencia; el límite exacto (10.000) se permite y se prueba; `{}` deja a cargo a las demás reglas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Escribir un hook de normalización {#ex-int-2}
+
+Escribe un hook PostToolUse que normalice marcas de tiempo y códigos de estado numéricos. Elige el formato **por fuente** (el nombre de la herramienta), no adivinándolo a partir del valor. Las fuentes: `mcp__logistics__get_events` devuelve **milisegundos** de época (`1774003200000`); `mcp__ledger__get_entry` devuelve **segundos** de época; `mcp__crm__get_case` devuelve `"21/03/2026 14:05"` (día primero, sin desfase; indica la zona horaria que supones); `mcp__shipping__get_shipment` devuelve ISO 8601 con desfase (`"2026-03-21T14:05:00-05:00"`), como en el Ejemplo 1. Rechaza las cadenas ISO sin desfase. Usa los códigos de estado `1` pending, `2` paid, `3` shipped, `9` cancelled. La salida debe ser ISO 8601 en UTC y nombres de estado. Agrega pruebas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```python
+import math
+from datetime import datetime, timedelta, timezone
+
+STATUS = {1: "pending", 2: "paid", 3: "shipped", 9: "cancelled"}
+
+# Assumption (documented, not guessed): the CRM writes "dd/mm/yyyy HH:MM" in Bogota time (UTC-5, no DST).
+CRM_TZ = timezone(timedelta(hours=-5))
+
+# The format is chosen by SOURCE (the tool name), never by the magnitude or shape of the value.
+SOURCES = {
+    "mcp__logistics__get_events":  {"kind": "epoch", "unit": "ms"},
+    "mcp__ledger__get_entry":      {"kind": "epoch", "unit": "s"},
+    "mcp__crm__get_case":          {"kind": "local", "format": "%d/%m/%Y %H:%M", "tz": CRM_TZ},
+    "mcp__shipping__get_shipment": {"kind": "iso"},
+}
+TIME_FIELDS = ("created", "updated_at", "shipped_at")
+
+
+def to_utc_iso(value, source):
+    kind = source["kind"]
+    if kind == "epoch":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"expected a finite epoch number, got {value!r}")
+        seconds = value / 1000 if source["unit"] == "ms" else value
+        return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
+    if not isinstance(value, str):
+        raise ValueError(f"expected a string, got {value!r}")
+    if kind == "local":                                       # no offset in the text: the source's zone is explicit
+        return datetime.strptime(value, source["format"]).replace(tzinfo=source["tz"]).astimezone(timezone.utc).isoformat()
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))   # kind == "iso"
+    if parsed.utcoffset() is None:                            # naive ISO: the host's zone would be a guess
+        raise ValueError(f"ISO timestamp without an offset: {value!r}")
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def normalise(input_data, tool_use_id, context):
+    source = SOURCES.get(input_data["tool_name"])
+    if source is None:
+        return {}                                             # unknown source: leave the output alone
+    r = dict(input_data["tool_response"])
+    warnings = []
+    for key in TIME_FIELDS:
+        if key in r:
+            try:
+                r[key] = to_utc_iso(r[key], source)
+            except (ValueError, OverflowError, OSError) as e:   # keep the original value and say so; the hook never raises
+                warnings.append(f"{key} not normalised: {e}")
+    status = r.get("status")
+    if isinstance(status, int) and not isinstance(status, bool):
+        r["status"] = STATUS.get(status, f"unknown({status})")
+    out = {"hookEventName": "PostToolUse", "updatedToolOutput": r}
+    if warnings:
+        out["additionalContext"] = "Timestamp warning: " + "; ".join(warnings) + ". Do not assume a time zone."
+    return {"hookSpecificOutput": out}
+
+
+def run(tool, resp):
+    event = {"hook_event_name": "PostToolUse", "tool_name": tool, "tool_response": resp}
+    return normalise(event, "t", None)["hookSpecificOutput"]
+
+
+MS, SEC = "mcp__logistics__get_events", "mcp__ledger__get_entry"
+CRM, SHIP = "mcp__crm__get_case", "mcp__shipping__get_shipment"
+
+
+def test_milliseconds_source():
+    assert run(MS, {"created": 1774003200000})["updatedToolOutput"]["created"] == "2026-03-20T10:40:00+00:00"
+
+def test_seconds_source():
+    assert run(SEC, {"shipped_at": 1774003200})["updatedToolOutput"]["shipped_at"] == "2026-03-20T10:40:00+00:00"
+
+def test_day_first_text_uses_the_documented_zone():
+    assert run(CRM, {"updated_at": "21/03/2026 14:05"})["updatedToolOutput"]["updated_at"] == "2026-03-21T19:05:00+00:00"
+
+def test_iso_with_offset():
+    assert run(SHIP, {"created": "2026-03-21T14:05:00-05:00"})["updatedToolOutput"]["created"] == "2026-03-21T19:05:00+00:00"
+
+def test_naive_iso_is_rejected_not_guessed():
+    out = run(SHIP, {"created": "2026-03-21T14:05:00", "status": 2})
+    assert out["updatedToolOutput"]["created"] == "2026-03-21T14:05:00"       # original kept
+    assert out["updatedToolOutput"]["status"] == "paid"                       # the rest is still normalised
+    assert "without an offset" in out["additionalContext"]
+
+def test_wrong_type_for_the_source_is_flagged():
+    out = run(MS, {"created": "21/03/2026 14:05"})
+    assert out["updatedToolOutput"]["created"] == "21/03/2026 14:05" and "created" in out["additionalContext"]
+
+def test_out_of_range_epoch_is_flagged_not_raised():
+    out = run(MS, {"created": 10**20})
+    assert out["updatedToolOutput"]["created"] == 10**20 and "created" in out["additionalContext"]
+
+def test_status_codes():
+    assert run(MS, {"status": 3})["updatedToolOutput"]["status"] == "shipped"
+    assert run(MS, {"status": 7})["updatedToolOutput"]["status"] == "unknown(7)"
+
+def test_unknown_source_and_input_not_mutated():
+    assert normalise({"tool_name": "other", "tool_response": {"created": 1}}, "t", None) == {}
+    resp = {"created": 1774003200000}
+    run(MS, resp)
+    assert resp == {"created": 1774003200000}
+```
+
+Puntos que hay que defender: el formato se selecciona por **fuente** (`input_data["tool_name"]`), nunca por la magnitud de un número, así que segundos y milisegundos no se confunden. `"21/03/2026 14:05"` no tiene desfase, así que su zona es un **supuesto escrito en el código** (aquí, que el CRM escribe hora de Bogotá, UTC-5; confírmalo con quien administra la fuente). Una cadena ISO sin desfase se **rechaza**, no se convierte con la zona horaria del equipo donde corre el código, que daría una respuesta distinta en cada máquina. El hook conserva el valor original y agrega una advertencia en `additionalContext`, en lugar de denegar, porque un hook PostToolUse se ejecuta después de la llamada y no puede deshacerla, y el modelo debe saber que el valor no está verificado en vez de leer una hora adivinada. La conversión captura `(ValueError, OverflowError, OSError)`, así que incluso una época fuera de rango deja el valor original y una advertencia en lugar de lanzar una excepción. Los códigos de estado desconocidos siguen siendo visiblemente desconocidos, el hook copia la respuesta antes de modificarla y devuelve `{}` para una fuente que no conoce. Las pruebas cubren milisegundos, segundos (`1774003200` pasa a `2026-03-20T10:40:00+00:00`), la zona documentada, un desfase, el rechazo del ISO sin desfase, una época fuera de rango y los códigos de estado. Regístralo con `HookMatcher(matcher="^mcp__", hooks=[normalise])`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-int-2"}
+:::
+
+### Avanzado 1 — ¿Por qué no se disparó el hook? {#ex-adv-1}
+
+Una revisión de incidente informa de dos problemas. (1) Un hook que impone un límite de reembolsos de 500, registrado con el matcher `"mcp__payments"`, nunca se disparó, y se ejecutó un reembolso de 2.300. (2) Un segundo hook, sobre la misma herramienta de reembolsos, falló por un campo renombrado (`amount` pasó a ser `refund_amount`) y el reembolso continuó. Diagnostica ambos, corrígelos e indica qué monitorear.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Causa 1: el matcher.** `"mcp__payments"` contiene solo letras, dígitos y guiones bajos, así que es un nombre exacto de herramienta, y ninguna herramienta se llama así. El hook era válido y en silencio no coincidió con nada. **Corrección:** usa la expresión regular `"^mcp__payments__"` (o el nombre exacto `mcp__payments__process_refund`).
+
+**Causa 2: falla de forma abierta.** El hook lanzó una excepción por el campo ausente, y por defecto un callback que lanza una excepción deja que la acción continúe. Además, el hook supuso un nombre de campo en lugar de fallar de forma segura. **Corrección:** configura el hook para que falle de forma cerrada (`on_failure="block"` en Python, `onFailure: "block"` en TypeScript, en las versiones recientes del SDK); lee el monto de forma defensiva y deniega cuando falte o no sea numérico, como en Intermedio 1; mantén el hook rápido, porque un hook PreToolUse que agota el tiempo no bloquea.
+
+**Defensa en profundidad.** Pon también el límite estricto en el sistema de permisos o en el servicio de pagos, como defensa en profundidad; el hook entonces agrega el mensaje de redirección, no es la única barrera.
+
+**Pruebas.** Comprueba el matcher con los **nombres reales de las herramientas** (`mcp__payments__process_refund` coincide, `mcp__orders__get_order` no); prueba el hook con el campo renombrado, un campo ausente y un monto en forma de cadena; y prueba la configuración de falla de forma cerrada.
+
+**Monitorear.** Las invocaciones de hooks por herramienta (una regla con cero invocaciones es sospechosa); los errores de hooks; las llamadas denegadas y sus motivos; los reembolsos por encima del límite que se ejecutaron (deberían ser cero); un cambio en el esquema o el nombre de una herramienta, que debería desencadenar una nueva ejecución de las pruebas de matchers. La posición de la guía es que los hooks dan garantías deterministas; el incidente muestra las condiciones en las que eso se cumple.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un agente con hooks de normalización y de política {#integrative}
+
+Construye un pequeño entorno de ejecución de agente reutilizando `hooks.py`:
+
+1. Agrega un hook de normalización PostToolUse para dos fuentes MCP con convenciones distintas, y documenta la única forma de salida.
+2. Agrega un hook PreToolUse que deniegue una llamada que infringe la política con un motivo que nombre el flujo alternativo.
+3. Anota cada regla de tu flujo como hook o prompt, con el motivo.
+4. Prueba los matchers con los nombres reales de las herramientas y configura los hooks de imposición para que fallen de forma cerrada.
+
+Escribe pruebas sin conexión que comparen las salidas originales y las normalizadas, demuestren que la llamada denegada nunca se ejecuta y demuestren que se detectan un matcher que no coincide con ninguna herramienta y un hook que falla. Anota qué reglas dejaste al prompt y por qué.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.5"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 1.5 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para practicar con la redacción del examen.
+
+::: {data-cch="practice-set" data-ts="ts-1.5"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.5"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.5" data-unit="ts-1.5"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.5 cuando puedes, sin consultar apuntes:
+
+- explicar dónde se ejecutan PreToolUse y PostToolUse en el bucle y qué puede cambiar cada uno;
+- escribir un hook PostToolUse que devuelva una única forma documentada para varias fuentes MCP, y probarlo con las salidas originales;
+- escribir un hook PreToolUse que deniegue con un motivo que nombre el flujo alternativo, y demostrar que la llamada nunca se ejecuta;
+- explicar que la denegación tiene prioridad, que `updatedInput` reemplaza toda la entrada y que `{}` significa sin decisión;
+- escribir matchers correctamente (nombres exactos, listas, expresiones regulares, `mcp__<server>__<action>`) y probarlos con los nombres reales de las herramientas;
+- decidir si una regla pertenece a un hook o al prompt, y explicar por qué;
+- explicar las condiciones de lo «determinista»: un callback que lanza una excepción, un tiempo de espera agotado, el fallo cerrado y el sistema de permisos;
+- explicar que los turnos del modelo en los ejemplos están guionados y que `hooks.py` es un modelo didáctico, no el SDK.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.5, pp. 7–8 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3 | 2026-11-26 |
+| [Agent SDK hooks](https://code.claude.com/docs/en/agent-sdk/hooks) | Documentación oficial | Registro, callbacks, decisiones, matchers, comportamiento ante fallos | 2026-11-26 |
+| [Claude Code hooks](https://code.claude.com/docs/en/hooks) | Documentación oficial | Hooks de comandos de shell y el código de salida que bloquea | 2026-11-26 |
+| [Unidad TS 1.4](../ts-1-4-enforcement-handoffs/index.qmd) | Este hub | Imposición frente a guía, compuertas de prerrequisitos | 2026-11-26 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance.
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="practice"}
+:::

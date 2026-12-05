@@ -1,0 +1,180 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 4.2 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas de estudio y glosario"
+description: "Ejercicios calificados con soluciones explicadas, una actividad integradora de construcción, doce preguntas de práctica originales, tarjetas de estudio, glosario, lista de dominio y referencias del TS 4.2."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos usados abajo: una *demostración* (un *ejemplo few-shot*) es una entrada mostrada con su salida correcta; un hallazgo *cumple* cuando tiene la forma objetivo; una *señal* es una característica que decide un veredicto; un *valor inventado* es un valor no nulo para un campo que el documento no tiene.
+
+### Básico 1 — ¿Cuántos ejemplos? {#ex-basic-1}
+
+En el Ejemplo 1 la conformidad es 0,40 sin ningún ejemplo, 0,80 con uno, 0,85 con dos y 1,00 con tres o cuatro. Con un ejemplo la severidad coincide con el problema en el 13 % de los hallazgos, y con dos (niveles distintos) en todos. Un compañero de equipo quiere publicar el *prompt* de un ejemplo porque «0,80 ya es bueno». ¿Qué le dices y cuántos ejemplos recomiendas?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Mira el contenido además de la forma: con un solo ejemplo el modelo simulado copia su severidad sobre casi todos los hallazgos (13 % correcto), así que el *prompt* que se ve bien en formato está mal en el campo que importa. Dos ejemplos con severidades distintas arreglan la severidad (todas correctas) y suben la conformidad a 0,85; tres llegan a 1,00. Recomienda **tres**, con severidades distintas y archivos distintos, dentro del rango de dos a cuatro de la guía. Las tasas de lapso son una decisión didáctica, así que el punto es la dirección: un ejemplo ancla, y varios que coinciden en la forma y difieren en lo que varía enseñan una regla.
+
+Las pruebas de la unidad afirman las cinco tasas de conformidad y las dos cifras de severidad.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Instrucciones o ejemplos? {#ex-basic-2}
+
+Para cada tarea, di si es probable que basten las instrucciones detalladas o si vale la pena agregar ejemplos, y por qué: (a) un clasificador que debe responder con exactamente una palabra de una lista de cuatro; (b) un trabajo de revisión cuyos hallazgos llegan en cuatro formas distintas aunque las instrucciones enumeren los cuatro campos; (c) un enrutador que debe elegir entre dos herramientas donde una señal las separa con claridad; (d) un trabajo de extracción que devuelve *null* como tamaño de la muestra siempre que un artículo lo escribe en la narrativa; (e) un trabajo que ya devuelve JSON válido según el esquema pero a veces marca código aceptable como problema.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Instrucciones** (y, si la salida se comprueba, un esquema): una sola forma obvia, nada que demostrar. (b) **Ejemplos**: los campos están nombrados y la forma sigue variando, que es el caso que describe la guía; tres hallazgos en una plantilla. (c) **Instrucciones**: una frase que nombra la señal que separa cuesta menos y es más fácil de revisar que un ejemplo. (d) **Ejemplos**: una demostración con el tamaño de la muestra en la narrativa, porque el valor está y al modelo nunca se le mostró dónde mirar. (e) **Ejemplos**: un esquema fija la forma, no el veredicto; pares de un fragmento aceptable y uno genuino con una razón declarada atienden los falsos positivos. La prueba para las cinco es si las ejecuciones coinciden sin ejemplos: mide eso antes de agregar nada.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Ejemplos que no coinciden y ejemplos que coinciden de más {#ex-int-1}
+
+En el Ejemplo 1, (a) cuál es la conformidad cuando dos de tres ejemplos tienen la forma objetivo y uno no trae arreglo, y por qué esa cifra; (b) cuáles son la conformidad y la exactitud de severidad cuando tres ejemplos coinciden en la forma pero todos muestran `high`; (c) cómo arreglas cada caso; (d) si puedes confiar en las cifras exactas 0,67 y 0,33 para un modelo real.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **0,67**: el modelo simulado sigue cada ejemplo por turno, así que un tercio de los hallazgos toma la forma del ejemplo raro. (b) Conformidad **1,00** y severidad correcta en **0,33**, porque `high` se lee como parte del formato. (c) Para el primero, renderiza todos los ejemplos desde una plantilla (mismos campos, mismos separadores) y compruébalos con el mismo analizador que comprueba la salida. Para el segundo, reemplaza un ejemplo para que las severidades varíen en el conjunto. (d) No. El modelo simulado copia por regla. La dirección (ejemplos que no coinciden dan una salida que no coincide, un valor repetido se copia) es la lección, y su tamaño se mide en tu propio *prompt*.
+
+Las pruebas de la unidad afirman 0,67 y las cifras 1,00 y 0,33.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Leer los resultados de ambigüedad {#ex-int-2}
+
+En el Ejemplo 2, (a) por qué el lector literal acierta 5; (b) cuáles tres precedencias dan al lector por razonamiento los tres primeros ejemplos; (c) qué agrega el cuarto ejemplo y qué les hace a las tres preguntas aclaratorias; (d) por qué «Necesito ayuda con mi pedido.» sigue siendo una pregunta con los cuatro ejemplos.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Dos peticiones casi copian un ejemplo (superposición de palabras 0,78 y 0,67, por encima del umbral de 0,50) y el valor por defecto de las instrucciones acierta en tres de las otras ocho; así que 5 de 10. (b) Una referencia de pedido gana a una referencia de cuenta, una pregunta de política gana a una referencia de cuenta, y una pregunta de política gana a una referencia de pedido. (c) Clasifica una referencia de cuenta por encima de una señal de estado (la consulta de pedido no tiene clave sin una referencia de pedido), lo que con las precedencias anteriores da también pedido sobre estado y política sobre estado. Las tres peticiones que combinaban una señal de estado con otras señales quedan ahora con una sola señal superviviente cada una, así que las tres se responden bien en estas diez peticiones; el ejemplo se eligió a partir de ellas, así que es un ajuste, no un pronóstico. (d) No tiene ninguna señal, y un ejemplo solo puede clasificar señales que están presentes; el comportamiento correcto es preguntar.
+
+Las pruebas de la unidad afirman las precedencias, el cierre y los totales.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — El ejemplo que generalizó de más {#ex-int-3}
+
+En el Ejemplo 3, (a) por qué el revisor con cuatro ejemplos pierde la escritura de la factura `c13`; (b) qué única característica separa `c13` del fragmento de limpieza de archivo `c01`; (c) escribe el quinto ejemplo en la forma fragmento, veredicto, razón; (d) el `print` en un script sigue marcado con cinco ejemplos: qué haces y qué no haces.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) `c13` tiene la señal del primer ejemplo aceptable (una excepción específica y un cuerpo que no hace nada), y nada que un ejemplo marque como problema, así que se trata como la limpieza. (b) Lo que se hace dentro del `try`: una escritura (`io:write`) frente a una eliminación (`io:cleanup`); todo lo demás es igual. (c) *Fragmento:* `receipt_file.write(data)` dentro de `except OSError: pass`. *Veredicto:* problema genuino. *Razón:* un error silenciado mientras se escribe significa que un recibo se puede perder sin que nadie lo sepa. (d) Agrega un par para esa familia (un `print` en un script de línea de comandos aceptable, un `print` que escribe un secreto en un servicio genuino). No aflojes un ejemplo existente, porque reabriría lo que cerró.
+
+Las pruebas de la unidad afirman la diferencia de característica y los dos resultados de `c13`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Diseñar los ejemplos de un prompt de extracción {#ex-adv-1}
+
+Un equipo extrae el tamaño de la muestra, la duración de la sesión y el año del estudio de respaldo a partir de notas de investigación. Las notas vienen de tres fuentes: algunas con una sección de metodología, algunas con los detalles en la narrativa, algunas que usan referencias numeradas. Las duraciones de sesión se escriben como «90 minutes», «an hour and a half» y «a couple of hours». A algunas notas les falta uno o más de los valores. Diseña los ejemplos (cuántos, qué formatos, qué muestra cada uno), di cómo los probarías y qué medirías.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Ejemplos.** Tres, dentro del rango de la guía. (1) Una nota formal: sección de metodología, duración formal, cita en el texto. (2) Una nota variada: el tamaño de la muestra en la narrativa, una duración informal, una referencia numerada cuyo año está en la bibliografía. (3) Una nota a la que le faltan los tres valores, con las tres respuestas nulas. Si importa un cuarto formato (otra frase informal, citas al pie), agrégalo como cuarto ejemplo, no como un segundo más largo. **Esquema.** Permite *null* en cada campo, o el ejemplo de *null* contradice el esquema. **Prueba.** En notas que no se usaron como ejemplos, que cubran cada formato y algunas con valores ausentes. **Mide** tres cifras por separado: la tasa de nulos donde el valor existe, la tasa de valores equivocados y la tasa de valores inventados donde el documento no tiene ninguno. En el Ejemplo 4 las tres tasas son 0,47, 0 y 0 para campos que admiten nulos sin ejemplos, 0,47 equivocados y 1,00 inventados para campos obligatorios sin ejemplos, y 0, 0 y 0 con estos tres ejemplos (un resultado ordenado, porque los documentos del modelo simulado usan todos un formato demostrado).
+
+Las pruebas de la unidad afirman estas cifras.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Reparar los prompts de un equipo {#ex-adv-2}
+
+Un equipo informa cinco síntomas: (1) los hallazgos de revisión llegan en cuatro formas; (2) después de agregar dos ejemplos, casi todos los hallazgos son `medium`; (3) el agente de selección de herramienta solo acierta en peticiones que se parecen a los ejemplos; (4) un campo obligatorio vuelve lleno con un valor plausible cuando el documento no lo declara; (5) la cifra de exactitud del equipo es excelente y la primera semana en producción es mala. Diagnostica cada uno, da el orden de la reparación y di cómo la verificarías.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) El formato está subdeterminado: agrega de dos a cuatro hallazgos en una plantilla. (2) Los dos ejemplos muestran `medium`, así que el valor se copia: varía las severidades en los ejemplos. (3) Los ejemplos se leen como una lista, sin razones: agrega la señal que decidió y la alternativa que perdió, y agrega un ejemplo para las combinaciones de señales por las que se pregunta. (4) Un campo obligatorio sin ejemplo de *null*: permite *null* y muestra uno. En el modelo, eso quita seis valores inventados de seis, y el relleno por defecto del modelo simulado es el valor inventado (`ext.DEFAULTS`). (5) La medición usó los ejemplos como entradas de prueba, o entradas del mismo formato: mantenlos aparte.
+
+**Orden.** Arregla primero la medición (5), porque todo lo demás se juzga con ella. Después (1) y (2) juntos, porque ambos conciernen a los mismos ejemplos. Después (4), y por último (3), el más abierto.
+
+**Verificación.** Conformidad y exactitud de severidad en hallazgos nuevos; un conjunto reservado de peticiones con redacciones nuevas; tasas de nulos, valores equivocados e inventados en documentos que no se usaron como ejemplos.
+
+Las pruebas de la unidad afirman los valores por defecto inventados y el ejemplo que cierra el vacío.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un laboratorio de few-shot {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `formatting.py`, `ambiguity.py`, `patterns.py` y `extraction.py`:
+
+1. Escribe un **formateador simulado** con al menos 10 problemas y una forma objetivo. Muestra que las instrucciones por sí solas dan una conformidad por debajo de 0,6 y que de dos a cuatro ejemplos la suben. Muestra que los ejemplos que no coinciden, y los que repiten un valor, causan cada uno un fallo específico.
+2. Escribe un **lector de casos ambiguos** con al menos tres herramientas o acciones, al menos 8 peticiones de prueba y dos lectores: ejemplos como tabla de consulta y ejemplos con razones. Muestra que el lector por razonamiento resuelve al menos tres peticiones que el de consulta no, pregunta donde ningún ejemplo clasifica las señales, y que un ejemplo dirigido cierra un vacío.
+3. Escribe un **filtro de falsos positivos** con al menos 12 fragmentos en los que un patrón aceptable y un problema genuino comparten una característica superficial. Muestra una pérdida causada por un ejemplo que generalizó de más y el ejemplo que la arregla.
+4. Escribe un **extractor** sobre al menos 10 documentos con al menos tres formatos y algunos valores ausentes. Informa las tasas de nulos, valores equivocados e inventados para campos que admiten nulos y campos obligatorios, con y sin ejemplos de cada tipo.
+5. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-4.2"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 4.2 en escenarios realistas (una es complementaria y así se indica). Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-4.2"}
+El conjunto de práctica interactivo requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.2"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.2" data-unit="ts-4.2"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 4.2 cuando puedes, sin apuntes:
+
+- decir por qué las instrucciones detalladas dejan abierto un formato y escribir de dos a cuatro ejemplos en una plantilla que lo cierran;
+- elegir el número de ejemplos y variar lo que debe variar (severidad, archivo, redacción), y decir qué hace un ejemplo solitario o un valor repetido;
+- escribir un ejemplo de caso ambiguo que dé la señal que decidió y la alternativa que perdió, y explicar por qué eso generaliza donde una lista de casos no;
+- escribir un par de ejemplos que separe un patrón aceptable de un problema genuino, y encontrar el ejemplo de límite cuando uno generaliza de más;
+- mostrar una extracción correcta para cada estructura documental, y mostrar *null* como respuesta correcta para un campo ausente;
+- medir por separado las tasas de nulos, valores equivocados e inventados, en documentos que no son ejemplos;
+- decir cuándo bastan las instrucciones por sí solas, y nombrar los antipatrones y los síntomas de fallo con sus arreglos.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultado |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.2, p. 17 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-11-30 |
+| [TS 4.1, criterios explícitos](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) | Este centro | Un criterio que nombra una condición, la base que los ejemplos extienden | 2026-11-30 |
+| [TS 4.1, ejemplos de severidad](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#severity) | Este centro | Un ejemplo concreto por nivel de severidad | 2026-11-30 |
+| [TS 3.5, ejemplos y pruebas](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#examples) | Este centro | Ejemplos de entrada y salida en Claude Code | 2026-11-30 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance: ejemplos resueltos para un formato consistente, para casos ambiguos y para la generalización, de dos a cuatro ejemplos dirigidos, patrones aceptables frente a problemas genuinos, estructuras documentales variadas y ejemplos contra la extracción nula. Esta unidad no se apoya en documentación de producto y no hace ninguna afirmación de producto. Las tablas de ranuras, las tasas de lapso, las señales y la regla de precedencia, los fragmentos y su verdad de referencia, los documentos, las estrategias y el relleno por defecto son un modelo didáctico. El criterio sobre cuántos ejemplos y cuán variados, sobre cuándo bastan las instrucciones por sí solas, los antipatrones y los síntomas de fallo son una explicación original.
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="practice"}
+:::

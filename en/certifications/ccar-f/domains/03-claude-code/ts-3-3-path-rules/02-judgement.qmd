@@ -1,0 +1,182 @@
+---
+title: "2 · Rules or subdirectory CLAUDE.md, anti-patterns and diagnosis"
+subtitle: "TS 3.3 · Conventions that span directories, the opposite case of one package, anti-patterns with their fixes, and the symptoms of a rule that never fires or always loads"
+description: "Why a glob rule beats a CLAUDE.md in each directory for conventions spread across a codebase, what it costs in files, coverage gaps and unrelated loading, when a subdirectory CLAUDE.md wins for a single package, anti-patterns with fixes, failure symptoms and a diagnosis of rules that never fire."
+body-classes: cch-unit
+---
+
+## Two ways to load conventions by location {#two-mechanisms}
+
+Claude Code has two documented ways to keep a convention out of sessions that do not need it: the *path-scoped rule* (a rule file whose `paths` field lists *globs*, path patterns with wildcards) and the *subdirectory `CLAUDE.md`* (a memory file inside a directory). They are triggered by different things:
+
+| | Path-scoped rule | Subdirectory `CLAUDE.md` |
+|---|---|---|
+| Lives in | `.claude/rules/`, one central place | The directory it describes |
+| Loads when Claude touches | A file **matching a glob** | **Any file** in that directory, of any type |
+| Selects by | File kind or path pattern, across directories | Location |
+| Grows with the repository by | Matching new files automatically | Needing a new file for a new directory |
+
+*Label: docs-backed for the two triggers (D-12, X-05, consulted 2026-11-29); the comparison is an original explanation.*
+
+The guide's judgement is this: **when a convention applies to files spread across the codebase, such as test files that sit beside their source in many directories, a glob rule is the better tool** (guide p. 13–14). The rest of this page shows why, with numbers, and then shows the case where the opposite holds.
+
+## Conventions that span directories {#rule-or-claude-md}
+
+Example 3 builds a made-up repository with test files in six directories, each beside a component, and gives the same four testing conventions to two designs: **one rule** with `paths: **/*.test.tsx`, and **a `CLAUDE.md` with the same text in each of the six directories**. It then measures them with the loader of [page 1](01-path-rules.qmd#loading).
+
+```text
+== test conventions for test files spread across six directories
+  one rule, paths **/*.test.tsx
+      files that carry the conventions: 1
+      test files: 6, without the conventions in context: 0
+      test-convention tokens loaded, summed over six edits of components (never a test): 0
+  a CLAUDE.md in every test directory
+      files that carry the conventions: 6
+      test files: 6, without the conventions in context: 0
+      test-convention tokens loaded, summed over six edits of components (never a test): 378
+== a seventh directory, src/wishlist, appears with a component and a test
+  one rule, paths **/*.test.tsx: files to change 0, gaps now []
+  a CLAUDE.md in every test directory: files to change 1, gaps now ['src/wishlist/Wishlist.test.tsx']
+```
+
+*Real output of Example 3 (abridged).* Four differences, in the order of how often they hurt:
+
+1. **Files to maintain.** One file against six. When a convention changes ("no snapshot of a whole page"), the rule is edited once. Six copies are edited six times, and the one nobody edits drifts.
+2. **Coverage when the repository grows.** The rule covers `src/wishlist/Wishlist.test.tsx` the day it is created, because the glob follows the file name. The per-directory design has a **gap** until someone remembers to copy a file into the new directory. Nothing reports the gap; the new tests are simply written without the conventions.
+3. **Loading on unrelated files.** A `CLAUDE.md` in `src/cart/` loads when Claude touches **any** file there, including `Cart.tsx`, which is not a test. In the example, six edits of components load 378 tokens of test conventions that were never needed. The rule loads none.
+4. **Both designs cover the existing tests.** The first block shows 0 gaps for both. The weakness of the per-directory design is not today's coverage: it is the cost of keeping it true.
+
+*Label: the loading behaviour is docs-backed; the counts come from made-up files and the token estimate is a teaching choice.*
+
+::: {.callout-tip}
+## What the exam asks
+
+Two skills follow from this. When one convention concerns files **scattered through many folders**, a path-scoped rule fits better than a `CLAUDE.md` in each folder. A glob such as `**/*.test.tsx` selects them **by kind of file, wherever they live**. If a question describes tests (or migrations, or Terraform files) in many places, the answer is a rule with a glob.
+:::
+
+## When the opposite wins: conventions local to one package {#package-local}
+
+A path-scoped rule is not always better. Example 3 repeats the comparison for conventions that concern **everything inside one package**: integer cents, append-only ledger entries. Both designs cover all three files of `packages/billing/` with one file each. Then the directory is renamed to `packages/payments/`:
+
+```text
+== the opposite case: conventions for everything inside one package
+  a rule with paths packages/billing/**
+      files to maintain: 1, gaps among 3 files: 0
+      after renaming the directory to packages/payments: gaps 3
+  a CLAUDE.md in packages/billing
+      files to maintain: 1, gaps among 3 files: 0
+      after renaming the directory to packages/payments: gaps 0
+```
+
+*Real output of Example 3 (abridged).*
+
+The glob **names a path**, and the rule file sits in a central directory, so a rename leaves it matching nothing, and nothing reports it. The `CLAUDE.md` is part of the directory, so a `git mv`, an extraction into its own repository or a copy to another project carries it along. This is the whole argument, and it is about **locality and ownership**, not about coverage:
+
+| Prefer a **subdirectory `CLAUDE.md`** when | Prefer a **path-scoped rule** when |
+|---|---|
+| The convention is about one package or directory and **everything** in it | The convention is about a **kind of file** that appears in many places |
+| The team that owns the directory should own the file, and review it with the code | Several teams share the convention, and one central file is the point |
+| The directory may be moved, renamed or extracted | The files are in many directories, or new directories appear |
+| Every file type in the directory follows it | Only some file types in a directory follow it |
+
+A path-scoped rule with a glob for one package (`packages/billing/**`) is **not wrong**: it works, and it is a fair choice when the team prefers all conventions in one place. The failure is **silent staleness** after a rename, so if you choose it, add a check (a test that every glob in `.claude/rules/` matches at least one real file; Example 4 does this for one rule).
+
+There is one more case for the directory file: the convention applies to **files of every type** in a directory. A glob that covers them all (`packages/billing/**`) works, but it reproduces what the directory file gives for free.
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | Why it hurts | Fix | Check |
+|---|---|---|---|
+| **Everything in one always-loaded file** | Every session pays for every area; instructions for Terraform sit next to a CSS fix | Move area-specific conventions into rules with `paths`; keep what applies everywhere unconditional | Example 2: a README-only session loads 78 tokens, not 483 |
+| **Splitting into rule files and stopping** | Rules without `paths` still load at launch; the total is unchanged | Add `paths` where a convention is about some files | The launch list shows only unconditional rules |
+| **A glob too narrow**: `src/*.test.tsx` | Nested tests are missed; the rule never loads | `**/*.test.tsx`, or `src/**/*.test.tsx` | Run the matcher over five real paths |
+| **A glob too broad**: `**/*` or `**/*.tsx` for a test convention | It loads whenever any matching file is touched, so it is almost unconditional | Select by the property that matters: `**/*.test.tsx` | Count how many repository files the glob matches |
+| **The same paragraph in six `CLAUDE.md` files** | Drift, and a gap whenever a directory is added | One rule with a glob | Example 3: files that carry the conventions |
+| **A package glob that nobody checks** | A rename leaves a rule that matches nothing | Check each glob against the tree; or use the package's own `CLAUDE.md` | Zero matches means a stale rule |
+| **A convention that is needed from the first message, held in a path-scoped rule** | The rule loads only after a matching file is touched, so a plan written before any file is open cannot use it | Put it in `CLAUDE.md` or in a rule without `paths` | Ask for a plan before opening any file |
+| **A path-scoped rule used as enforcement** ("never edit `generated/`") | Context raises the odds; it does not block | A permission rule or a hook | An attempted edit is denied, whatever the rule says |
+| **Overlapping rules that disagree** | Loaded files are concatenated, and conflicts may be resolved arbitrarily | One owner per topic; make overlaps additive | Open both rules for a file they both match |
+
+*Label: original explanation, building on the documented loading behaviour; the concatenation of memory files is docs-backed (TS 3.1).*
+
+The seventh row deserves a second look, because it is the one the documentation makes easy to miss. A path-scoped rule enters the context when Claude **touches a matching file**. A request such as "plan how to add pagination to the orders endpoint", made **before** any file is open, is answered without that rule. If the convention (cursor pagination) must shape the plan, it does not belong in a path-scoped rule.
+
+## Failure symptoms and diagnosis {#symptoms}
+
+A conditional rule has two opposite failures, and they look different from the outside.
+
+| Symptom | Likely cause | First check | Fix |
+|---|---|---|---|
+| The rule **never appears**, even for a file you expected to match | The glob does not match the path: `*` where `**` was needed, a wrong base (a pattern written from a parent directory), a leading `./`, a typo in a directory name | Match the glob against a real path with the matcher | Rewrite the glob |
+| The rule appears **in every session**, including unrelated ones | The key is not `paths` (a misspelling such as `path:` or `globs:`), so the field is ignored without an error; or the frontmatter YAML does not parse (an unclosed bracket or quote), so it is ignored as a whole. Either way the rule has no `paths` and loads at launch | Read the frontmatter: is the key exactly `paths`, and does the YAML parse? | Rename the key, or fix the YAML |
+| The rule appears only **after** a file is touched, and an early plan ignores it | Working as documented: it loads on a touch | Does the task need it from the first message? | Make it unconditional |
+| The rule **stopped working** after a rename or reorganisation | The glob names the old path | Does the glob still match any file? | Update the glob, or move the conventions into the directory's own `CLAUDE.md` |
+| A new directory's files **lack the conventions** | Per-directory files with no file in the new directory | Count the directories that have the file | One rule with a glob |
+| Claude **ignores the rule** although it was loaded | Conflicting instructions, a long file, or a rule that was only guidance | Open every file that loaded for this path | Remove the conflict; use a permission rule or a hook if it must be enforced |
+
+Example 4 runs five broken rules and a control against a made-up repository of eleven files:
+
+```text
+-- wrong glob: * does not cross directories
+  reaches 0 of the 3 files it was meant for; 0 of 11 files in the repository
+  try: src/**/*.test.tsx   (add `**/` before the file name: a single `*` never crosses a directory, so nested files were missed)
+-- misspelled key: path instead of paths
+  reaches 3 of the 3 files it was meant for; 11 of 11 files in the repository
+  loads at launch: no usable `paths`, so it is in context in every session
+  error: `path` is not read: only `paths` is. Did you mean `paths`? With no `paths`, this rule loads at launch in every session.
+-- wrong base: pattern written from the monorepo parent
+  reaches 0 of the 4 files it was meant for; 0 of 11 files in the repository
+  try: src/**/*.tsx   (drop the leading `shop/`: the pattern was written from a parent directory)
+-- unbalanced brace
+  reaches 0 of the 4 files it was meant for; 0 of 11 files in the repository
+  error: `src/**/*.{ts,tsx` has an unbalanced brace, so it is read as literal text and matches no real file
+  try: src/**/*.{ts,tsx}   (close the brace)
+-- unparseable frontmatter: an unclosed bracket
+  reaches 4 of the 4 files it was meant for; 11 of 11 files in the repository
+  loads at launch: no usable `paths`, so it is in context in every session
+  error: the frontmatter does not parse as YAML, so it is ignored and the rule has no `paths`: it loads at launch in every session
+```
+
+*Real output of Example 4 (abridged).* The two diagnoses to remember:
+
+- A **zero-match** rule is usually a glob problem, and the tool finds the fix by trying a few rewrites (add `**`, drop a leading segment, drop `./`, close a brace). The suggestion is a **starting point**: the pattern must still say what you mean.
+- The **misspelled key** and the **unparseable frontmatter** are the odd ones: they "reach" every file, because the rule has no scope at all. If the report says "loads at launch" for a rule you meant to scope, look at the key and at the YAML.
+
+*Label: the two causes of "loads in every session" are docs-backed (X-05, D-12, verbatim 2026-11-29); the base used for the "wrong base" case is the documented base directory (the project root for a project rule); the diagnosis tool and its rewrites are a teaching model.*
+
+## Common misconceptions {#misconceptions-judgement}
+
+- **"A path-scoped rule always beats a directory `CLAUDE.md`."** For a kind of file across directories, yes. For conventions that belong to one package and should move with it, the directory file is the better home.
+- **"A rule that never loads is a harmless rule."** It is a convention nobody follows, and nothing says so. Test globs against real paths.
+- **"Using `**/*` is safe because it matches everything."** It matches everything, which makes the rule unconditional after the first touch, and it still does not load at launch.
+- **"Path-scoped rules save tokens in every session."** They save tokens in sessions that do not touch a match. A session that touches every area loads nearly everything.
+- **"If a rule exists the convention is enforced."** Rules are context, not enforcement.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team stores Playwright specs in `e2e/` and also beside features in `src/**/` as `*.e2e.ts`. They want one set of conventions for every spec. What do you propose, and what do you tell them about a seventh location?
+
+One rule with `paths` listing both patterns: `e2e/**/*.ts` and `**/*.e2e.ts`. Specs created in any new place that follows the naming convention are covered with no change. Two `CLAUDE.md` files would cover two directories and nothing else, and would miss a new location until someone adds a file.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A rule with `paths: ["packages/search/**"]` has worked for a year. After the package is split into `packages/search-api` and `packages/search-ui`, Claude stops following its conventions. What happened, and what do you change?
+
+The glob names a path that no longer exists, so the rule matches nothing, and nothing reports it. Update the globs to the new paths, or, since the conventions are about each package as a whole and should move with it, put a `CLAUDE.md` in each package. Add a check that every glob in `.claude/rules/` matches at least one real file.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. "Never edit files under `generated/`" is written in a path-scoped rule with `paths: ["generated/**"]`. Claude edited a generated file anyway. Is the rule broken?
+
+No, it is the wrong tool. A rule is context: it loaded when Claude touched the file, and it raises the chance of compliance, but it does not block anything. A permission rule that denies edits under `generated/`, or a hook, enforces it ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd)). The rule can stay as an explanation of *why*.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A teammate writes `paths: ["**/*"]` "so the conventions are always loaded, but still in a rules file". What do you answer?
+
+It is not "always loaded": a path-scoped rule loads when a file is touched, never at launch, so the first message is answered without it. After the first touch it is effectively unconditional, because everything matches. If the conventions must be present from the start, leave out `paths`, and if they are about some files, write the glob for those files.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="judgement"}
+:::

@@ -1,0 +1,118 @@
+---
+title: "1 · Fixed chains and adaptive decomposition"
+subtitle: "TS 1.6 · Two ways to cut a workflow, and how to choose"
+description: "Fixed sequential pipelines (prompt chaining) versus adaptive decomposition: definitions, the selection criterion, step inputs, outputs and gates, costs, and hybrid designs."
+body-classes: cch-unit
+---
+
+## Two decomposition patterns {#fixed-vs-adaptive}
+
+**Prompt chaining** is a fixed sequential pipeline. The steps are written before the run, each step's output is the next step's input, and the same steps execute every time.
+
+**Adaptive decomposition** generates the subtasks during the run. After each step the agent looks at what it found and decides what to do next, so two runs on different inputs can follow different paths.
+
+The selection criterion is one question:
+
+> Are the aspects or steps known up front, or does the next step depend on intermediate findings?
+
+Known up front means a chain. Dependent on findings means an adaptive plan. [TS 1.1](../ts-1-1-agentic-loops/01-foundations.qmd) contrasts model-driven loops with pre-configured workflows at the level of control flow; this unit applies the same distinction to how you divide a task. [TS 1.2](../ts-1-2-coordinator-subagent/02-orchestration.qmd#narrow-decomposition) covers decomposition inside a multi-agent research system; the question here is which pattern a workflow needs.
+
+## Prompt chaining {#prompt-chaining}
+
+A review of a pull request is the standard case: the aspects are known, and the work splits cleanly.
+
+```{mermaid}
+%%| fig-cap: "A review chain: each step consumes the previous step's output, and a gate checks it before the next step runs (Example 1 has a gate after step 1)."
+flowchart LR
+  I["Changed files"] --> S1["Step 1: per-file analysis"]
+  S1 --> G1{"Gate: output valid?"}
+  G1 -- "yes" --> S2["Step 2: cross-file integration"]
+  G1 -- "no" --> R1["Retry or stop"]
+  S2 --> G2{"Gate: output valid?"}
+  G2 -- "yes" --> S3["Step 3: report"]
+  G2 -- "no" --> R1
+```
+
+Design each step with three things written down:
+
+| Element | What to define | Example (review chain) |
+|---|---|---|
+| Input | Exactly what the step receives, and nothing more | Step 2 receives only the interface listing (exports and imports with arity), not the full files |
+| Output | A structured result the next step can rely on | A list of issues with file, line and kind |
+| Gate | A programmatic check between steps | Output parses, every issue names a file that exists, the list is not silently empty. In Example 1 the gate after step 1 checks that every changed file was analysed |
+
+A gate is a check on a step's output that returns either nothing (continue) or a reason. When it fails, the chain stops and the reason is logged. Example 1 shows this: with one file left out, the gate after step 1 stops the chain and logs `not analysed: jobs/nightly.py`, so step 2 never runs on incomplete input. Gates are a design aid of this unit; the exam guide does not name them.
+
+**Benefits.** The chain is repeatable, each step has a small focused prompt, and every step can be tested on its own with a fixed input.
+
+**Costs.** The chain cannot react to a surprise. If step 1 reveals that the real problem is in a file nobody listed, the chain still runs the steps it was given. Anthropic's documentation on [chaining prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/chain-prompts) is general background on the technique.
+
+## Adaptive plans {#adaptive-plans}
+
+An adaptive plan starts with an open goal such as "put the billing module nobody documented under a test safety net" or "find why checkout fails intermittently". No one can list the steps in advance, because each step reveals what the next should be.
+
+Its value is **coverage of the unexpected**. When testing one module shows a hidden dependency, the plan changes to handle it first. A fixed list written beforehand cannot do that.
+
+Its costs are real:
+
+- runs are **less predictable**: different paths, different cost, different output shape;
+- the plan itself must be generated and checked;
+- without limits it can wander. Give it a step **budget**, a stopping rule and the loop safeguards from [TS 1.1](../ts-1-1-agentic-loops/index.qmd), and log every re-plan so the path can be reviewed.
+
+For parallel work inside a plan, see [TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning).
+
+## Choosing the pattern {#choosing}
+
+| Workflow | Steps known up front? | Next step depends on findings? | Pattern |
+|---|---|---|---|
+| Security, style and test review of a pull request | Yes | No | Prompt chain |
+| Bring Brisa's undocumented legacy billing module under test | No | Yes | Adaptive |
+| Nightly report with fixed sections | Yes | No | Prompt chain |
+| Investigate an intermittent production failure | No | Yes | Adaptive |
+
+Two warnings come from using the wrong one. A fixed chain on an open-ended task misses whatever the plan did not anticipate (Example 4, case A). An adaptive plan on a predictable task gives the same result as the chain but adds a planning step and makes runs less repeatable (case B).
+
+## Hybrid designs {#hybrid}
+
+::: {.callout-note}
+## Beyond the guide
+
+Hybrid designs are a complementary design aid, not an exam requirement. The guide asks you to choose between a fixed chain and adaptive decomposition; mixing them is an extension of that choice.
+:::
+
+Real workflows often mix the two, and the mix keeps each part simple:
+
+- **A fixed pipeline with one adaptive step.** A nightly pipeline has fixed stages, but its "investigate anomalies" stage is an adaptive plan with a budget. The pipeline validates that stage's structured output like any other.
+- **An adaptive plan whose leaves are fixed chains.** An investigation chooses which components to examine, and each examination runs a known chain (collect logs, analyse, summarise).
+
+State where the adaptivity lives and what bounds it. That keeps the rest of the workflow testable.
+
+## Common misconceptions {#misconceptions}
+
+- **"A chain is only per-file passes."** A chain is any fixed sequence of steps with defined inputs and outputs; per-file analysis is one common case, and aspect-by-aspect review is another.
+- **"Adaptive is always smarter."** Adaptive decomposition costs predictability and a planning step; when the steps are known, a chain gives the same result more cheaply and repeatably.
+- **"Re-planning means restarting."** A re-plan changes the part of the plan the discovery affects and keeps the finished work and the still-valid ranking.
+- **"Pass every file to every pass."** That recreates the long context the split avoids; each pass gets only the input it needs, such as one file or the interface listings.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. What single question separates the two patterns?
+
+Whether the aspects or steps are known up front (chain) or the next step depends on what earlier steps found (adaptive).
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. What does a gate between chain steps do?
+
+It checks a step's output programmatically (valid structure, plausible content) before the next step consumes it, so a bad output stops or retries the chain instead of propagating.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Why does an adaptive plan need a budget?
+
+Because it generates its own steps and can keep generating them. A step budget and a stopping rule bound cost and make the run reviewable; see the [safeguards in TS 1.1](../ts-1-1-agentic-loops/04-production.qmd#safeguards).
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="patterns"}
+:::

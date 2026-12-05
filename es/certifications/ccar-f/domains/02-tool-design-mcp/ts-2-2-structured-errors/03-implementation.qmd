@@ -1,0 +1,136 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 2.2 · Un servidor simulado al estilo MCP, una política de agente, recuperación local y una comprobación de resultados vacíos, todo sin conexión"
+description: "Modelo didáctico en Python de las respuestas de error estructuradas: errores genéricos frente a estructurados, las cuatro categorías y un verificador de cargas útiles, recuperación local con resultados parciales, y resultados vacíos válidos frente a fallos de acceso, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `errors.py` (formas de resultado, categorías, verificador (*lint*) de cargas útiles (*payloads*)), `mock_server.py` (tres herramientas, caídas programadas, tres modos de fallo), `agent.py` (política de decisión, bucle de ejecución), `recovery.py` (lote con recuperación local y dos antipatrones) |
+| Datos | Clientes y pedidos sintéticos; tiempos de espera programados; sin red, sin modelo, sin un servidor MCP real |
+| Pruebas | `uv run pytest tests/unit/test_ts22_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_2.ex1_generic_vs_structured
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un servidor MCP ni Claude. Los resultados tienen la forma de un `CallToolResult` de MCP (`isError` y `content`), y los metadatos del error se transportan como texto JSON en `content`, que es una convención de esta unidad (ver el recuadro de la primera página). `agent.py` es una tabla de decisión determinista; Claude decide en contexto, y las decisiones de un agente real son menos rígidas. Tres números son **supuestos didácticos**: el presupuesto de reintentos de tres intentos, el límite de reembolso de 500 y la ventana de devolución de 30 días.
+
+Las pruebas demuestran estructura: el agente estructurado no desperdicia llamadas donde un agente de reintento ciego desperdicia seis; un fallo de negocio se explica, no se reintenta; rendirse abandona un fallo recuperable; el verificador rechaza cargas útiles inconsistentes; el lote propaga exactamente los fallos no resueltos con sus intentos, mientras que los dos antipatrones pierden el trabajo u ocultan el vacío de cobertura; y una búsqueda vacía se distingue de un tiempo de espera agotado y de un rechazo de permisos. No dicen nada sobre con qué frecuencia elegiría la acción correcta un modelo real.
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: errors.py (formas de resultado, categorías y verificador de cargas útiles)
+
+{{< include /_generated/code/ccar_f/ts_2_2/errors.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: mock_server.py (las herramientas y sus fallos)
+
+{{< include /_generated/code/ccar_f/ts_2_2/mock_server.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: agent.py (la política de decisión)
+
+{{< include /_generated/code/ccar_f/ts_2_2/agent.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: recovery.py (recuperación local y los dos antipatrones)
+
+{{< include /_generated/code/ccar_f/ts_2_2/recovery.md >}}
+:::
+
+## Ejemplo 1 — los mismos fallos, genéricos y estructurados {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex1_generic_vs_structured.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex1_generic_vs_structured.md >}}
+
+**Qué observar:**
+
+- El agente estructurado hace `1` llamada por cada fallo no transitorio y `2` para el tiempo de espera que se recupera. Tiene `0` llamadas desperdiciadas.
+- El agente de reintento ciego hace `3` llamadas en cada uno de los fallos de validación, de negocio y de permisos: `2` desperdiciadas cada uno, `6` en total. Solo tiene éxito en el tiempo de espera, porque reintentar es lo correcto para ese.
+- El agente que se rinde no desperdicia nada, pero abandona el tiempo de espera, marcado `[recoverable failure abandoned]`.
+- Ambos agentes genéricos dicen «Sorry, something went wrong. Please try again later.» ante todo fallo, incluida la regla de reembolso y el rechazo de permisos. El agente estructurado dice algo distinto y cierto en cada caso: corrige el número, una persona aprueba reembolsos de este tamaño, no puedo acceder a eso desde esta cuenta.
+- `wasted` se mide contra el registro propio del servidor de la categoría real; el agente nunca la ve.
+
+## Ejemplo 2 — las cuatro categorías y el verificador de cargas útiles {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex2_categories_and_lint.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex2_categories_and_lint.md >}}
+
+**Qué observar:**
+
+- Cada fallo es `isError=True`; lo que difiere es la carga útil. Solo el transitorio tiene `isRetryable: true` y un `retryAfterSeconds`.
+- El error de negocio tiene dos textos: una `description` para el agente y los registros (la antigüedad del pedido y la ventana) y un `customerMessage` pensado para transmitirse. El error de permisos no dice de quién es el pedido.
+- Las cinco cargas útiles rechazadas son los errores típicos: un error de negocio marcado como reintentable, sin mensaje para el cliente, un mensaje para el cliente que expone detalles internos, una categoría sin regla y un error transitorio marcado como no reintentable.
+- El verificador comprueba la consistencia. No puede saber si una descripción es verdadera.
+
+## Ejemplo 3 — recuperación local y lo que se propaga {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex3_local_recovery.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex3_local_recovery.md >}}
+
+**Qué observar:**
+
+- Cinco entradas cuestan `8` llamadas: `ORD-1002` necesitó dos intentos, `ORD-1009` usó el presupuesto de tres, y los fallos de permisos y de validación no se repitieron.
+- Las cinco entradas quedan contabilizadas en lo que recibe el coordinador: dos como resultados completados (`ORD-1001`, y `ORD-1002`, cuya recuperación solo se ve en su conteo de intentos) y tres como fallos no resueltos, cada uno con su categoría, su `isRetryable` y la lista de intentos.
+- `ORD-1009` conserva `isRetryable: true` tras tres intentos fallidos. El indicador describe el tipo de fallo; los intentos dicen que el presupuesto del subagente se agotó.
+- Abortar en el primer error informa `failed` con `0 of 5`. Tragarse los fallos informa `complete` con `1 of 5`: el estado es incorrecto y el coordinador no puede saberlo.
+
+## Ejemplo 4 — un resultado vacío no es un fallo de acceso {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex4_empty_vs_failure.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex4_empty_vs_failure.md >}}
+
+**Qué observar:**
+
+- `truth` es el resultado real. En el tercer caso es `transient`: el índice de pedidos está caído. El servidor en modo `swallow` devuelve un éxito vacío, así que el agente concluye `report_empty` y dice «I searched your account and found no orders.». Esa frase es falsa.
+- El servidor estructurado devuelve un error con categoría. El agente hace `3` intentos y luego escala con un mensaje honesto.
+- El caso de vacío válido (`truth=empty`) lo manejan igual ambos servidores, correctamente. El diseño estructurado no convierte los resultados vacíos legítimos en errores.
+- El caso de permisos lo informan ambos servidores porque en este modelo solo se traga el tiempo de espera.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un compañero propone que la propia herramienta de reembolsos reintente hasta cinco veces ante un tiempo de espera antes de devolver nada. ¿Cuándo es aceptable y qué comprobarías?
+
+Solo si la llamada es idempotente (por ejemplo, lleva una clave de idempotencia) y barata; si no, un tiempo de espera en una llamada que sí llegó al *backend* puede pagar el reembolso dos veces. Además oculta la categoría al agente cuando se agotan los reintentos, así que comprueba que el error final siga informando su categoría y los intentos realizados.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Qué agregarías para probar que una herramienta nueva de tu propio servidor devuelve errores consistentes?
+
+Llámala con una entrada para cada categoría con la que pueda fallar, analiza cada resultado de error y verifica que `lint_error_payload` devuelva una lista vacía. Agrega una prueba para el caso de vacío válido, de modo que «sin coincidencias» siga siendo un éxito.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué no te dicen estos ejemplos?
+
+Cómo codifica los metadatos un servidor o cliente MCP real, cómo elige Claude entre acciones en la práctica y si tu propia herramienta devuelve cargas útiles consistentes. El servidor simulado y la política del agente son modelos didácticos, y los límites y el presupuesto son supuestos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="implementation"}
+:::

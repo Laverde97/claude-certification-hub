@@ -1,0 +1,118 @@
+---
+title: "1 · Cadenas fijas y descomposición adaptativa"
+subtitle: "TS 1.6 · Dos maneras de dividir un flujo de trabajo y cómo elegir"
+description: "Pipelines secuenciales fijos (cadena de prompts) frente a descomposición adaptativa: definiciones, el criterio de selección, entradas, salidas y compuertas de cada paso, costos y diseños híbridos."
+body-classes: cch-unit
+---
+
+## Dos patrones de descomposición {#fixed-vs-adaptive}
+
+El ***prompt chaining*** (encadenamiento de prompts) es un pipeline secuencial fijo. Los pasos se escriben antes de la ejecución, la salida de cada paso es la entrada del siguiente y se ejecutan siempre los mismos pasos.
+
+La **descomposición adaptativa** genera las subtareas durante la ejecución. Después de cada paso, el agente examina lo que encontró y decide qué hacer a continuación, de modo que dos ejecuciones con entradas distintas pueden seguir caminos distintos.
+
+El criterio de selección es una sola pregunta:
+
+> ¿Los aspectos o pasos se conocen de antemano, o el siguiente paso depende de hallazgos intermedios?
+
+Si se conocen de antemano, es una cadena. Si dependen de los hallazgos, es un plan adaptativo. El [TS 1.1](../ts-1-1-agentic-loops/01-foundations.qmd) contrasta los bucles dirigidos por el modelo con los flujos preconfigurados en el nivel del flujo de control; esta unidad aplica la misma distinción a la manera de dividir una tarea. El [TS 1.2](../ts-1-2-coordinator-subagent/02-orchestration.qmd#narrow-decomposition) trata la descomposición dentro de un sistema de investigación multiagente; aquí la pregunta es qué patrón necesita un flujo de trabajo.
+
+## Encadenamiento de prompts {#prompt-chaining}
+
+La revisión de un pull request es el caso típico: los aspectos se conocen y el trabajo se divide de forma natural.
+
+```{mermaid}
+%%| fig-cap: "Una cadena de revisión: cada paso consume la salida del anterior y una compuerta la comprueba antes de que se ejecute el siguiente paso (el Ejemplo 1 tiene una compuerta tras el paso 1)."
+flowchart LR
+  I["Archivos modificados"] --> S1["Paso 1: análisis por archivo"]
+  S1 --> G1{"Compuerta: ¿salida válida?"}
+  G1 -- "sí" --> S2["Paso 2: integración entre archivos"]
+  G1 -- "no" --> R1["Reintentar o detener"]
+  S2 --> G2{"Compuerta: ¿salida válida?"}
+  G2 -- "sí" --> S3["Paso 3: informe"]
+  G2 -- "no" --> R1
+```
+
+Diseña cada paso con tres elementos por escrito:
+
+| Elemento | Qué definir | Ejemplo (cadena de revisión) |
+|---|---|---|
+| Entrada | Exactamente lo que recibe el paso, y nada más | El paso 2 recibe solo el listado de interfaces (exportaciones e importaciones con su aridad), no los archivos completos |
+| Salida | Un resultado estructurado en el que el siguiente paso pueda confiar | Una lista de problemas con archivo, línea y tipo |
+| Compuerta | Una comprobación programática entre pasos | La salida se interpreta sin errores, cada problema nombra un archivo que existe, la lista no queda vacía sin aviso. En el Ejemplo 1, la compuerta tras el paso 1 comprueba que se analizó cada archivo modificado |
+
+Una compuerta es una comprobación sobre la salida de un paso que devuelve nada (continuar) o un motivo. Si falla, la cadena se detiene y el motivo queda registrado. El Ejemplo 1 lo muestra: con un archivo omitido, la compuerta tras el paso 1 detiene la cadena y registra `not analysed: jobs/nightly.py`, de modo que el paso 2 nunca se ejecuta con una entrada incompleta. Las compuertas son una ayuda de diseño de esta unidad; la guía del examen no las menciona.
+
+**Beneficios.** La cadena es repetible, cada paso tiene un prompt pequeño y enfocado, y cada paso puede probarse por separado con una entrada fija.
+
+**Costos.** La cadena no puede reaccionar ante una sorpresa. Si el paso 1 revela que el problema real está en un archivo que nadie incluyó en la lista, la cadena igualmente ejecuta los pasos que se le dieron. La documentación de Anthropic sobre el [encadenamiento de prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/chain-prompts) es una referencia general sobre la técnica.
+
+## Planes adaptativos {#adaptive-plans}
+
+Un plan adaptativo parte de una meta abierta como «dejar con red de pruebas el módulo de facturación que nadie documentó» o «encontrar por qué falla el pago de forma intermitente». Nadie puede enumerar los pasos por adelantado, porque cada paso revela cuál debe ser el siguiente.
+
+Su valor es la **cobertura de lo inesperado**. Cuando probar un módulo muestra una dependencia oculta, el plan cambia para atenderla primero. Una lista fija escrita de antemano no puede hacerlo.
+
+Sus costos son reales:
+
+- las ejecuciones son **menos predecibles**: caminos distintos, costo distinto, forma de salida distinta;
+- el propio plan debe generarse y comprobarse;
+- sin límites puede divagar. Dale un **presupuesto** de pasos, una regla de parada y las salvaguardas del bucle del [TS 1.1](../ts-1-1-agentic-loops/index.qmd), y registra cada replanificación para poder revisar el camino.
+
+Para el trabajo en paralelo dentro de un plan, consulta el [TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning).
+
+## Elegir el patrón {#choosing}
+
+| Flujo de trabajo | ¿Pasos conocidos de antemano? | ¿El siguiente paso depende de los hallazgos? | Patrón |
+|---|---|---|---|
+| Revisión de seguridad, estilo y pruebas de un pull request | Sí | No | Cadena de prompts |
+| Poner bajo pruebas el módulo de facturación heredado de Brisa, sin documentación | No | Sí | Adaptativo |
+| Informe nocturno con secciones fijas | Sí | No | Cadena de prompts |
+| Investigar un fallo intermitente en producción | No | Sí | Adaptativo |
+
+Elegir mal el patrón da lugar a dos riesgos. Una cadena fija en una tarea abierta pasa por alto todo lo que el plan no anticipó (Ejemplo 4, caso A). Un plan adaptativo en una tarea predecible da el mismo resultado que la cadena, pero agrega un paso de planificación y hace que las ejecuciones sean menos repetibles (caso B).
+
+## Diseños híbridos {#hybrid}
+
+::: {.callout-note}
+## Más allá de la guía
+
+Los diseños híbridos son una ayuda de diseño complementaria, no un requisito del examen. La guía pide elegir entre una cadena fija y la descomposición adaptativa; mezclarlas es una extensión de esa elección.
+:::
+
+Los flujos de trabajo reales suelen mezclar ambos, y la mezcla mantiene sencilla cada parte:
+
+- **Un pipeline fijo con un paso adaptativo.** Un pipeline nocturno tiene etapas fijas, pero su etapa «investigar anomalías» es un plan adaptativo con presupuesto. El pipeline valida la salida estructurada de esa etapa como la de cualquier otra.
+- **Un plan adaptativo cuyas hojas son cadenas fijas.** Una investigación elige qué componentes examinar, y cada examen ejecuta una cadena conocida (recopilar registros, analizar, resumir).
+
+Indica dónde reside la adaptabilidad y qué la limita. Así el resto del flujo de trabajo sigue siendo comprobable.
+
+## Ideas equivocadas frecuentes {#misconceptions}
+
+- **«Una cadena son solo pasadas por archivo.»** Una cadena es cualquier secuencia fija de pasos con entradas y salidas definidas; el análisis por archivo es un caso habitual, y la revisión aspecto por aspecto es otro.
+- **«Lo adaptativo siempre es más inteligente.»** La descomposición adaptativa cuesta previsibilidad y un paso de planificación; si los pasos se conocen, una cadena da el mismo resultado de forma más barata y repetible.
+- **«Replanificar es empezar de nuevo.»** Una replanificación cambia la parte del plan que afecta el descubrimiento y conserva el trabajo terminado y la priorización que sigue vigente.
+- **«Pasar cada archivo a cada pasada.»** Eso recrea el contexto largo que la división evita; cada pasada recibe solo la entrada que necesita, como un archivo o los listados de interfaces.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Qué única pregunta separa los dos patrones?
+
+Si los aspectos o pasos se conocen de antemano (cadena) o si el siguiente paso depende de lo que encontraron los pasos anteriores (adaptativo).
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Qué hace una compuerta entre pasos de una cadena?
+
+Comprueba de forma programática la salida de un paso (estructura válida, contenido plausible) antes de que el siguiente paso la consuma, de modo que una mala salida detenga o reintente la cadena en lugar de propagarse.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Por qué un plan adaptativo necesita un presupuesto?
+
+Porque genera sus propios pasos y puede seguir generándolos. Un presupuesto de pasos y una regla de parada acotan el costo y hacen que la ejecución sea revisable; consulta las [salvaguardas del TS 1.1](../ts-1-1-agentic-loops/04-production.qmd#safeguards).
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="patterns"}
+:::

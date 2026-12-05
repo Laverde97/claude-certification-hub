@@ -1,0 +1,224 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 3.3 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, once preguntas de práctica originales, tarjetas, glosario, lista de dominio y referencias del TS 3.3."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos que se usan a continuación: un *glob* es un patrón de ruta con comodines, y una *regla con alcance por ruta* es un archivo de reglas cuyo campo `paths` lista globs, de modo que se carga solo para los archivos que coinciden.
+
+### Básico 1 — Leer los archivos de reglas {#ex-basic-1}
+
+Hay tres archivos de reglas en `.claude/rules/`. Di cuáles se cargan al iniciar, cuáles esperan y qué falla en alguno de ellos.
+
+```text
+A.  ---                      B.  # Style                    C.  ---
+    paths:                       - Prefer small functions.      globs:
+      - "terraform/**/*"                                          - "**/*.sql"
+    ---                                                         ---
+    # Infrastructure                                            # SQL
+    - Tag every resource.                                       - Use lower-case keywords.
+```
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- **A** tiene una lista `paths`, así que tiene alcance por ruta y **espera** a un archivo que coincida con `terraform/**/*`.
+- **B** no tiene frontmatter, así que **se carga al iniciar**, como una sección del archivo principal.
+- **C** parece tener alcance, pero usa la clave `globs`. Solo se lee `paths`, así que C no tiene `paths` y **se carga al iniciar** en toda sesión. Se pierde el ahorro que buscaba el autor, y nada informó de un error. El arreglo es renombrar la clave a `paths`.
+
+Las pruebas de la unidad analizan estos tres archivos y verifican cada resultado, y el Ejemplo 4 muestra el hallazgo del *lint* para la clave mal escrita.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Escribir la regla {#ex-basic-2}
+
+Escribe los archivos de reglas para dos convenciones, y di con qué coincide y con qué no cada glob.
+
+1. «Todo recurso de Terraform lleva la etiqueta de responsable», para todo lo que está bajo `terraform/`.
+2. «Una migración es reversible», para los archivos SQL colocados **directamente** en `db/migrations/`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```text
+.claude/rules/terraform.md           .claude/rules/migrations.md
+---                                  ---
+paths:                               paths:
+  - "terraform/**/*"                   - "db/migrations/*.sql"
+---                                  ---
+# Infrastructure                     # Migrations
+- Every resource carries the         - A migration is reversible, or says
+  owner tag.                           why it cannot be.
+```
+
+- `terraform/**/*` coincide con `terraform/main.tf` y `terraform/modules/net/vpc.tf`. **No** coincide con un directorio llamado `terraform` en otro lugar (`infra/terraform/main.tf`), porque el patrón está anclado.
+- `db/migrations/*.sql` coincide con `db/migrations/2024_add_index.sql`. Un solo `*` se queda en un segmento, así que **no** coincide con una migración en un subdirectorio como `db/migrations/archive/old.sql`. Si deben cubrirse los subdirectorios, escribe `db/migrations/**/*.sql`.
+
+Las pruebas de la unidad verifican las coincidencias y las no coincidencias indicadas aquí.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Predecir qué hay en el contexto {#ex-int-1}
+
+Usa el repositorio inventado del Ejemplo 2. Para cada archivo que Claude toca, en orden, di qué se carga de nuevo y cuántos tokens hay en el contexto después: leer `src/cart/Cart.tsx`; editar `src/cart/Cart.test.tsx`; escribir `terraform/network/main.tf`; editar `packages/api/orders/handler.py`; editar `README.md`; editar `packages/billing/ledger.py`; leer otra vez `src/cart/Cart.test.tsx`. Parte del inicio (78 tokens). ¿Por qué el README no agrega nada?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+| Contacto | Se carga de nuevo | En el contexto |
+|---|---|---|
+| inicio | archivo principal, regla de seguridad incondicional | 78 |
+| leer `Cart.tsx` | regla de componentes | 156 |
+| editar `Cart.test.tsx` | regla de pruebas (la de componentes ya está) | 231 |
+| escribir `main.tf` | regla de Terraform | 291 |
+| editar `handler.py` | regla de API | 360 |
+| editar `README.md` | nada | 360 |
+| editar `ledger.py` | `packages/billing/CLAUDE.md` (un archivo de directorio) | 431 |
+| leer `Cart.test.tsx` | nada | 431 |
+
+El README no coincide con ningún glob y no está en un directorio con su propio `CLAUDE.md`. La última lectura no agrega nada porque las dos reglas que coinciden se cargaron antes. El monolito contiene 483 tokens en toda sesión, así que el final de esta sesión está al 89 %; una sesión solo de README se quedaría en 78.
+
+Las pruebas de la unidad verifican esta tabla.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Escribir el glob {#ex-int-2}
+
+Escribe una entrada `paths` para cada caso, y nombra una ruta con la que debe coincidir y una con la que no.
+
+1. Todo `Dockerfile`, en la raíz y en cualquier directorio.
+2. Todo archivo `.ts` y `.tsx` bajo `src`, a cualquier profundidad, y ninguna otra extensión.
+3. Todo archivo de prueba de Go, que termina en `_test.go`, en cualquier lugar.
+4. Los archivos YAML directamente dentro de `.github/workflows/`, con cualquiera de las dos extensiones.
+5. Todo archivo dentro de cualquier directorio llamado `fixtures`, a cualquier profundidad.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. `**/Dockerfile`. Coincide con `Dockerfile` y `services/api/Dockerfile`; no con `Dockerfile.dev`.
+2. `src/**/*.{ts,tsx}`. Coincide con `src/index.ts` y `src/ui/forms/Field.tsx`; no con `src/ui/forms/Field.css` ni `tests/src/Field.tsx`.
+3. `**/*_test.go`. Coincide con `server_test.go` y `pkg/store/store_test.go`; no con `pkg/store/store.go`.
+4. `.github/workflows/*.{yml,yaml}`. Coincide con `.github/workflows/ci.yml`; no con `.github/workflows/old/ci.yml`.
+5. `**/fixtures/**`. Coincide con `fixtures/a.json` y `src/cart/fixtures/deep/b.json`; no con `src/cart/fixtures` en sí.
+
+Las entradas con llaves en 2 y 4 están documentadas, y también que un patrón sin barra coincida en cualquier lugar bajo la base. Que un solo `*` se quede en un segmento se sigue del ejemplo documentado `src/components/*.tsx`, y que `**/` coincida con cero directorios es una decisión didáctica del comparador de la unidad; compruébalas en un proyecto de prueba. Las pruebas de la unidad verifican cada coincidencia y no coincidencia anterior.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — ¿Regla o CLAUDE.md de subdirectorio? {#ex-int-3}
+
+Elige una ubicación para cada caso, y di a qué renuncias.
+
+1. Convenciones para las pruebas de React, en archivos `*.test.tsx` junto a los componentes en muchos directorios.
+2. Convenciones para todo archivo de `packages/billing/`, responsabilidad del equipo de facturación, que puede extraerse a su propio repositorio.
+3. Estilo de migraciones SQL, para archivos `.sql` en `db/migrations/` y en `services/*/migrations/`.
+4. «Para ejecutar las pruebas, usa `make test`», útil desde el primer mensaje de una sesión.
+5. Convenciones para un solo directorio, `terraform/`, que solo toca el equipo de plataforma.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Regla con alcance por ruta** `**/*.test.tsx`. Archivos repartidos por directorios, seleccionados por clase. Un archivo de directorio necesitaría una copia en cada directorio y también se cargaría al editar componentes.
+2. **`CLAUDE.md` de subdirectorio** en `packages/billing/`. Las convenciones tratan de un lugar y de todo lo que hay en él, y deben viajar con él. Una regla con `packages/billing/**` funciona hasta que el paquete se renombra o se extrae, y entonces deja de coincidir con nada sin avisar.
+3. **Regla con alcance por ruta** `**/migrations/*.sql`, que coincide con ambos lugares (`db/migrations/2024_add_index.sql` y `services/orders/migrations/0001_init.sql`). Dos archivos de directorio repetirían el texto. No renuncias a nada; solo comprueba que el glob no atrape también un directorio `migrations` ajeno.
+4. **Incondicional**: el `CLAUDE.md` raíz, o una regla sin `paths`. Una regla con alcance por ruta se carga solo después de tocar un archivo que coincide, así que no está en el primer mensaje.
+5. **Sirven ambas.** `terraform/**/*` como regla, o un `terraform/CLAUDE.md`. Prefiere el archivo de directorio si el equipo de plataforma lo mantiene y lo revisa junto con el código y el directorio puede moverse; prefiere la regla si guardas todas las convenciones en `.claude/rules/`. Es una decisión de gusto sin respuesta incorrecta, y es honesto decirlo.
+
+Las pruebas de la unidad verifican la coincidencia del punto 3.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Reparar la configuración de un equipo {#ex-adv-1}
+
+Un equipo informa de cinco síntomas: (1) la regla para las pruebas de React, escrita `src/*.test.tsx`, nunca aparece; (2) la regla de SQL, con `globs:` en su encabezado, aparece en toda sesión; (3) la regla de facturación `packages/billing/**` dejó de funcionar después de que el paquete pasó a ser `packages/payments`; (4) el equipo mantiene seis copias de las convenciones de pruebas en seis directorios, y el directorio nuevo `src/wishlist` no tiene ninguna; (5) «nunca editar `generated/`» está en una regla con alcance por ruta, y Claude editó un archivo generado. Da el diagnóstico, el orden de los arreglos y cómo verificas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) `*` se queda en un segmento, así que se omiten las pruebas anidadas. (2) La clave no es `paths`; la regla no tiene alcance y se carga al iniciar. (3) El glob nombra una ruta que ya no existe. (4) Las copias por directorio se desfasan y dejan un hueco en cada directorio nuevo. (5) Una regla es contexto, no aplicación forzosa.
+
+**Orden.** Empieza por el **(5)**, el único síntoma sobre algo que *no* debe ocurrir: agrega una regla de permisos o un hook que deniegue las ediciones bajo `generated/`, y deja la regla como explicación. Luego el **(2)**, que cuesta tokens en toda sesión: renombra la clave. Luego el **(1)**: `**/*.test.tsx`. Luego el **(4)**: reemplaza las seis copias por esa única regla, que también cubre `src/wishlist`. Al final el **(3)**: como las convenciones tratan del paquete como un todo, muévelas a `packages/payments/CLAUDE.md`, para que el próximo cambio de nombre las lleve consigo.
+
+**Verificación.** El *lint* ya no informa de una clave mal leída y la lista de inicio solo contiene reglas incondicionales; el comparador alcanza toda prueba anidada; una sesión que solo edita un README carga solo los archivos incondicionales; una prueba en un directorio nuevo queda cubierta sin un archivo nuevo; la comprobación de globs no encuentra ninguna regla con cero coincidencias; un intento de editar `generated/` se deniega.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un cargador de reglas y un doctor de reglas {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `globmatch.py`, `rules.py`, `compare.py` y `diagnose.py`:
+
+1. Escribe un comparador de *globs* para `**`, `*`, `?` y llaves. Anota qué comportamientos están documentados (listas de globs, llaves) y cuáles son decisiones tuyas (qué cruza `*`, si `**` coincide con cero directorios, qué significa un patrón sin barra, cuál es la base).
+2. Escribe pruebas para los casos difíciles: cero directorios, un segmento, anclaje, una llave anidada y una llave sin cerrar.
+3. Escribe un **analizador de reglas** que lea una lista `paths` y trate cualquier otra clave como ignorada. Haz *lint* de una clave mal escrita e informa de que deja la regla incondicional.
+4. Escribe un **cargador**: reglas incondicionales al iniciar, reglas con alcance por ruta al leer, escribir o editar una coincidencia, y un `CLAUDE.md` de subdirectorio al tocar algo dentro de su directorio. Imprime los tokens en el contexto después de cada contacto, frente a un monolito.
+5. Escribe una **comparación** de una regla con glob con archivos por directorio sobre un árbol propio: cuenta los archivos que mantener, los huecos de cobertura cuando aparece un directorio y los tokens cargados en archivos que no son el objetivo. Agrega un caso en el que gane el archivo de directorio.
+6. Escribe un **diagnóstico** que compare una regla con un repositorio y sugiera una reescritura cuando no alcanza ninguno de los archivos previstos. Comprueba que cada sugerencia no alcance también archivos que no pretendías.
+7. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-3.3"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Once preguntas originales sobre el TS 3.3 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-3.3"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.3"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.3" data-unit="ts-3.3"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 3.3 cuando puedes, sin apuntes:
+
+- crear un archivo de reglas en `.claude/rules/` con una lista `paths`, y decir que `paths` es el único campo que se lee y que los archivos de reglas se descubren de forma recursiva, también en `~/.claude/rules/`;
+- escribir globs con `**`, `*` y llaves, y predecir qué archivos seleccionan, incluido el error de las pruebas anidadas;
+- decir cuándo entran en el contexto las reglas con y sin `paths`, dar la redacción de la guía («al editar») y el disparador documentado (leer, escribir o editar), y estimar lo que ahorra una sesión;
+- explicar por qué una clave mal escrita hace que una regla se cargue al iniciar en toda sesión;
+- elegir una regla con glob frente a archivos `CLAUDE.md` de subdirectorio para convenciones repartidas por directorios, y decir cuándo gana el archivo de directorio;
+- nombrar los antipatrones, incluidos un glob demasiado amplio, una regla con alcance por ruta usada como aplicación forzosa y una convención que se necesita antes de tocar ningún archivo;
+- reconocer los síntomas de fallo y dar la primera comprobación y el arreglo de cada uno.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.3, p. 13–14 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3 | 2026-11-29 |
+| [Claude Code: memory](https://code.claude.com/docs/en/memory) | Documentación oficial | `.claude/rules/` descubierto de forma recursiva, `paths` como único campo que se lee (lista YAML o cadena separada por comas; otros campos se ignoran sin error; un frontmatter que no se analiza carga la regla sin alcance), el directorio base y las normas de `*.md` y `/*.md`, expansión de llaves con su presupuesto, reglas sin `paths` cargadas al iniciar, reglas con alcance por ruta cargadas al leer, escribir o editar una coincidencia o al leerla con Bash, `~/.claude/rules/` y enlaces simbólicos, `CLAUDE.md` de subdirectorio cargado al tocar un archivo (D-12, X-05) | 2026-11-29 |
+| [Unidad TS 3.1](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory) | Este hub | El directorio de reglas y la carga al iniciar; concatenación de los archivos de memoria | 2026-11-29 |
+| [TS 3.1, jerarquía y carga](../ts-3-1-claude-md/01-hierarchy.qmd#loading) | Este hub | Archivos de subdirectorio cargados bajo demanda; las instrucciones son contexto, no aplicación forzosa | 2026-11-29 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. El campo `paths` y su lista o cadena separada por comas de globs, el directorio base y las normas del patrón sin barra y con barra inicial, la expansión de llaves, el descubrimiento recursivo, la carga al iniciar, la carga al tocar un archivo (Read, Write, Edit o una lectura con Bash) y el efecto de otros campos o de un frontmatter que no se analiza son **docs-backed**; la redacción de la guía («al editar») se rotula frente al disparador documentado más amplio. El significado de un solo segmento de `*`, la regla de cero directorios de `**`, `?`, la estimación de tokens y todo conteo del código son modelos didácticos. El criterio sobre reglas frente a archivos de directorio, los antipatrones y los síntomas de fallo son una explicación original.
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="practice"}
+:::

@@ -1,0 +1,165 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 4.3 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 4.3."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: a *tool call* is a `tool_use` block with a structured `input`; a *schema error* breaks the declared shape; a *semantic error* fits the shape and is still wrong.
+
+### Basic 1 — JSON text or tool use? {#ex-basic-1}
+
+In Example 1, 8 of 12 free-form answers parse and 12 of 12 tool calls are schema-valid. A colleague proposes to keep free text and add "return only valid JSON" to the prompt. What do you answer, and what does your code read after the change you recommend?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The instruction asks the model to serialise correctly but nothing in the request declares a shape, so each of the four faults remains possible. Define an extraction tool whose input parameters are the JSON schema, set `strict: true` (see the callout on page 1), and read `input` from the `tool_use` block. Check `stop_reason` before trusting it. The 8 of 12 is planted by the teaching model, so it is not a rate to quote.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Which setting, and which field? {#ex-basic-2}
+
+Choose `tool_choice` for: (a) a chat assistant that may answer in words or look up an order; (b) a batch of uploads that may be invoices or receipts, where a text answer breaks the job; (c) a pipeline whose first step must be `extract_metadata`. Then (d): documents carry a type that is usually one of three but sometimes something else. How do you declare that field?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) `auto`: words are a legitimate answer. (b) `any`, with both extraction tools, and a check of which tool was chosen. (c) Forced: `{"type": "tool", "name": "extract_metadata"}` for that request, then change the choice for the later turns. (d) A required enum of the three values plus `other`, with an optional detail string that carries the original wording. For (b) and (c), check that your model accepts the setting (discrepancy X-08).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Read the syntax and semantic results {#ex-int-1}
+
+Example 1 reports 12 of 12 schema-valid and Example 3, on the same invoices, reports 0 schema errors and 3 semantic errors. (a) Name the three errors. (b) Which would a stricter type declaration remove, if any? (c) What do you report on a dashboard? (d) On a new invoice, the single line item and the total were both read from the tax column. Would a sum check catch it?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) `INV-03` and `INV-08` have line items that do not sum to the total (100 against 90, and 190 against 180); `INV-11` has the due date `4 May 2026`. (b) Neither sum error: no type declaration compares an array with a number. The date might be constrained by a format declaration if your schema support includes it (check the strict-mode keyword list); the teaching validator has no such keyword. (c) Two separate figures: schema validity (12 of 12) and semantic correctness (9 of 12). (d) No: the two wrong values agree with each other. A consistency check inside one document cannot see it; compare with an independent source, such as the purchase order, or check tax against total.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Two schemas, unknown document {#ex-int-2}
+
+From Example 2: (a) how many documents get no structured result under `auto`? (b) under `any`, which documents get the wrong tool? (c) a manager asks to force the invoice tool "because it never returns text". Answer with the figures. (d) Next month the inbox is restricted to invoices by an upstream filter. Does your answer to (c) change?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) Three: one receipt and the two notes. (b) The two notes, one sent to the invoice tool and one to the receipt tool. (c) Forcing does return 12 calls and 12 schema-valid payloads, but only 6 use the right tool: every receipt and note is written into the invoice contract. `any` also returns 12 calls and gets 10 right; add a check of the choice for the rest. (d) It can: if every document reaching this stage really is an invoice, forcing is right. The guarantee still covers only the name, so if the filter can let a note through, keep a check before trusting the payload.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — The value that passes the schema and is still wrong {#ex-int-3}
+
+For each case say what kind of problem it is and what you change: (a) a receipt's merchant name appears in `receipt_id`; (b) a `credit-note` is recorded as `invoice` because the enum has no other member for it; (c) a document could be read as a quote or as an order, and the extraction picks one confidently.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) A semantic error (value in the wrong field): both are strings. Improve the field descriptions and check the identifier's pattern in code. (b) A design error: add `other` plus a detail string. In Example 4 this takes three forced values to three preserved ones. (c) Add `unclear` to the enum, say in the description when to use it, and route it to review.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Design the schema for a messy corpus {#ex-adv-1}
+
+Supplier documents sometimes lack a due date, a tax amount and a purchase-order number; their types grow over time; dates come in four formats. Design the fields (required, optional, nullable, enum) and the prompt rules, and say how you would verify the design.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Required:** the document type and the identifier and total, provided every document in a sample really has them. **Optional and nullable:** due date, tax, purchase-order number. **Enum:** the known types plus `other` and `unclear`, with a detail string. **Prompt:** return null when the document does not state a value; list the accepted date forms, say that `03/04/2026` is day first for this supplier set (or return null and flag it for review if that is not known), and ask for ISO output. **Verify** on documents kept apart: fabricated values on absent fields, nulls on present fields, share of `other`, and a date parse. In Example 4, required fields give 18 fabricated values and nullable ones give 18 nulls; three of 12 dates are already ISO and all 12 after the rule.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Repair an extraction pipeline {#ex-adv-2}
+
+A pipeline uses `auto`, asks for "metadata first" in the prompt and then enriches. Symptoms: some runs return a paragraph; some enrich before metadata exists; amounts arrive as `$1,234.50` and as `1234.50`. Give the repair in order and how you would check each step.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. Force `extract_metadata` on the first request, and run enrichment in later turns after your code has the result: this replaces a prompt request for order with a setting. Check that every run's first call is that tool. 2. In the later turns use `any` (or force the step's tool) where a text answer is not acceptable; check for runs with no `tool_use` block. 3. Declare the amount as a number and add the normalisation rule (no currency symbol or thousands separator, currency in its own code field); check by comparing with sums in code. Forced selection and `any` are not accepted by every model or with manual extended thinking (X-08): where they are not, keep `auto`, and enforce the order in code.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: an extraction lab {#integrative}
+
+Build a small module, reusing the ideas of `schema.py` and `tooluse.py`:
+
+1. Declare **at least three tools** with required and optional fields, one nullable field and one enum with `other` plus a detail string. Show that every mock tool call is schema-valid.
+2. Run the same 12 documents under `auto`, `any` and a forced choice, and count text answers, tool calls and right tools.
+3. Plant **at least three semantic errors** in schema-valid output and write the second pass that catches each one.
+4. Report fabricated and null counts for required against nullable fields, resolve three out-of-enum categories and normalise twelve dates in four formats.
+5. Write offline tests, and state which results depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-4.3"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 4.3 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-4.3"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.3"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.3" data-unit="ts-4.3"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 4.3 when you can, without notes:
+
+- say why a tool call with a schema removes JSON syntax errors and what it leaves open;
+- define an extraction tool and read the `tool_use` input;
+- choose between `auto`, `any` and a forced tool, and say what each guarantees;
+- separate schema errors from semantic errors and design the second pass;
+- decide required, optional and nullable fields, and use `other` and `unclear`;
+- write normalisation rules next to the schema;
+- name the documented conditions on the guarantees (X-08, X-21).
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.3, pp. 17–18 | Official exam guide | Knowledge K1–K4, skills S1–S6 | 2026-12-04 |
+| [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) | Official documentation | `strict: true` and its limits | 2026-12-04 |
+| [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) | Official documentation | Tool definitions and `tool_choice` restrictions | 2026-12-04 |
+| [TS 2.3, tool choice](../../02-tool-design-mcp/ts-2-3-tool-distribution/02-tool-choice.qmd#current-docs) | This hub | The same settings in agent design | 2026-12-04 |
+| [TS 4.2, extraction](../ts-4-2-few-shot/02-precision-and-extraction.qmd#null-fabrication) | This hub | Null and fabricated values | 2026-12-04 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). The conditions on the guarantees are *docs-backed* (X-08, X-21). The mock tools, documents and figures are a teaching model.
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="practice"}
+:::

@@ -1,0 +1,102 @@
+---
+title: "2 · Elección de herramienta y valores"
+subtitle: "TS 4.3 · auto, any y selección forzada, varios esquemas, normalización, antipatrones y diagnóstico"
+description: "Qué garantizan tool_choice auto, any y la selección forzada sobre los mismos doce documentos, cuando existen varios esquemas de extracción y el tipo de documento es desconocido, cuándo es correcto forzar una herramienta, cómo las reglas de normalización detienen valores de origen inconsistentes, y los antipatrones y síntomas de fallo de un pipeline de salida estructurada."
+body-classes: cch-unit
+---
+
+## Los tres ajustes {#tool-choice}
+
+`tool_choice` decide cuánta libertad tiene el modelo para responder en texto.
+
+| Ajuste | Qué garantiza | Qué deja abierto |
+|---|---|---|
+| `"auto"` | nada | el modelo puede devolver una respuesta en texto en lugar de llamar una herramienta |
+| `"any"` | una llamada a herramienta | cuál herramienta llama |
+| `{"type": "tool", "name": "extract_metadata"}` | que se llame esa herramienta nombrada | si el documento de verdad encaja en esa herramienta |
+
+El Ejemplo 2 ejecuta los mismos doce documentos (seis facturas, cuatro recibos, dos notas) bajo los tres ajustes.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex2_choice.md >}}
+
+Lee las columnas juntas. `auto` devuelve tres respuestas en texto, así que nueve de los doce documentos producen una llamada a herramienta; de esas nueve, ocho eligen la herramienta correcta. `any` produce doce llamadas y diez herramientas correctas: garantiza estructura, no criterio. La herramienta de factura forzada produce doce llamadas y seis herramientas correctas, porque cada recibo y cada nota se fuerzan en un contrato que no encaja. La idea de la tabla es que una garantía sobre **llamar** no es una garantía sobre **elegir**: forzar fija el nombre de antemano, así que solo acierta en los documentos a los que ese nombre les corresponde.
+
+## Redacción de la guía y documentación actual {#current-docs}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** `any` garantiza una llamada a herramienta y una selección forzada garantiza la herramienta nombrada. Responde en esos términos.
+
+**En la documentación vigente** (consultada el 2026-12-04; discrepancia X-08), `any` y la selección forzada devuelven **HTTP 400 en Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 y Mythos 5.1**, y devuelven un error con razonamiento extendido manual (*manual extended thinking*) en cualquier modelo. `auto` y `none` funcionan en todos. El razonamiento adaptativo no impide una elección forzada en los modelos que la aceptan, pero una llamada forzada omite el razonamiento. Comprueba tu modelo antes de depender de cualquiera de los dos ajustes. Además, ninguno de los dos hace por sí mismo que los argumentos sean conformes al esquema: para eso hace falta `strict: true` en la herramienta (X-21, en la [página anterior](01-schema-contracts.qmd#current-docs)).
+:::
+
+## Cuando debe haber una llamada a herramienta {#any}
+
+Usa `any` cuando el *pipeline* no puede aceptar texto y existen varios esquemas de extracción. El tipo de documento puede ser desconocido, así que el modelo debe elegir entre ellos; `any` elimina el fallo de «aquí va un resumen» y deja la elección al modelo. De ahí se siguen dos cosas:
+
+- **Valida la elección.** `any` no promete el esquema correcto. Conserva la comprobación del tipo de documento y envía las discrepancias a revisión, como muestra el resultado de diez de doce del Ejemplo 2.
+- **Describe las herramientas para que se pueda elegir.** Un nombre de herramienta y una descripción que digan para qué sirve la herramienta hacen más por la elección que un *prompt* más largo. Si dos herramientas son indistinguibles, `any` igual elegirá una, y nada en la petición dice cuál era la correcta.
+
+`any` también es el ajuste para un trabajo de extracción con un solo esquema: garantiza una llamada y no hay nada que elegir. La distinción de la guía sigue importando, porque el modo de fallo es distinto: con una herramienta, `any` elimina las respuestas en texto; con varias, elimina las respuestas en texto pero agrega una elección.
+
+## Cuando debe ejecutarse una herramienta {#forced}
+
+Fuerza una herramienta nombrada cuando el orden es parte del contrato. El ejemplo de la guía es la extracción de metadatos antes del enriquecimiento: fuerza `extract_metadata` para que los metadatos existan antes de que un paso posterior los lea, y luego ejecuta el enriquecimiento en turnos siguientes con la elección cambiada. Forzar fija **cuál** herramienta se llama, que es lo que necesita una etapa de un *pipeline*; no hace que los valores sean deterministas ni correctos.
+
+Forzar es un error cuando el tipo de documento no se conoce de antemano. En el Ejemplo 2, forzar la herramienta de factura sobre un corpus mixto es válido según el esquema doce veces y correcto seis: el recibo forzado en el contrato de factura no falla ruidosamente, produce una respuesta bien formada y errónea. La lección es forzar solo cuando se sabe que la herramienta encaja en todos los documentos que llegan a esa etapa, y usar `any` más validación en caso contrario.
+
+::: {.callout-note}
+## Una llamada forzada es una decisión de enrutamiento
+
+Forzar una herramienta no es una versión más fuerte de `any`; es una afirmación de que este documento pertenece a este esquema. Si la afirmación es falsa, el esquema no puede salvarte, porque el contrato equivocado sigue siendo un contrato válido. Haz esa afirmación en código solo donde sea cierta.
+:::
+
+## Normalizar los valores {#normalise}
+
+Un esquema estricto fija la forma y no dice nada sobre cómo se escribe una fecha, un importe o una moneda. En el Ejemplo 4 llegan doce fechas en cuatro formatos: ISO, `4 March 2026`, `03/04/2026` y `2026/03/11`. Solo tres de las doce ya son ISO. Una regla que nombra los formatos de entrada aceptados y el formato de salida deseado convierte las doce en ISO. El ejemplo aplica la regla como código, en sustitución de la instrucción del *prompt*, y lee `03/04/2026` con el día primero (3 de abril): esa lectura es una decisión que la regla tiene que declarar.
+
+La normalización va en el *prompt* **junto** al esquema, no en su lugar. Di qué formas de entrada aparecen, cómo interpretar una forma ambigua y cómo debe verse la salida. Luego agrega una comprobación semántica que analice el resultado, porque una regla de normalización es una convención y las convenciones se desvían. El mismo patrón sirve para importes (`$1,234.50` frente a `1234.50`), monedas (un código, no un símbolo) e identificadores (sin espacios sobrantes, en mayúsculas, sin espacios internos).
+
+## Antipatrones {#anti-patterns}
+
+| Antipatrón | Qué sale mal | Corrección |
+|---|---|---|
+| «Devuelve JSON» sin esquema | Cuatro fallos de sintaxis en doce documentos, y ninguna comprobación por campo | Definir una herramienta con un esquema JSON y leer `tool_use.input` |
+| Todo obligatorio | Los valores ausentes se vuelven invenciones plausibles (18 de 18) | Marcar los campos que de verdad pueden faltar como opcionales y que admiten nulos |
+| Enum fijo para una categoría que crece | Los valores nuevos se fuerzan en un miembro conocido equivocado (3 de 3) | Agregar `other` más una cadena de detalle, o `unclear` |
+| `auto` en un *pipeline* automatizado | El modelo responde en prosa y el analizador no recibe nada | Usar `any`, o forzar la herramienta nombrada |
+| Forzar una herramienta con tipo de documento desconocido | Salida válida según el esquema con el contrato equivocado (6 de 12 correctas) | Usar `any` y validar la elección |
+| Tratar la validez de esquema como corrección | Tres errores semánticos pasan un informe 100 % válido según el esquema | Agregar una segunda pasada que sume, analice y cruce |
+
+## Diagnóstico {#diagnose}
+
+| Síntoma | Causa probable | Primera comprobación |
+|---|---|---|
+| El analizador falla en algunas ejecuciones | JSON en texto libre, no una llamada a herramienta | ¿La respuesta es un bloque `tool_use` o texto? |
+| El modelo responde con un resumen | `auto` le permitió elegir texto | Cambiar a `any` o forzar una herramienta |
+| Un campo es *null* aunque el documento declara el valor | fallo de exhaustividad (*recall*) | Revisar la descripción del campo y la regla de normalización |
+| El valor está pero con un formato inconsistente | falta una regla de normalización | Agregar una regla y una comprobación de análisis |
+| Un campo obligatorio está inventado | el campo es obligatorio pero no está en la fuente | Hacer que admita nulos o derivarlo explícitamente |
+| Una categoría nueva se convierte en una vieja | *enum* fijo sin válvula de escape | Agregar `other` más detalle |
+| Los totales no coinciden con las partidas | el esquema solo comprobó la forma | Agregar una comprobación semántica de la suma |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un trabajo nocturno extrae facturas y recibos de una bandeja de entrada. El tipo de documento está en el asunto, pero a veces falta el asunto. ¿Qué `tool_choice` usas y qué compruebas después?
+Usa `any` con los dos esquemas, para que un asunto faltante siga produciendo una llamada a herramienta. Luego valida la herramienta elegida contra el documento y envía a revisión las discrepancias; `any` garantiza una llamada, no la correcta. Si el asunto está presente, fuerza en su lugar la herramienta que corresponde a ese documento.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un pipeline fuerza `extract_metadata`, cuyo esquema exige `author`, en todos los documentos antes del enriquecimiento. Empiezan a llegar formularios escaneados sin firma. ¿Qué pasa y qué cambias?
+La llamada forzada sigue pidiendo un autor, así que es probable que el campo se llene con una invención válida según el esquema y errónea. Forzar no es el fallo: el orden sigue siendo correcto. El fallo es el campo obligatorio. Haz `author` opcional y que admita nulos, y deja que el enriquecimiento maneje su ausencia.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Los importes se declaran como números. Unos documentos escriben `1.250,50` y otros `1,250.50`, y algunos totales extraídos son mil veces más pequeños. ¿Dónde lo corriges?
+En el *prompt*, con una regla de normalización que diga qué carácter separa los decimales en cada clase de fuente y que la salida no lleva separador de miles. Luego compara el total con la suma de las partidas: el esquema acepta cualquiera de los dos números, así que solo una regla y una comprobación pueden distinguirlos. Un documento mal leído por completo sigue sumando bien, así que contrasta además con un valor independiente, como una configuración regional declarada o un rango plausible.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="choice"}
+:::

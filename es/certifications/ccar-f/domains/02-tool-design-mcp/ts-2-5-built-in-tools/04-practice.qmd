@@ -1,0 +1,222 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 2.5 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas de estudio y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, once preguntas de práctica originales, tarjetas de estudio, glosario, lista de dominio y referencias del TS 2.5."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Elegir la herramienta {#ex-basic-1}
+
+Para cada tarea, nombra la herramienta integrada que usarías primero y di si la respuesta vive en el contenido o en los nombres.
+
+1. Listar todo archivo cuyo nombre termina en `.stories.tsx`.
+2. Encontrar todo archivo que importa un módulo llamado `legacy_auth`.
+3. Ver qué contiene `config/settings.py`, cuando conoces la ruta.
+4. Encontrar el lugar que escribe la línea de registro «ledger out of balance».
+5. Ejecutar el *linter* (una herramienta que señala problemas de estilo y posibles errores) después de un cambio.
+6. Crear un archivo nuevo `docs/changelog.md`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Glob** (`**/*.stories.tsx`). El criterio es el nombre.
+2. **Grep** de las líneas de importación. El criterio es el contenido.
+3. **Read.** Tienes la ruta y necesitas el contenido.
+4. **Grep** del texto del registro. Si la línea se arma con piezas, busca un fragmento estable.
+5. **Bash.** El comando es lo importante.
+6. **Write.** Un archivo nuevo no tiene nada a lo que anclar un Edit.
+
+El Ejemplo 1 imprime esta clasificación para ocho tareas parecidas. La prueba común: *¿la respuesta vive dentro de los archivos, o en sus nombres, o es un comando?*
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Edit o Write? {#ex-basic-2}
+
+Elige Edit o Write para cada cambio y di por qué.
+
+1. Cambiar una constante, que aparece una vez, en un módulo de 900 líneas.
+2. Generar un módulo nuevo a partir de una descripción.
+3. Reemplazar casi todo el contenido de un archivo de configuración de 30 líneas.
+4. Renombrar una variable que aparece siete veces en un archivo, todas para renombrar.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Edit.** Un ancla única fija el lugar, y nada más de las 900 líneas se toca.
+2. **Write.** El archivo es nuevo.
+3. **Write**, después de un Read completo si el archivo existe (y el modelo lo exige). Casi todo el contenido cambia, así que reproducirlo cuesta poco más y un ancla sería forzada.
+4. **Edit con `replace_all`** es la forma documentada de cambiar toda aparición. La vía de la guía (Read y luego Write del archivo cambiado) también funciona y cuesta el archivo completo de entrada y de salida, así que aquí es la opción más pesada. En una pregunta de examen sobre texto no único donde *solo un* lugar debe cambiar, `replace_all` es incorrecto.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Anclas repetidas {#ex-int-1}
+
+El archivo de ajustes del Ejemplo 2 tiene tres secciones (`[primary]`, `[replica]`, `[cache]`), cada una con `timeout = 30` y `retries = 3`. Debes cambiar `retries` de la sección de la caché de 3 a 5, y nada más. Da dos formas, las comprobaciones que haces después de cada una y cuál elegirías.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Forma 1, un ancla más larga:** Edit con el texto `[cache]`, la línea `timeout = 30` y `retries = 3` como una sola cadena de varias líneas, reemplazada por el mismo texto con `retries = 5`. Esa cadena aparece una vez. (El simple `retries = 3` aparece tres veces y se rechaza con `matches: 3`.)
+
+**Forma 2, la alternativa:** Read del archivo completo, cambio de la tercera sección en memoria, Write del archivo completo.
+
+**Comprobaciones tras cada una:** un *diff* (una comparación línea por línea de dos versiones) que muestre una línea quitada y una agregada, y un Read o `git diff` para confirmar que las otras dos secciones siguen diciendo `retries = 3`. Tras la Forma 2, confirma además que el número de líneas no cambió: un archivo más corto significa que el Write salió de contenido parcial.
+
+**Elige la Forma 1.** Es más pequeña, no puede tocar otras líneas y está documentada para las herramientas actuales. Reserva la Forma 2 para cuando ningún texto vecino haga única el ancla, y es la respuesta que espera la guía cuando la pregunta dice que Edit falló por texto no único.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Planificar una exploración {#ex-int-2}
+
+Tu tarea: «Averigua quién maneja el error `ChargeDeclined` en el repositorio de tienda del código de la unidad y agrega un registro donde se lanza». Planifica la exploración como una secuencia corta de llamadas a herramientas, diciendo para qué sirve cada una, y enuncia qué esperas hallar.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Grep `ChargeDeclined`** (punto de entrada). El modelo devuelve `billing/errors.py:1` (la clase), y `billing/charge.py:1` (la importación) y `billing/charge.py:7` (el `raise`).
+2. **Read `billing/charge.py`** para ver el `raise` en contexto y dónde agregar el registro.
+3. **Grep `except ChargeDeclined`** para hallar manejadores.
+
+Se espera: **no existe ningún manejador**: la tercera búsqueda no devuelve nada. Es un hallazgo que vale la pena informar antes de agregar el registro, porque significa que el error se propaga a los llamadores, así que la siguiente pregunta es quién llama a `charge_customer` (el rastreo del Ejemplo 4), y esa parte del sistema decide qué ve el cliente.
+
+Lo que **no** hiciste: leer los otros dieciocho archivos de código. Todo lo que el plan necesitó salió de tres pasos pequeños. Si el paso 3 hubiera devuelto una coincidencia, habrías hecho Read de ese archivo a continuación.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Diagnosticar el síntoma {#ex-int-3}
+
+Para cada síntoma, nombra la causa probable y la corrección.
+
+1. Un agente ejecuta `Glob **/*card_declined*`, obtiene una lista vacía e informa que nada maneja los rechazos de tarjeta.
+2. Un agente al que se le piden «todos los archivos de pruebas» ejecuta Grep de la palabra `test` y lista cuarenta archivos, entre ellos `latest_news.py`.
+3. Tras una edición con la alternativa, la *suite* de pruebas falla con «function not defined», y `git diff` muestra casi todo el archivo borrado.
+4. Un Edit se rechaza con `matches: 3`, y el agente reintenta dos veces la llamada idéntica.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Una pregunta de contenido hecha a Glob.** La lista vacía dice que ninguna *ruta* coincide. Haz Grep del texto del mensaje (el Ejemplo 1 lo halla en `billing/charge.py:7`).
+2. **Una pregunta de ruta hecha a Grep.** La palabra `test` aparece dentro de muchos nombres y líneas (`latest`). Haz Glob del patrón de nombre (`**/test_*.py`, `**/*.test.tsx`).
+3. **Un Write a partir de una lectura parcial.** Restaura el archivo desde el control de versiones; rehazlo desde un Read **completo**; comprueba el diff.
+4. **Un ancla ambigua repetida.** El reintento no puede funcionar. Alarga el ancla, usa `replace_all` si se quieren las tres, o usa la alternativa Read + Write.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-3"}
+:::
+
+### Intermedio 4 — Predecir el conjunto de herramientas {#ex-int-4}
+
+Para cada sesión, di cuáles de Grep y Glob son herramientas dedicadas y cómo se ejecutaría una búsqueda de llamadores. Luego di qué haría en cada una una regla que deniega la herramienta Grep.
+
+1. macOS, conjunto de herramientas por defecto.
+2. Windows, conjunto de herramientas por defecto.
+3. macOS, `--tools` lista Grep.
+4. Linux, `--allowedTools` nombra Glob.
+5. Linux, un subagente cuya lista de herramientas es Glob y Read, con Bash omitido.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Ninguna.** La búsqueda se ejecuta como `find`/`grep` a través de Bash. Una regla de denegación sobre Grep no coincide con nada; el control debe escribirse para Bash.
+2. **Glob** (la documentación dice que Glob está en el conjunto por defecto en Windows y no dice nada sobre Grep allí, así que comprueba tu propia sesión en lugar de suponer). En el modelo una búsqueda de contenido se ejecuta entonces a través de Bash, y una regla de denegación sobre la herramienta Grep no la vería.
+3. **Solo Grep**: `--tools` da exactamente las herramientas que listas. Una regla de denegación sobre Grep ahora se aplica a las búsquedas.
+4. **Las dos.** Nombrar cualquiera de Glob o Grep en `--allowedTools` restaura las dos, así que Grep también está presente y una regla de denegación sobre él se aplica.
+5. **Glob** está presente porque el subagente la lista y omite Bash. No hay Grep, así que en ese subagente no puede ejecutarse una búsqueda de contenido: tampoco puede usar Bash.
+
+Una *regla de permiso* en el archivo de configuración **no** devuelve una herramienta, y quitar Bash devuelve las dos. El Ejemplo 1 imprime casos como estos (su línea del subagente lista Grep en lugar de Glob).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-4"}
+:::
+
+### Avanzado 1 — Rastrear a través de envoltorios {#ex-adv-1}
+
+(a) Con el repositorio del código de la unidad, halla los llamadores de `pay_invoice`, diciendo qué nombres buscaste. (b) Un archivo nuevo `jobs/legacy_batch.py` contiene `send = getattr(billing, 'charge_' + 'customer')`. ¿Lo hallará el rastreo de `charge_customer`? ¿Qué haces?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Busca `pay_invoice`: aparece en `payments/gateway.py` (la definición) y en `checkout/flow.py` (una llamada dentro de `finish_checkout`). Agrega `finish_checkout` a la lista y búscalo: `api/routes.py` lo llama desde `post_checkout`. Busca `post_checkout`: sin llamadores. Los llamadores son `checkout/flow.py::finish_checkout` y `api/routes.py::post_checkout`.
+
+(b) **No.** El nombre completo `charge_customer` nunca aparece en esa línea, así que ninguna búsqueda por nombre llega a ella (las pruebas de la unidad lo comprueban). Haz Grep de lo que el código *debe* contener: `getattr(` halla `jobs/legacy_batch.py` en la línea 4, y un Grep del fragmento `charge_` también lo halla. Luego haz Read del archivo para confirmarlo. La lección general: un rastreo construido con nombres es evidencia, y el código que construye nombres en ejecución exige búsquedas de los fragmentos, además de una mirada humana a todo `getattr` o registro por cadena en la zona.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un pequeño modelo de herramientas y un detective de repositorios {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `repo.py`, `selector.py` y `explorer.py`:
+
+1. Crea un **repositorio sintético** como un diccionario de ruta a texto (unos veinte archivos, algunos relacionados con una función y el resto ruido). Incluye una función reexportada, una importada con otro nombre y una envuelta.
+2. Implementa **Grep** (expresión regular sobre líneas, devolviendo ruta, número de línea y texto) y **Glob** (`*`, `**/` y `?`). Muestra que una pregunta de contenido hecha a Glob falla.
+3. Escribe un **selector** que clasifique una tarea descrita como Grep, Glob, Read, Edit, Read + Write, Write o Bash, con una razón, y pruébalo con casos que se parezcan.
+4. Implementa **Edit** con la regla del ancla única (rechazar con el conteo de coincidencias, admitir `replace_all`) y una **regla de lectura** que rotules como ajuste del modelo, más un **Write** que reemplace el archivo.
+5. Muestra las **tres salidas** de un ancla repetida sobre un archivo, con las líneas cambiadas, y muestra que una **lectura parcial seguida de Write pierde líneas**.
+6. Implementa un **explorador** que halle llamadores de forma incremental, cuente archivos leídos y caracteres leídos, y compáralo con una base de leerlo todo. Muestra un caso en que lo incremental no gana.
+7. Muestra que **una búsqueda del nombre original omite llamadores** y que una **lista de trabajo de nombres** los halla todos. Incluye una coincidencia de ruido que no es un llamador.
+8. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-2.5"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Once preguntas originales sobre el TS 2.5 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-2.5"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.5"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.5" data-unit="ts-2.5"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 2.5 cuando puedes, sin apuntes:
+
+- decidir entre Grep y Glob preguntando si la respuesta vive en el contenido o en los nombres, y reconocer por su resultado vacío una pregunta de contenido hecha a Glob;
+- decir cuándo Bash es la herramienta adecuada y cuándo es un rodeo alrededor de una herramienta dedicada;
+- explicar por qué Edit rechaza un ancla repetida, y enumerar las tres vías (una cadena única más larga, `replace_all`, Read + Write) con lo que cambia cada una;
+- aplicar la alternativa Read + Write con una lectura completa, comprobar el diff y diagnosticar un Write a partir de una lectura parcial;
+- enunciar la respuesta del examen sobre Grep y Glob y el conjunto de herramientas por defecto documentado en la discrepancia X-14, incluido qué devuelve las herramientas y qué significa para reglas y *hooks* (scripts que la sesión ejecuta en torno a las llamadas a herramientas);
+- enunciar las condiciones de lectura antes de editar de la discrepancia X-15 y que un resultado de búsqueda no es una lectura;
+- explorar de forma incremental desde un punto de entrada, y decir cuándo leerlo todo es la mejor opción;
+- rastrear una función a través de reexportaciones, alias y envoltorios con una lista creciente de nombres, y nombrar qué no puede ver un rastreo así.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.5, p. 12 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-11-28 |
+| [Claude Code: tools reference](https://code.claude.com/docs/en/tools-reference) | Documentación oficial | Las herramientas integradas, Grep sobre *ripgrep* (un programa rápido de búsqueda de texto) y los límites de Glob, `old_string` única y `replace_all`, lectura previa a la edición según el modelo, conjunto de herramientas por defecto según la plataforma y qué restaura Grep y Glob (X-14, X-15) | 2026-11-28 |
+| [Unidad TS 2.1](../ts-2-1-tool-interfaces/index.qmd) | Este hub | Cómo las descripciones orientan la elección de herramientas | 2026-11-28 |
+| [Unidad TS 2.4](../ts-2-4-mcp-integration/index.qmd) | Este hub | Cómo compite una herramienta MCP con una integrada | 2026-11-28 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. El conjunto de herramientas por defecto según la plataforma y las condiciones de lectura antes de editar son **docs-backed** y se rotulan como diferencias con la redacción de la guía. El criterio sobre Bash como rodeo es una explicación original; el repositorio, el selector, el ajuste de la regla de lectura, el explorador y todos los conteos del código son modelos didácticos.
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="practice"}
+:::

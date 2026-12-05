@@ -1,0 +1,124 @@
+---
+title: "1 · Las descripciones guían la selección de herramientas"
+subtitle: "TS 2.1 · Qué lee el modelo, qué contiene una buena descripción y cómo el solapamiento causa un enrutamiento erróneo"
+description: "Por qué la descripción de la herramienta es el mecanismo principal de selección, las partes de una buena descripción, un verificador en forma de lista de comprobación, cómo las descripciones solapadas causan un enrutamiento erróneo, una tabla de diagnóstico y una autoevaluación."
+body-classes: cch-unit
+---
+
+## Las descripciones son el mecanismo principal {#primary-mechanism}
+
+Cuando tu aplicación envía una solicitud a Claude con herramientas, cada herramienta es una definición pequeña. La documentación sobre cómo definir herramientas enumera los campos:
+
+| Campo | Función | Obligatorio |
+|---|---|---|
+| `name` | El identificador que Claude usa para llamar a la herramienta | Sí |
+| `description` | Enunciado en lenguaje natural de lo que hace la herramienta y de cuándo usarla | Sí; la documentación aconseja al menos tres o cuatro frases |
+| `input_schema` | Un JSON Schema de los argumentos: nombres, tipos, campos obligatorios, valores permitidos | Sí |
+| `input_examples` | Ejemplos de entrada, validados contra el esquema | Opcional |
+| `strict`, `defer_loading`, `cache_control` | Otros ajustes opcionales, fuera de esta unidad | Opcional |
+
+*Etiqueta: respaldado por la documentación. Fuente: [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), consultada el 2026-11-28.*
+
+Claude no ve el cuerpo de tu función, tus pruebas ni las costumbres de tu equipo. Para decidir si una solicitud requiere una herramienta, y cuál, tiene el **nombre**, la **descripción**, el **esquema** y la conversación. La posición de la guía (guía §6, TS 2.1, p. 9) es que la descripción es el mecanismo principal de esa elección, y la documentación aconseja al menos tres o cuatro frases por herramienta.
+
+El esquema dice *cómo* llamar a una herramienta: qué campos, qué tipos. No dice *si* hay que llamarla. Dos herramientas pueden tener esquemas idénticos (ambas reciben una cadena) y propósitos distintos; solo la descripción las distingue. Por eso, cuando la selección falla entre herramientas parecidas, el primer lugar donde mirar es la descripción.
+
+**Las descripciones mínimas son la causa típica.** Una descripción como «Looks up a store.» le da al modelo algo con qué emparejar «tienda» y nada sobre aquello para lo que la herramienta no sirve. Colócala junto a «Looks up stock.» y una pregunta sobre si un producto está disponible en una sucursal concreta puede ir en cualquiera de las dos direcciones. El modelo no está fallando; las definiciones dejan abierta la elección.
+
+::: {.callout-note}
+## El simulador de esta unidad es un modelo didáctico
+
+`router.py` puntúa las herramientas según las palabras que una solicitud comparte con el nombre y la descripción de cada una, e informa un empate cuando las dos mejores puntuaciones están cerca. **Así no selecciona herramientas Claude.** Conserva una sola propiedad, la que la guía toma como base: la descripción es la señal principal, de modo que las descripciones casi idénticas no dejan nada con qué decidir. Los márgenes y los pesos del código son supuestos didácticos.
+:::
+
+## Qué contiene una descripción {#anatomy}
+
+Una descripción completa según la guía dice para qué sirve la herramienta, qué entra y qué sale, y cuándo preferirla a una vecina. Además muestra los formatos admitidos, peticiones de muestra, casos incómodos y dónde termina su función. Como lista de comprobación:
+
+| Parte | Pregunta que responde | Ejemplo (`check_stock`) |
+|---|---|---|
+| Propósito | ¿Qué hace? | «Returns on-hand quantity and next restock date for one product at one store.» |
+| Entradas y formato | ¿Qué paso y de qué forma? | «Input: `sku` in the form SKU-12345 and `store_id` in the form ST-042, taken from find_store or the user.» |
+| Solicitud de ejemplo | ¿Para qué solicitud sirve? | «Example request: is SKU-48213 in stock at ST-042?» |
+| Límite | ¿Esta herramienta o una vecina, y cuándo? | «Use it for product availability, not for store hours or addresses; use find_store for that.» |
+| Casos límite | ¿Qué pasa cuando algo falla o falta? | «An unknown SKU returns a not found error; a store that does not carry the product returns quantity 0 with carried: false.» |
+
+Las dos descripciones escuetas del Ejemplo 4, «Looks up a store.» y «Looks up stock.», incumplen cada una las cuatro últimas filas. Tras la reescritura el verificador no informa nada faltante, y cada descripción tiene cinco frases.
+
+La lista viene acompañada de criterio.
+
+- **Di para qué no sirve la herramienta.** La frase de límite hace el trabajo de separar a las vecinas. «Úsala para X» por sí sola no impide que el modelo la elija para Y.
+- **Nombra el formato, no solo el campo.** Un parámetro llamado `store_id` se lee como «algo que identifica una tienda», y el nombre de una ciudad puede parecerlo. «Con la forma ST-042, obtenido de find_store» lo evita. El mismo detalle puede ir también en el esquema (un `pattern`, un `enum`, una descripción en la propiedad), y la descripción es el lugar donde vive la razón.
+- **Sé concreto con las salidas.** Un paso posterior, o la siguiente decisión del modelo, depende de lo que devuelve: «devuelve apoyada, contradicha o no encontrada, con el pasaje que decide».
+- **`input_examples` complementan la descripción.** La documentación presenta `input_examples` como un campo opcional de ejemplos de entrada validados contra el esquema, que cuestan aproximadamente de 100 a 200 *tokens* cada uno. Muestran cómo luce una llamada bien formada; no reemplazan la frase que dice cuándo usar la herramienta.
+- **Cada frase cuesta *tokens* en cada solicitud.** No rellenes. Una herramienta sin vecina parecida necesita menos texto de límite que una con tres, pero igual necesita propósito y formato de entrada. Cuando una regla pertenece a un flujo de trabajo («verifica siempre al cliente antes de un reembolso»), pertenece al código de imposición, como en el [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd), no a una descripción.
+
+## Verificar una descripción {#lint}
+
+Revisar descripciones a ojo funciona hasta que un equipo tiene treinta herramientas. `lint_description` en `router.py` es una **lista de comprobación** sobre las cinco filas anteriores: busca cada parte con patrones simples de palabras y devuelve lo que falta. `lint_overlap` compara cada par de herramientas y señala las que comparten la mayor parte de las palabras de sus nombres y descripciones.
+
+El Ejemplo 4 muestra ambos. El par escueto de la tienda carece de entradas, ejemplo, casos límite y límite; el par reescrito no carece de nada y no se solapa.
+
+Lo que el verificador **no puede** decirte: si la descripción es verdadera, si el límite es el correcto o si el modelo elegirá ahora bien. Una descripción puede pasar todas las comprobaciones y aun así describir un comportamiento equivocado, o una herramienta que no existe. Detecta las omisiones más fáciles de cometer y más fáciles de encontrar; la prueba real es ejecutar solicitudes realistas contra el conjunto de herramientas y revisar las elecciones, que es lo que hacen en miniatura el Ejemplo 2 y el Ejemplo 3.
+
+## Solapamiento y enrutamiento erróneo {#overlap}
+
+El ejemplo de la guía es un par de herramientas, `analyze_content` y `analyze_document`, con descripciones casi idénticas. Una solicitud de analizar una página web y una de analizar un informe adjunto encajan con cualquiera de las dos herramientas. El modelo debe elegir, y nada en las definiciones dice cómo.
+
+El Ejemplo 1 lo ejecuta en el enrutador didáctico con seis solicitudes: páginas web, un informe del que extraer cifras, un estudio de mercado que condensar, una afirmación que contrastar. El resultado es `correct: 0, WRONG: 0, ambiguous: 6`. El enrutador nunca prefiere una herramienta, porque las dos descripciones comparten el 60 % de sus palabras y faltan las únicas palabras que podrían separarlas.
+
+Fíjate en lo que esto dice y en lo que no dice. No dice que el modelo siempre elija mal; con ambigüedad puede acertar algunas veces, y distinto en la siguiente ejecución. **La inconsistencia es el síntoma**: la misma solicitud enrutada a la herramienta web el lunes y a la de documentos el martes. Eso es más difícil de diagnosticar que un error constante, porque una sola prueba pasa.
+
+El solapamiento tiene varias fuentes, y la duplicación palabra por palabra es solo una:
+
+- **Nombres genéricos.** `analyze_content` y `analyze_document` prometen ambas «análisis»; ningún nombre dice qué se extrae ni de dónde.
+- **Descripciones paralelas de una línea.** «Looks up X.» y «Looks up Y.» difieren en un sustantivo.
+- **Una herramienta amplia junto a una estrecha.** Una herramienta descrita como «funciona con cualquier documento» se solapa con toda herramienta que trabaja con un tipo particular.
+- **Vocabulario compartido en el texto de límites.** Si una descripción menciona el trabajo de la vecina sin una instrucción clara, el modelo puede leerlo como una invitación.
+
+El remedio no son más herramientas. Es lograr que cada herramienta diga para qué sirve, que es el tema de [la página siguiente](02-boundaries.qmd#rename).
+
+El solapamiento también crece con el tamaño del conjunto de herramientas; el [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many) trata cuántas herramientas debe ver cada agente.
+
+## Ideas equivocadas frecuentes {#misconceptions}
+
+- **«Un nombre claro basta».** El nombre ayuda, y un nombre como `extract_web_results` es mucho mejor que `analyze_content`. Pero los nombres son cortos, y el límite, el formato de entrada y los casos límite solo caben en la descripción.
+- **«El esquema ya dice qué recibe la herramienta».** Dice los tipos, no el propósito ni el límite. Dos herramientas con el mismo esquema necesitan descripciones distintas.
+- **«Una descripción más larga es mejor».** La longitud no es la medida: «una herramienta potente y flexible para cualquier tarea con documentos» es larga y no le dice al modelo nada con qué elegir. Cada frase debería responder una fila de la lista.
+- **«Si la selección es incorrecta, dile al modelo que tenga cuidado».** Pedir que elija con cuidado no agrega información. Las definiciones tienen que ser distintas.
+- **«Forzar una herramienta arregla el enrutamiento erróneo».** `tool_choice` puede forzar una herramienta concreta o cualquier herramienta (las opciones son `auto`, `any`, `tool` y `none`). Forzar elimina la elección en lugar de mejorarla, y envía toda solicitud a una herramienta, incluidas las que pertenecen a otra. Usarlo bien es [un tema del TS 2.3](../ts-2-3-tool-distribution/02-tool-choice.qmd#options).
+
+## Diagnóstico de un problema de selección {#diagnose}
+
+| Síntoma | Causa probable | Primer paso de diagnóstico |
+|---|---|---|
+| El mismo tipo de solicitud va a herramientas distintas en ejecuciones distintas | Descripciones solapadas o casi idénticas | Poner las dos descripciones una junto a otra y buscar una frase que las separe |
+| Una herramienta se llama con el tipo de valor equivocado (un correo donde va un ID) | La descripción no tiene formato de entrada ni ejemplo | Comprobar si la descripción indica el formato y de dónde sale el valor |
+| Una herramienta se usa para trabajos para los que no fue hecha | Falta un límite: nada dice para qué no sirve | Buscar frases del tipo «not for» y «use X instead» |
+| Las solicitudes van a una sola herramienta, pidan lo que pidan | Una regla del prompt del sistema, o una descripción muy amplia | Leer el prompt del sistema en busca de instrucciones que nombren la herramienta ([página siguiente](02-boundaries.qmd#system-prompt)) |
+| Una herramienta nunca se elige | Su descripción es más estrecha que las solicitudes, o una vecina cubre su trabajo | Comparar la descripción con solicitudes reales que deberían llegar a ella |
+
+## Comprueba lo que entendiste {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Dos herramientas reciben el mismo argumento de cadena. ¿Por qué sus descripciones pueden aun así decidir cuál se elige?
+
+El esquema describe cómo llamar a una herramienta, no si llamarla. Con esquemas idénticos, solo las descripciones (y los nombres) llevan el propósito y el límite que permiten al modelo elegir.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El Ejemplo 1 imprime seis resultados ambiguos y ninguno equivocado. ¿Significa que aquí el enrutamiento erróneo no es un problema?
+
+No. Ambiguo significa que las definiciones no dan nada con qué decidir, así que el modelo real puede elegir cualquiera de las dos herramientas, y no siempre la misma. El síntoma es la inconsistencia entre ejecuciones, que un solo resultado correcto puede ocultar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Una descripción pasa el verificador. ¿Es buena?
+
+No necesariamente. El verificador comprueba que las partes estén presentes mediante patrones de palabras. No puede comprobar que el contenido sea verdadero, que el límite sea el correcto ni que el modelo ahora seleccione bien; eso requiere pruebas con solicitudes realistas.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="descriptions"}
+:::

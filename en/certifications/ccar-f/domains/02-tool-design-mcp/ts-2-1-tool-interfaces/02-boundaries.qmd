@@ -1,0 +1,121 @@
+---
+title: "2 · Boundaries: rename, split and review the prompt"
+subtitle: "TS 2.1 · Remove functional overlap, give each tool a contract, and stop the system prompt overriding the descriptions"
+description: "Renaming a tool and rewriting its description, splitting a generic tool into purpose-specific tools with input and output contracts, keyword-sensitive system prompts, how to review a prompt, trade-offs and a self-check."
+body-classes: cch-unit
+---
+
+## Rename and rewrite {#rename}
+
+The first repair for overlap is the cheapest. In the guide's example, `analyze_content` is renamed `extract_web_results` and given a description about web pages. Two things change at once, and both matter:
+
+- **The name** now says what the tool does and on what: results, from the web. A model reading the tool list sees a purpose where it saw a verb with no object.
+- **The description** says what it takes (one http(s) URL), what it returns (main text, figures, title and date), when to use it ("for pages on the web; for a document the user attached, use a document tool instead") and what it does on failure. The boundary sentence is what makes the next request about an attached report stay away from it.
+
+Example 2 compares three versions of the research tool set on the same six requests. Version 0 has the two generic tools. Version 1 renames only `analyze_content`: now `3` of the six requests are routed correctly, none is wrong, and `3` remain ambiguous. The web requests are clean. Of the four document requests, one is routed correctly and three still tie, because `analyze_document` still has one description for three different jobs, and some of its words (such as *figures*) also appear in the web tool's description.
+
+That is a realistic outcome. Renaming removes the overlap where it applied; it does not make a generic tool specific. And a rewritten description can introduce new shared words, which is why the check is always to run the requests again.
+
+**When renaming is not the answer.** If two tools really do the same job, no wording separates them: merge them. If one tool covers both jobs, the question is the next section.
+
+## Split a generic tool {#split}
+
+`analyze_document` in Version 1 is a generic tool: one input (`document_id`, plus a free-text `task`), and one description that has to cover every job. The guide's repair is to split it into **purpose-specific tools with defined input and output contracts**: `extract_data_points`, `summarize_content` and `verify_claim_against_source`.
+
+A **contract** is the defined shape of what a tool accepts and returns. The split gives each tool its own:
+
+| Tool | Input contract | Output contract |
+|---|---|---|
+| `extract_data_points` | `document_id`; optional list of labels | Values, each with its label, unit and page; "not found" for a missing label |
+| `summarize_content` | `document_id`; `length` is one of short, medium, long | A summary of the main points |
+| `verify_claim_against_source` | `claim` (one sentence) and `document_id`, both required | supported, contradicted or not found, with the deciding passage |
+
+What the split buys:
+
+- **Each description says one thing.** The model selects by purpose, and on Version 2 all six requests route correctly in Example 2 (`correct: 6, WRONG: 0, ambiguous: 0`).
+- **Calls can be checked.** The generic tool accepts `{"document_id": "d1"}` with no task and nobody can tell what was meant; `verify_claim_against_source` rejects the same call (`missing required field 'claim'`), and `summarize_content` rejects `length='tiny'`. Invalid calls fail at the interface, where the error is clear, instead of inside a vague result.
+- **Results are predictable downstream.** Code that consumes a verdict can rely on one of three values. With one generic tool, each job returns a different shape and the consumer has to guess.
+
+What the split costs:
+
+- **More tools to choose from.** Each added tool is one more description the model weighs on every request. Three well-separated tools are better than one that does three jobs, and a hundred are not better than ten. How many tools to give each agent is TS 2.3.
+- **More definitions to maintain** and to keep from overlapping again. Run the overlap lint when you add a tool.
+
+**When not to split.** A tool whose variants share one contract (one input, one output, one purpose with a parameter that selects among close cases) does not need splitting. The signs that a split is due are: the description needs "or" to cover its jobs, the outputs differ in shape, or callers pass a free-text argument that names the real operation.
+
+```{mermaid}
+%%| fig-cap: "What to change when two tools are confused."
+flowchart TD
+  P["Selection between two tools is unreliable"] --> Q1{"Do they do the same job?"}
+  Q1 -- "yes" --> M["Merge them into one tool"]
+  Q1 -- "no" --> Q2{"Does either description lack a boundary,<br/>an input format or an example?"}
+  Q2 -- "yes" --> W["Rewrite the descriptions"]
+  Q2 -- "no" --> Q3{"Does one tool cover several jobs<br/>with different inputs or outputs?"}
+  Q3 -- "yes" --> S["Split it into purpose-specific tools with contracts"]
+  Q3 -- "no" --> Q4{"Is a generic name hiding the difference?"}
+  Q4 -- "yes" --> R["Rename and rewrite"]
+  Q4 -- "no" --> Y["Check the system prompt for keyword rules"]
+```
+
+## System prompts that override descriptions {#system-prompt}
+
+The system prompt is read together with the tool definitions, and instructions in it carry weight. A well-meant line can therefore undo carefully written descriptions. The guide's warning is about **keyword-sensitive instructions**: an instruction that keys on a word, and so ties that word to a tool whatever the request is for.
+
+Example 3 uses the split tool set, which routes all six requests correctly on its descriptions alone. Then the system prompt gets this line: "Whenever the user mentions a source or a report, verify it with `verify_claim_against_source`." The result is `correct: 4, WRONG: 2`. The request to pull revenue figures from the "quarterly report" and the request to condense the "market study report" both contain the word *report*, so both are pulled to the verification tool, though neither is a verification. The two requests that really are verifications were already right.
+
+The pattern is the same in other settings. "Whenever the user mentions tests, run the test suite" also fires on "draft a test plan" and "explain why this test is flaky". "If the message contains *refund*, call `process_refund`" fires on "what is your refund policy?". The rule was written with one request in mind; the word appears in many.
+
+Why it happens is the same reason descriptions matter: the model reads the whole context and an explicit instruction naming a tool and a trigger word is a strong signal. In the teaching router a rule that fires adds a large bonus to its tool (the size is an assumption of the model); in real use the strength depends on the model, the wording and the context, and cannot be predicted from a rule alone. What you can do is test.
+
+## Reviewing the system prompt {#prompt-review}
+
+Treat any instruction that names a tool as code that needs a test:
+
+1. **List the instructions that name a tool or that trigger on a word.** Search the prompt for tool names, "always", "whenever", "if the user mentions".
+2. **For each, write the trigger words and then realistic requests that contain them but belong to other tools.** Include requests that merely mention the word ("what is your refund policy?").
+3. **Run them** (Example 3 does it with `audit_rule`, which lists the requests a rule fires on although they belong elsewhere) and read the choices.
+4. **Rewrite around intent, or delete.** The same example with an intent-based line, "When the user asks whether a specific statement is supported by a document, use `verify_claim_against_source`", gives `correct: 6` and no unintended association. If the descriptions already cover the case, the best line is no line.
+5. **Keep it in the right place.** What a tool is for belongs in its description. A system prompt may state workflow and policy; it should not duplicate or contradict the descriptions. If a rule must always hold (a refund never before verification), that is enforcement in code ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd)), not a keyword in a prompt.
+
+The opposite also happens: a system prompt that adds clarity the descriptions cannot hold, such as the order in which a team's tools are normally used. That is fine when it describes intent and does not key on a bare word.
+
+## Trade-offs {#trade-offs}
+
+| | Rewrite descriptions | Rename | Split | Prompt rule |
+|---|---|---|---|---|
+| Effort | Low | Low | Medium: new tools, schemas, tests | Low |
+| What it fixes | Missing boundary, format, examples | A generic name hiding the difference | One tool with several jobs and shapes | Nothing the descriptions cannot already say |
+| Risk | Longer prompts; new shared words | Callers and logs that use the old name | More tools to choose among | Keyword associations that override the descriptions |
+| Verify with | Realistic requests and the overlap lint | The same | Contract checks and realistic requests | A prompt audit with requests that mention the word |
+
+## Common misconceptions {#misconceptions-boundaries}
+
+- **"Renaming is cosmetic."** A name is part of what the model reads. `extract_web_results` carries a purpose that `analyze_content` does not.
+- **"Splitting always helps."** It helps when one tool serves several contracts. Splitting a tool whose variants share a contract only adds tools to choose from.
+- **"More trigger words make a rule safer."** They widen the set of requests that fire it.
+- **"The system prompt is the safest place for routing."** It is the place where a bare word can override every description. Routing belongs in descriptions; hard rules belong in code.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A system prompt says "if the message mentions an invoice, call `get_invoice`". Name one request it would misroute, and rewrite the line.
+
+"Why does the invoice template show the old logo?" or "Draft a reminder for customers with an overdue invoice" both mention an invoice and neither needs `get_invoice`. A rewrite around intent: "When the user asks to see or retrieve a specific invoice, use `get_invoice`." Better still, if the description of `get_invoice` already says so, delete the line. Then test the new wording with requests that mention the word but want something else.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why does the keyword rule send "pull the revenue figures from the quarterly report" to the verification tool?
+
+The rule fires on the word *report* and adds a strong bonus to `verify_claim_against_source`, outweighing the descriptions. The request is an extraction; it only contains the word.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. When would you not split a tool?
+
+When its variants share one input and output contract and one purpose, selected by a parameter among close cases. Splitting would only add tools for the model to choose among.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex2).
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="boundaries"}
+:::

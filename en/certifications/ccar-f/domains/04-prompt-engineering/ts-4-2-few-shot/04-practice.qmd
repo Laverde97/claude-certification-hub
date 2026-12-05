@@ -1,0 +1,180 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 4.2 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 4.2."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: a *demonstration* (a few-shot example) is an input shown with its correct output; a finding *conforms* when it has the target shape; a *cue* is a feature that decides a verdict; a *fabricated value* is a non-null value for a field that the document does not have.
+
+### Basic 1 — How many examples? {#ex-basic-1}
+
+In Example 1 conformance is 0.40 with no example, 0.80 with one, 0.85 with two, and 1.00 with three or four. With one example the severity matches the issue on 13 % of the findings, and with two (different levels) on all of them. A colleague wants to ship the one-example prompt because "0.80 is already good". What do you say, and how many examples do you recommend?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Look at the content as well as the shape: with a single example the mock copies its severity onto nearly every finding (13 % correct), so the prompt that looks good on format is wrong on the field that matters. Two examples with different severities fix the severity (all correct) and raise conformance to 0.85; three reach 1.00. Recommend **three**, with different severities and different files, inside the guide's two to four. The lapse rates are a teaching choice, so the point is the direction: one example anchors, several that agree on the shape and differ in what varies teach a rule.
+
+The unit's tests assert the five conformance rates and both severity figures.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Instructions or examples? {#ex-basic-2}
+
+For each task, say whether detailed instructions are likely to suffice or examples are worth adding, and why: (a) a classifier that must answer with exactly one word from a list of four; (b) a review job whose findings arrive in four different shapes although the instructions list the four fields; (c) a router that must choose between two tools where one cue clearly separates them; (d) an extraction job that returns null for the sample size whenever a paper writes it in the narrative; (e) a job that already returns schema-valid JSON but sometimes marks acceptable code as an issue.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Instructions** (and, if the output is checked, a schema): one obvious shape, nothing to demonstrate. (b) **Examples**: the fields are named and the shape still varies, which is the case the guide describes; three findings in one template. (c) **Instructions**: a sentence that names the separating cue costs less and is easier to review than an example. (d) **Examples**: a demonstration with the sample size in the narrative, because the value is present and the model was never shown where to look. (e) **Examples**: a schema fixes the shape, not the verdict; pairs of an acceptable and a genuine snippet with a stated reason address the false positives. The test for all five is whether runs agree without examples: measure that before adding any.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Examples that disagree, and examples that agree too much {#ex-int-1}
+
+In Example 1, (a) what is the conformance when two of three examples have the target shape and one lacks the fix, and why that figure? (b) What are the conformance and the severity accuracy when three examples agree on the shape but all show "high"? (c) How do you fix each? (d) Can you rely on the exact figures 0.67 and 0.33 for a real model?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **0.67**: the mock follows each example in turn, so one third of the findings take the odd example's shape. (b) Conformance **1.00** and severity right on **0.33**, because "high" is read as part of the format. (c) For the first, render all examples from one template (same fields, same separators) and check them against the same parser that checks the output. For the second, replace an example so that the severities vary across the set. (d) No. The mock copies by rule. The direction (disagreeing examples give disagreeing output, a repeated value is copied) is the lesson, and its size is measured on your own prompt.
+
+The unit's tests assert 0.67 and the 1.00 and 0.33 figures.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Reading the ambiguity results {#ex-int-2}
+
+In Example 2, (a) why does the literal reader get 5 right? (b) Which three precedences do the first three examples give the reasoning reader? (c) What does the fourth example add, and what does that do to the three clarifying questions? (d) Why is "I need help with my order." still an ask with all four examples?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) Two requests nearly copy an example (word overlap 0.78 and 0.67, over the 0.50 threshold) and the instructions' default is right on three of the eight others; so 5 of 10. (b) An order reference beats an account reference, a policy question beats an account reference, and a policy question beats an order reference. (c) It ranks an account reference above a status cue (the order lookup has no key without an order reference), which with the earlier precedences gives order over status and policy over status as well. The three requests that combined a status cue with other cues now have one surviving cue each, so all three are answered correctly on these ten requests; the example was chosen from them, so that is a fit, not a forecast. (d) It has no cue at all, and an example can only rank cues that are present; the right behaviour is to ask.
+
+The unit's tests assert the precedences, the closure and the totals.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — The example that generalised too far {#ex-int-3}
+
+In Example 3, (a) why does the reviewer with four examples miss the invoice write `c13`? (b) Which single feature separates `c13` from the file-cleanup snippet `c01`? (c) Write the fifth example in the form snippet, verdict, reason. (d) The `print` in a script is still flagged with five examples: what do you do, and what do you not do?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) `c13` has the cue of the first acceptable example (a specific exception and a body that does nothing), and nothing that an example marks as an issue, so it is treated like the cleanup. (b) What is being done inside the `try`: a write (`io:write`) against a removal (`io:cleanup`); everything else is the same. (c) *Snippet:* `receipt_file.write(data)` inside `except OSError: pass`. *Verdict:* genuine issue. *Reason:* a swallowed error while writing means a receipt can be lost without anyone knowing. (d) Add a pair for that family (a `print` in a command-line script acceptable, a `print` that writes a secret in a service genuine). Do not loosen an existing example, which would reopen what it closed.
+
+The unit's tests assert the feature difference and the two outcomes of `c13`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Design the examples for an extraction prompt {#ex-adv-1}
+
+A team extracts the sample size, the session length and the year of the supporting study from research notes. The notes come from three sources: some with a methodology section, some with details in the narrative, some that use numbered references. Session lengths are written as "90 minutes", "an hour and a half" and "a couple of hours". Some notes lack one or more of the values. Design the examples (how many, which formats, what each shows), say how you would test them, and what you would measure.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Examples.** Three, within the guide's range. (1) A formal note: a methodology section, a formal duration, an inline citation. (2) A varied note: the sample size in the narrative, an informal duration, a numbered reference whose year is in the bibliography. (3) A note that lacks all three, with all three answers null. If a fourth format matters (a different informal phrasing, footnote citations), add it as a fourth example, not as a longer second one. **Schema.** Allow null on each field, or the null example contradicts the schema. **Test.** On notes that were not used as examples, covering each format and a few with missing values. **Measure** three figures separately: the null rate where a value exists, the wrong-value rate, and the fabricated-value rate where the document has none. In Example 4 the three rates are 0.47, 0 and 0 for nullable fields with no examples, 0.47 wrong and 1.00 fabricated for required fields with no examples, and 0, 0 and 0 with these three examples (a tidy result, because the mock's documents all use a demonstrated format).
+
+The unit's tests assert these figures.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Repair a team's prompts {#ex-adv-2}
+
+A team reports five symptoms: (1) review findings arrive in four shapes; (2) after two examples were added, almost every finding is "medium"; (3) the tool-selection agent is right only on requests that look like the examples; (4) a required field comes back filled with a plausible value when the document does not state it; (5) the team's accuracy figure is excellent and the first week in production is poor. Diagnose each, give the order of the repair and say how you would verify it.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) The format is under-determined: add two to four findings in one template. (2) Both examples show "medium", so the value is copied: vary the severities across the examples. (3) The examples are read as a list, with no reasons: add the cue that decided and the alternative that lost, and add an example for the cue combinations that are asked about. (4) A required field with no example of null: allow null and show one. In the model, that removes six fabricated values of six, and the mock's default fill is the invented value (`ext.DEFAULTS`). (5) The measurement used the examples as test inputs, or inputs of the same format: keep them apart.
+
+**Order.** Fix the measurement first (5), because everything else is judged by it. Then (1) and (2) together, since both concern the same examples. Then (4), then (3), the most open-ended.
+
+**Verification.** Conformance and severity accuracy on fresh findings; a held-out set of requests with new wordings; null, wrong-value and fabricated rates on documents not used as examples.
+
+The unit's tests assert the fabricated defaults and the gap-closing example.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.2" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a few-shot lab {#integrative}
+
+Build a small module, reusing the ideas of `formatting.py`, `ambiguity.py`, `patterns.py` and `extraction.py`:
+
+1. Write a **mock formatter** with at least 10 issues and a target shape. Show that instructions alone give a conformance below 0.6, and that two to four examples raise it. Show that disagreeing examples, and examples that repeat one value, each cause a specific failure.
+2. Write an **ambiguous-case reader** with at least three tools or actions, at least 8 test requests and two readers: examples as a lookup and examples with reasons. Show that the reasoning reader handles at least three requests that the lookup does not, asks where no example ranks the cues, and that one targeted example closes a gap.
+3. Write a **false-positive filter** with at least 12 snippets in which an acceptable pattern and a genuine issue share a surface feature. Show a miss caused by an example that generalised too far and the example that fixes it.
+4. Write an **extractor** over at least 10 documents with at least three formats and some absent values. Report the null, wrong-value and fabricated rates for nullable and required fields, with and without examples of each kind.
+5. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-4.2"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 4.2 in realistic scenarios (one is complementary and marked as such). Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-4.2"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.2"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.2" data-unit="ts-4.2"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 4.2 when you can, without notes:
+
+- say why detailed instructions leave a format open and write two to four examples in one template that close it;
+- choose the number of examples and vary what should vary (severity, file, wording), and say what a lone example or a repeated value does;
+- write an ambiguous-case example that gives the cue that decided and the alternative that lost, and explain why that generalises where a list of cases does not;
+- write a pair of examples that separates an acceptable pattern from a genuine issue, and find the boundary example when one generalises too far;
+- show correct extraction for each document structure, and show null as a correct answer for an absent field;
+- measure null, wrong-value and fabricated rates apart, on documents that are not examples;
+- say when instructions alone suffice, and name the anti-patterns and failure symptoms with their fixes.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.2, p. 17 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-30 |
+| [TS 4.1, explicit criteria](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) | This hub | A criterion that names a condition, the base that examples extend | 2026-11-30 |
+| [TS 4.1, severity examples](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#severity) | This hub | One concrete example per severity level | 2026-11-30 |
+| [TS 3.5, examples and tests](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#examples) | This hub | Input/output examples in Claude Code | 2026-11-30 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope: worked examples for consistent format, for ambiguous cases and for generalisation, two to four targeted examples, acceptable patterns against genuine issues, varied document structures, and examples against null extraction. This unit relies on no product documentation and makes no product claim. The slot tables, the lapse rates, the cues and precedence rule, the snippets and their ground truth, the documents, the strategies and the default fill are a teaching model. The judgement on how many examples and how varied, on when instructions alone suffice, the anti-patterns and the failure symptoms are an original explanation.
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="practice"}
+:::

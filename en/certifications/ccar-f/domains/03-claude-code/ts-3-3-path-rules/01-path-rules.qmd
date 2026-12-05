@@ -1,0 +1,215 @@
+---
+title: "1 · Path-scoped rules: the paths field, globs and when a rule loads"
+subtitle: "TS 3.3 · Rule files with a paths list, how to create one, glob patterns with ** and braces, and when scoped and unscoped rules enter the context"
+description: "The .claude/rules/ directory and the paths frontmatter field, creating a path-scoped rule, glob patterns with *, ** and braces and the cases that surprise people, when rules with and without paths load, the guide's wording against the documented trigger, and how much context a session saves."
+body-classes: cch-unit
+---
+
+## The rule file and its paths field {#frontmatter}
+
+A *rule* is a Markdown file under `.claude/rules/` that holds one topic: testing, deployment, database migrations. [TS 3.1](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory) introduced the directory as a way to split a monolithic `CLAUDE.md`. This unit adds the part that makes a rule *conditional*: an optional header block, the *frontmatter* (a block of settings at the top of a file), between two `---` lines at the top of the file.
+
+```text
+---
+paths:
+  - "terraform/**/*"
+---
+# Infrastructure
+- Every resource carries the owner and cost-centre tags.
+- No inline credentials; use the secret store reference.
+```
+
+Documented behaviour (D-12 and X-05, consulted 2026-11-29):
+
+- **`paths` is the only frontmatter field read from a rule.** It takes a YAML list of glob patterns or a comma-separated string, and *brace expansion* (one pattern written with alternatives in braces, such as `src/**/*.{ts,tsx}`, expanded into several) is supported, with a budget of 1,000 expanded patterns: past it, the braces are literal and match no files. Any other field is ignored **without an error**.
+- If the YAML of the frontmatter **does not parse**, Claude Code ignores the frontmatter and loads the rule as if it had no `paths`.
+- Rule files are **discovered recursively** under `.claude/rules/`, so `.claude/rules/frontend/` works, and a user-level directory `~/.claude/rules/` holds personal rules for every project. **Symlinks** are supported.
+- A rule **without `paths`** loads **at launch**, with the same priority as `.claude/CLAUDE.md`.
+- A rule **with `paths`** is a *path-scoped rule*: it loads when Claude works with a matching file ([below](#loading)).
+
+*Label: guide-backed for the idea of a `paths` field with globs (guide p. 13–14); docs-backed for everything in the list.*
+
+| The file has | It loads | It costs |
+|---|---|---|
+| No frontmatter, or no `paths` | At launch, in every session | Its tokens, every time |
+| A `paths` list | When Claude reads, writes or edits a file that matches | Its tokens, only in sessions that touch a match |
+
+::: {.callout-warning}
+## A misspelled key does not fail: it widens the rule
+
+Because `paths` is the **only** field read and any other field is ignored without an error, a key such as `path:`, `glob:` or `globs:` is ignored. The rule is then a rule **without `paths`**, and it **loads at launch in every session**. Nothing reports an error. Frontmatter that does not parse as YAML has the same effect. The symptom is the opposite of a rule that never fires: the rule is always there, and the saving you wanted is gone. Example 4 shows the lint finding, and [page 2](02-judgement.qmd#symptoms) gives the diagnosis.
+
+*Label: docs-backed (D-12, X-05, verbatim, 2026-11-29): a non-`paths` field is ignored without an error, unparseable frontmatter loads the rule as unscoped, and a rule without `paths` loads at launch.*
+:::
+
+## Creating a path-scoped rule {#creating}
+
+The guide's first skill is to create a rule file with path scoping so that it loads only for matching files (guide p. 13–14). A reliable procedure:
+
+1. **Pick a convention that is about some files, not all.** Terraform tagging, SQL migration style, the layout of React tests. If the convention is about the whole project, such as "never log card data", leave it unconditional.
+2. **Name the file after the topic**, for example `.claude/rules/terraform.md`, so that a person can find it. The file name is only a label for people; scope comes from `paths`.
+3. **Write the glob from the files, not from your memory.** List five real paths that must match and two that must not, and test the pattern against them ([Example 1](03-implementation.qmd#ex1) is a matcher you can reuse).
+4. **Put the instruction itself in the body**, short and checkable ("every resource carries the owner tag"), as in any `CLAUDE.md`.
+5. **Check that it loads.** In a scratch session, ask Claude to open a matching file, then ask it to quote the first line of the rule. Do the same with a file that must *not* match. This is a practical check, not a documented command.
+
+Example 2 reads a made-up repository with six rule files. The lint finds nothing wrong with them, and the loader reports each scope:
+
+```text
+  .claude/rules/api-python.md                ['packages/api/**/*.py']
+  .claude/rules/frontend/components.md       ['src/**/*.{ts,tsx}']
+  .claude/rules/frontend/tsx-tests.md        ['**/*.test.tsx']
+  .claude/rules/migrations.md                ['db/migrations/*.sql']
+  .claude/rules/security.md                  no paths: loads at launch
+  .claude/rules/terraform.md                 ['terraform/**/*']
+```
+
+*Real output of Example 2 (abridged).* One of the six has no `paths` on purpose: the security rule applies to every file, so it is unconditional.
+
+## Glob patterns {#globs}
+
+A *glob* is a path pattern with wildcards (`*`, `**`, `?` and braces). The guide gives two examples: `terraform/**/*`, which scopes a rule to a directory tree, and `**/*.test.tsx`, which scopes it to a kind of file wherever it sits (guide p. 13–14). The skill behind the second is the important one: **select by kind, not by location**.
+
+| Piece | Meaning | Label |
+|---|---|---|
+| Patterns | Relative to the rule's **base directory**: for a project rule, the directory that contains the rule's `.claude` folder; for a user rule, the session's primary working directory | **docs-backed** (X-05) |
+| A pattern with no `/`, such as `*.md` | Matches `.md` files **anywhere under the base** | **docs-backed** |
+| A leading `/`, as in `/*.md` | Anchors the pattern: it matches only directly in the base | **docs-backed** |
+| `src/components/*.tsx` | Matches only directly in that folder, not in subfolders | **docs-backed** |
+| `*` | Any run of characters **inside one segment**; it never crosses a `/` | inferred from the row above; teaching choice |
+| `**` as a whole segment | Any number of directories, **including none** | `**` is used by the guide's examples; the zero-directory rule is a teaching choice |
+| `?` | One character inside a segment | teaching choice |
+| `{a,b}` | Alternatives; braces may nest; budget of 1,000 expanded patterns | **docs-backed** |
+| `./src/**` | Not normalised: it matches nothing in the model | teaching choice |
+
+::: {.callout-note}
+## What the documentation does not state
+
+The pages consulted state the base directory, the no-slash and leading-slash rules and the `src/components/*.tsx` example (verbatim, 2026-11-29). The one remaining **inference** is that a single `*` never crosses a `/`; it is drawn from the `src/components/*.tsx` row, and the model also treats `**` as matching zero directories. The matcher labels both as teaching choices. **Verify them in a scratch project** with one nested file before you trust a pattern in a real repository.
+:::
+
+Example 1 runs the matcher over the cases below. Read them as a list of mistakes people make:
+
+```text
+  **/*.test.tsx
+      match     Cart.test.tsx
+      match     src/cart/Cart.test.tsx
+      no match  src/cart/Cart.test.ts
+  src/*.test.tsx
+      match     src/Cart.test.tsx
+      no match  src/cart/Cart.test.tsx
+  src/**/*.{ts,tsx}
+      match     src/index.ts
+      match     src/ui/forms/Field.tsx
+      no match  tests/src/Field.tsx
+  terraform/**/*
+      match     terraform/modules/net/vpc.tf
+      no match  terraform
+      no match  infra/terraform/main.tf
+  src/components/*.tsx
+      match     src/components/Button.tsx
+      no match  src/components/forms/Field.tsx
+  *.md
+      match     README.md
+      match     docs/guide.md
+  /*.md
+      match     README.md
+      no match  docs/guide.md
+  src/**/*.{ts,tsx
+      no match  src/index.ts
+```
+
+*Real output of Example 1 (abridged).*
+
+- **`src/*.test.tsx` is the classic mistake.** It matches tests directly in `src` and misses every nested one. Replace the directory part with `**`, or start with `**/`, and the same file-name pattern reaches any depth.
+- **`**/*.test.tsx` also matches `Cart.test.tsx` at the root.** In the model, `**/` stands for zero or more directories.
+- **A pattern with a slash is anchored at the base.** `terraform/**/*` does not match `infra/terraform/main.tf`. To reach a directory named `terraform` anywhere, write `**/terraform/**`. A pattern with **no** slash, such as `*.md`, matches anywhere under the base, and a leading `/` (`/*.md`) pins it to the base itself.
+- **Braces replace repetition.** One entry `src/**/*.{ts,tsx}` replaces two. An opening brace with no closing one is kept as literal text in the model, so the pattern matches nothing; the lint reports it. Past 1,000 expanded patterns the braces are literal too (documented budget).
+
+::: {.callout-tip}
+## When the opposite choice wins
+
+A glob that selects by kind is wrong when the kind is not what the convention is about. "Only the billing team's files follow the ledger rules" is a statement about a place, and a glob such as `**/*.py` would drag every Python file into the rule. For a place, name the place (`packages/billing/**`), or put the conventions in that directory's own `CLAUDE.md` ([page 2](02-judgement.qmd#package-local)).
+:::
+
+## When a rule loads {#loading}
+
+Two moments matter: **launch** and **the first touch of a matching file**.
+
+1. **At launch**, the session loads the main memory files and every rule **without** `paths`. These rules are the same as a section of the main file, only stored in a separate file.
+2. **When Claude touches a matching file** (reads, writes or edits it, or reads it through Bash with `cat` or `head`), each path-scoped rule whose glob matches that file joins the context. It stays for the rest of the session in the model (a teaching choice for "stays").
+3. **A `CLAUDE.md` in a subdirectory** follows the same pattern: it loads when Claude reads, writes or edits a file in that directory ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading)).
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** the guide says a path-scoped rule loads when Claude is **editing** a file that matches its pattern. Answer with that wording.
+
+**In the current documentation (consulted 2026-11-29; X-05, D-12):** it loads when Claude uses the **Read, Write or Edit** tool on a matching file, **and also** when it reads the file through Bash (`cat`, `head`). The two agree on the mechanism; the documentation names a wider trigger. In practice, if Claude only *reads* a test file to understand it, with Read or with `cat`, the testing rule may already be in the context. The wording difference is logged as X-18, and nothing in this unit depends on which trigger you remember for the exam.
+:::
+
+Example 2 follows a session through the made-up repository, one file at a time, and compares the context with an always-loaded monolith that holds the same instructions:
+
+```text
+== the same instructions in one always-loaded file: 483 tokens in every session
+== launch
+  + CLAUDE.md                                  CLAUDE.md                  31 tokens   [launch]
+  + .claude/rules/security.md                  rule                       47 tokens   [launch (no paths)]
+  in context: 78 tokens
+== Claude will read src/cart/Cart.tsx
+  + .claude/rules/frontend/components.md       rule (path-scoped)         78 tokens
+  in context: 156 tokens (32 % of the monolith)
+== Claude will edit src/cart/Cart.test.tsx
+  + .claude/rules/frontend/tsx-tests.md        rule (path-scoped)         75 tokens
+  in context: 231 tokens (47 % of the monolith)
+== Claude will edit README.md
+  nothing new loads
+== a session that only edits README.md: 78 tokens, against 483 for the monolith
+```
+
+*Real output of Example 2 (abridged).* The token figures use a made-up estimate, **characters divided by four**, on made-up files. The proportions are the point, not the numbers.
+
+Read it carefully:
+
+- **The saving is per session, and it depends on what the session touches.** A session that edits only a README keeps 78 tokens in context instead of 483. A session that touches every area ends at 431, still below the monolith's 483.
+- **Rules overlap.** Editing `Cart.test.tsx` matches both the components rule (`src/**/*.{ts,tsx}`) and the tests rule, so both load. That is correct behaviour; make sure overlapping rules do not contradict each other, because loaded files are concatenated, not ranked ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading)).
+- **Reading a file already loaded again adds nothing.** The last touch of the session loads nothing.
+- **Conditional loading is about relevance and cost, not enforcement.** A rule is guidance Claude reads; it does not stop anything. What must *never* happen belongs to permission rules or hooks ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd)).
+
+The context saving matters for two reasons: *tokens* (the units in which a model's context is measured; every always-loaded line is paid for in every session) and *attention* (how much weight the model gives to each instruction; instructions about React in a Terraform session are noise the model must read past). The second reason is the reason to scope a rule even when the first is small.
+
+## Common misconceptions {#misconceptions-rules}
+
+- **"Putting a rule in a subdirectory of `.claude/rules/` makes it conditional."** Only `paths` does. The directory is discovered recursively, and a rule in a subdirectory without `paths` still loads at launch.
+- **"A rule file's name decides what it matches."** The name is a label for people. Scope comes from `paths`.
+- **"`paths` can be a comment-style hint."** It is the only field read, and the list decides when the rule loads. A different key is ignored.
+- **"A path-scoped rule is loaded when the repository is cloned or the session starts."** It loads when Claude touches a matching file.
+- **"If the rule loaded once, it enforces the convention."** It is context. It raises the chance that Claude follows it, and nothing more.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A rule file in `.claude/rules/db/` has no frontmatter. A colleague says it must be conditional because it sits in a subdirectory named `db`. Is that right?
+
+No. A rule without `paths` loads at launch with the priority of `.claude/CLAUDE.md`, wherever it is in the tree. The directory is only organisation. To make it conditional, add a `paths` list such as `db/**/*.sql`.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. You want one rule for every Dockerfile in a monorepo, and the Dockerfiles sit at the root and in `services/*/`. Which entry do you write, and how do you check it?
+
+`**/Dockerfile`: `**/` stands for zero or more directories, so it covers the root file and the nested ones, and it does not match `Dockerfile.dev`. Check it against five real paths that must match and two that must not, with the matcher of Example 1, and then in a scratch session by opening a nested Dockerfile and asking Claude to quote the rule.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A session asks Claude only to explain a test file, with no edits. The testing rule appears in context. A teammate says the rule is broken because "it only loads when editing". How do you answer?
+
+For the exam, the guide's wording is "when editing". The current documentation says the rule loads when Claude **reads, writes or edits** a matching file, so reading the test file is enough. The rule is working as documented.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A rule has `globs: ["**/*.sql"]` in its frontmatter, and the SQL conventions show up in a front-end session. What do you check first?
+
+The key. Only `paths` is read from a rule, so `globs` is ignored and the rule has no `paths`, which means it loads at launch in every session. Rename the key to `paths` and test with a non-matching file.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="rules"}
+:::

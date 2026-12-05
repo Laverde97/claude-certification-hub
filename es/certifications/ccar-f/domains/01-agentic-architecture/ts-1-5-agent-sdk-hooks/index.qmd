@@ -1,0 +1,70 @@
+---
+title: "TS 1.5 · Hooks del Agent SDK"
+subtitle: "Hooks del Agent SDK en torno a las llamadas a herramientas"
+description: "Unidad de aprendizaje del task statement 1.5 de CCAR-F: hooks PreToolUse y PostToolUse, normalización de resultados heterogéneos de MCP, bloqueo y redirección de llamadas que infringen la política, hooks frente a prompts, modos de fallo, código, ejercicios y diez preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 1 · 27 %]{.cch-pill} [Guía v1.1, pp. 7–8]{.cch-pill} [≈ 2,5 horas]{.cch-pill} [Se apoya en el TS 1.4]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Dos problemas aparecen en cuanto un agente usa herramientas reales. El primero es que las herramientas no coinciden entre sí: un servidor MCP devuelve una marca de tiempo Unix y un código de estado numérico, otro una cadena ISO 8601 y un estado en mayúsculas, y el modelo tiene que adivinar qué significa cada uno. El segundo es que ciertas llamadas nunca deben ocurrir, por muy bien que el modelo razone para llegar a ellas. De ahí surgen tres preguntas:
+
+- **¿Dónde puede intervenir la aplicación sin la cooperación del modelo?** Entre la solicitud del modelo y la ejecución de la herramienta, y entre el resultado de la herramienta y el siguiente turno del modelo.
+- **¿Qué puede cambiar en cada punto?** Antes de la ejecución puede denegar o reescribir la llamada; después de la ejecución puede reescribir lo que el modelo ve.
+- **¿Cuándo es un hook la herramienta adecuada?** Un hook sirve para una regla que debe cumplirse siempre o para una forma de datos que el modelo nunca debería tener que interpretar. No sirve para el juicio.
+
+Esta unidad trata de los hooks en el Agent SDK. Se apoya en el [TS 1.4](../ts-1-4-enforcement-handoffs/index.qmd), donde una compuerta de prerrequisitos en el ejecutor de herramientas imponía una regla en código; aquí el mismo tipo de regla es un hook. Usa `tool_result` e `is_error` del [TS 1.1](../ts-1-1-agentic-loops/index.qmd).
+
+::: {.callout-note}
+## Redacción de la guía y documentación actual
+
+La guía presenta los hooks como proveedores de **garantías deterministas**, en contraste con el cumplimiento probabilístico de los prompts; las respuestas del examen usan esa posición. La documentación actual agrega condiciones: un hook que lanza una excepción o agota el tiempo puede dejar que la llamada continúe, y, sobre el filtro `if` de los hooks (de mejor esfuerzo), la documentación aconseja usar el sistema de permisos en lugar de un hook para imponer un permitir o denegar estricto. Se explican en [Modos de fallo](02-applications.qmd#failure-modes) y se registran como X-13 en [Guía frente a documentación actual](../../../resources/index.qmd#discrepancies).
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías ser capaz de lo siguiente. Marca cada objetivo solo cuando puedas cumplirlo sin consultar apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-1.5"}
+1. Explicar dónde se ejecutan los hooks PreToolUse y PostToolUse en el bucle del agente y qué puede cambiar cada uno, incluidas la precedencia de la denegación y la reescritura de la entrada.
+2. Escribir un hook PostToolUse que convierta a una sola forma los formatos de fecha (como Unix o ISO 8601) y los códigos de estado dispares de varias herramientas MCP antes de que el agente los vea.
+3. Escribir un hook PreToolUse que bloquee una llamada que infringe la política y redirija al modelo a un flujo alternativo, como escalar a una persona.
+4. Decidir cuándo una regla de negocio necesita un hook y no una instrucción del prompt, y justificar la decisión.
+5. Diagnosticar configuraciones de hooks que fallan en silencio al imponer una regla (matchers, excepciones, decisiones ausentes).
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Debes conocer | Dónde |
+|---|---|
+| El bucle agéntico, `tool_use` / `tool_result` y el indicador `is_error` | [TS 1.1](../ts-1-1-agentic-loops/index.qmd) |
+| Imposición programática frente a guía del prompt, y compuertas de prerrequisitos | [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#deterministic-compliance) |
+| Qué es un servidor MCP y cómo se nombran sus herramientas (se enseña en los TS 2.x) | Unidades del Dominio 2 |
+| Python 3.10+ y JSON básico | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera tres elementos de conocimiento y tres habilidades para el TS 1.5 (guía pp. 7–8), parafraseados aquí.
+
+| ID | Requisito (parafraseado de la guía) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Explicar cómo un hook como PostToolUse puede reescribir lo que devolvió una herramienta antes de que Claude lo lea | [PostToolUse](01-hooks.qmd#post-tool-use) | 1 | Básico 1, Intermedio 2 | 56, 61 |
+| K2 | Explicar cómo un hook situado antes de la ejecución puede revisar una llamada solicitada y detenerla; por ejemplo, un reembolso que supera el límite permitido | [PreToolUse](01-hooks.qmd#pre-tool-use) | 2 | Intermedio 1 | 57, 63 |
+| K3 | Separar lo que un hook puede asegurar en todos los casos de lo que una instrucción escrita solo vuelve probable | [Hooks frente a prompts](02-applications.qmd#hooks-vs-prompts) | 3, 4 | Básico 2, Avanzado 1 | 58, 59, 64 (complementaria) |
+| S1 | Escribir un hook PostToolUse que convierta a una sola forma los formatos de fecha (como Unix o ISO 8601) y los códigos de estado dispares de varias herramientas MCP antes de que el agente los vea | [Normalización](02-applications.qmd#normalisation) | 1 | Intermedio 2 | 60, 61 |
+| S2 | Usar un hook para bloquear una llamada que incumple la política, como un reembolso superior a 500, y enviar el caso por otra ruta, como la revisión de una persona | [Bloquear y redirigir](02-applications.qmd#block-and-redirect) | 2 | Intermedio 1 | 62, 63 |
+| S3 | Optar por un hook, y no por una redacción del prompt, siempre que una regla del negocio no pueda incumplirse nunca | [Cómo elegir](02-applications.qmd#choosing) | 3 | Básico 2, Avanzado 1 | 59, 64 (complementaria), 65 (complementaria) |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-1.5"}
+1. [Cómo interceptan los hooks las llamadas a herramientas](01-hooks.qmd)
+2. [Normalización, bloqueo y cuándo usar hooks](02-applications.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::

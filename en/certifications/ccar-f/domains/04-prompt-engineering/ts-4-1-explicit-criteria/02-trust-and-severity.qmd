@@ -1,0 +1,162 @@
+---
+title: "2 · Trust, triage and severity"
+subtitle: "TS 4.1 · What a noisy category costs the accurate ones, disabling it while its prompt is repaired, severity levels with a code example each, anti-patterns and diagnosis"
+description: "How false positives in one category lower the trust placed in accurate categories, how to disable a noisy category temporarily and bring it back against a precision bar, how one concrete code example per severity level makes classification consistent, with anti-patterns, failure symptoms and diagnosis."
+body-classes: cch-unit
+---
+
+## Trust is shared across categories {#trust}
+
+Developers do not keep a separate opinion of each category of finding. They form one opinion of "the reviewer", and they form it from the comments they meet. The guide's third knowledge item states the consequence: a category with a **high false-positive rate undermines confidence in the categories that are accurate** (K3, guide p. 16).
+
+*Label: guide-backed. The model that makes it countable is an original explanation with teaching choices, not a measurement of any team.*
+
+Example 2 keeps one fact fixed: the bug and security findings are all correct (10 a week, precision 1.00) in every scenario. A single **trust** level T per team starts at 0.80 and each week moves halfway towards the precision of what was posted that week. The share of real findings that people act on is T. Those are all teaching choices.
+
+```text
+== A. bugs and security only (explicit prompt)
+  week  trust  bug/security findings acted on
+     1   0.80    8.0
+     6   0.99    9.9
+== B. the same, plus comments with the vague prompt
+  week  trust  bug/security findings acted on
+     1   0.80    8.0
+     6   0.61    6.1
+== C. the same as B with the comment category disabled
+     6   0.99    9.9
+```
+
+*Real output of Example 2 (abridged).* The 10 accurate findings a week are the same in A, B and C. In B the comment category (20 more reports a week, 8 of them real) drags the posted precision to 0.60, trust settles near 0.61, and only about 6 of the 10 accurate findings are acted on, against 9.9 in A and C. The bugs did not get worse; the reviewer around them did.
+
+Alert fatigue is how this looks from the inside: people skim, then stop reading, then dismiss all of it. Its symptoms are in the table at the end of the page.
+
+**The opposite case.** If the noisy category is read by a different audience than the accurate one (a documentation team that reads comment findings, an engineering team that reads bug findings), trust is not shared, and the noise costs less. The guide's point applies when one group reads everything in one pull request, which is the normal case.
+
+## Switching a category off while you repair it {#disable}
+
+Once you know which category is noisy, the guide's skill is to **temporarily disable** it to restore trust, **while improving its prompt** (S2). Disabling is not deleting. It is a controlled pause with an owner, a measurement and an exit condition.
+
+*Label: guide-backed for the temporary disabling. The rules below (a disable rule, a shadow trial, a re-enable bar) are an original explanation, and their numbers are teaching choices.*
+
+1. **Find the category.** Measure precision per category on labelled cases. A category with posted precision under 0.60 is disabled (a teaching choice).
+2. **Pause it, still run it.** It stops posting, and it keeps running in a **shadow** mode: its output is compared with the labelled cases and shown to nobody.
+3. **Repair the prompt against the labels.** Try a new prompt in the shadow mode and measure it.
+4. **Re-enable on a bar.** Bring the category back when the shadow precision is at least 0.80 (a teaching choice), and watch the first weeks.
+
+Example 3 runs this over eight weeks, and first applies S1 (report bugs and security, skip style and local patterns):
+
+```text
+  week  posted  correct  precision  trust  real findings acted on  stage
+     1      40       18       0.45   0.80                    14.4  every category, vague prompt
+     3      30       18       0.60   0.54                     9.7  report bugs and security, skip style and patterns; comments still vague
+     5      10       10       1.00   0.58                     5.8  comments disabled; shadow trial of the confidence prompt
+     6      10       10       1.00   0.79                     7.9  comments disabled; shadow trial of the explicit prompt
+     7      18       17       0.94   0.90                    15.2  comments re-enabled with the explicit prompt
+== shadow trial, confidence prompt: precision 0.40; re-enable at 0.80? False
+== shadow trial, explicit prompt: precision 0.88; re-enable at 0.80? True
+```
+
+*Real output of Example 3 (abridged).* The confidence prompt fails the bar in the shadow trial (0.40), the explicit prompt passes (0.88), and the category returns in week 7 with precision 0.94 overall. Trust climbs from 0.54 to 0.90 and what people act on reaches 15.2 findings, above the 14.4 of week 1, with one fewer correct finding posted but higher trust (0.90 against 0.80).
+
+**What disabling costs.** Week 5 acts on 5.8 real findings, fewer than the 10.2 of week 4: the 8 comments that really contradict the code are not posted while the category is off. That is the price, and it is why the pause must be short and have an exit condition. Over the eight weeks the model gives 90.2 real findings acted on for triage and repair, 77.4 for leaving the vague prompt on everything and 77.8 for disabling the category and never repairing it. Disabling without repairing is barely better than doing nothing, and the difference between the two is the repair.
+
+**The opposite choice wins** in two cases. When the category carries real risk (a security category is a poor candidate for being switched off), keep it posting at lower visibility (a summary line and not an inline comment) while it is repaired. And when the noise comes from one rule inside a category, remove that rule instead of the category.
+
+## Severity levels with a code example each {#severity}
+
+Once findings are posted, their **severity** decides what gets fixed first and what blocks a merge, so it has to mean the same thing every time. Skill S3 answers this: **spell out what each level means and show code that belongs to it**, so that classification stays consistent (guide p. 16). A definition like "critical means very serious" is an adjective, and each run or reviewer fixes its own line between "serious" and "very serious".
+
+*Label: guide-backed. The model of why examples help is an **illustrative assumption**; the findings, the impact figures and the lines are teaching choices.*
+
+Example 4 has 12 findings with a perceived impact from 0 to 10, and two mock classifiers, A (severe) and B (lenient), that each draw their own lines between four levels when they are given adjectives only. With one concrete example per level they place a finding with the nearest example, so they share the lines. The four examples are:
+
+| Level | Example (the anchor) | What the example says |
+|---|---|---|
+| critical | `query = "SELECT * FROM users WHERE id = " + request.args["id"]` on a public endpoint | Input from outside reaches a query: data loss or disclosure, no precondition |
+| high | `balance -= amount` with no check that `amount <= balance` | Wrong state under valid use, with a business cost |
+| medium | `except Exception: pass` around a payment retry | Failure hidden, damage possible and not certain |
+| low | a log line that prints the wrong variable | Wrong but harmless |
+
+```text
+== adjectives only ('critical = very serious')
+  agreement between A and B: 50%
+  agreement of A across three runs: 75%
+  agreement of A with the team's rubric: 58%
+== one concrete code example per level
+  agreement between A and B: 100%
+  agreement of A across three runs: 92%
+  agreement of A with the team's rubric: 100%
+```
+
+*Real output of Example 4 (abridged).* With adjectives alone, the two classifiers agree on 6 of 12 findings, and one classifier agrees with its own other runs on 75 %. With one example per level they agree on all 12, and across runs on 92 %: two findings sit close enough to a line that a small drift flips them. The model does not claim that examples make classification perfect; it shows the mechanism, and the residual is the honest part.
+
+Three habits make the examples work.
+
+- **State the effect in the level, not only the code.** "Critical: outside input reaches a query" is something a reviewer can apply to code unlike the example. A bare snippet invites matching on surface features.
+- **Choose examples near the lines, not at the extremes.** The cases that flip between runs are the borderline ones, so the anchor for "high" should look like a typical borderline case and not like the worst one imaginable.
+- **Do not leave a rule that code can apply to the prompt.** If "reachable from a public endpoint" decides critical, a script can check reachability and set the level; the prompt then only needs to classify the rest ([guidance and enforcement, TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd#enforcement-vs-guidance)). A severity field with fixed values is already in the findings schema of [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.qmd#structured).
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | Why it hurts | Fix | Check |
+|---|---|---|---|
+| **"Check that X is accurate"** | Each run chooses what accurate means | A condition that names the contradiction or the pattern | Two readers agree on a new case |
+| **"Be conservative" as the precision fix** | It removes confident and unsure findings alike | A categorical report and skip list | Precision on labelled cases rises, not only volume falls |
+| **A confidence threshold applied blindly** | It drops real findings the reviewer is less sure of | Measure whether confidence separates true from false | Recall is reported next to precision |
+| **No skip list** | Correct but unwanted observations (style, local patterns) are reported | Name what to skip | None of the skipped categories appears |
+| **Leaving a noisy category on while it is repaired** | Every run lowers trust in the accurate ones | Disable it, and measure the new prompt in shadow | Trust and acted-on findings recover |
+| **Disabling with no exit** | The category never returns, and its real findings stay lost | An owner, a bar and a date | A re-enable bar is written down |
+| **Judging a new prompt on a few cases** | One lucky run passes it | A fixed set of labelled cases, rerun for every change | The set is the same before and after |
+| **Severity by adjective** | Two runs give two answers | One concrete example per level | Agreement between runs is measured |
+| **Examples that are all the worst case** | Borderline findings flip | Examples near the lines | The anchor for "high" is typical |
+| **The audit prompt on every pull request** | Wide, low-precision output in a daily gate | Keep the wide prompt for audits | Audit output never posts to a pull request |
+
+## Failure symptoms and diagnosis {#diagnosis}
+
+| Symptom | First check | Likely cause | Fix |
+|---|---|---|---|
+| **Alert fatigue**: comments are skimmed, then ignored | Resolved against dismissed comments, per category | One category is mostly false positives | Measure per category; disable the noisy one; write the skip list |
+| **Accurate findings get ignored too** | Is the ignored category accurate by itself? | Trust is shared with a noisy neighbour | Fix or pause the neighbour |
+| **The reviewer is "more careful" and still noisy** | Did precision rise, or only volume fall? | A confidence or conservatism instruction | Replace it with criteria |
+| **Real findings disappear after a prompt change** | Recall on labelled cases | A threshold or a skip list too wide | Re-test on cases; narrow the skip list |
+| **Inconsistent severities** (the same issue is "high" on Monday and "medium" on Tuesday) | Do the levels have examples? | Adjectives only | One concrete example per level |
+| **Two reviewers disagree about severity** | Do both see the same definitions? | Each uses its own lines | Share the examples and compare agreement |
+| **A disabled category never returns** | Is there an owner and a bar? | Pause without an exit | Name both, and schedule the shadow trial |
+| **The explicit prompt misses a new kind of defect** | When was the last wide sweep? | Criteria only find what they name | Audit periodically and add the category |
+
+::: {.callout-tip}
+## What the exam asks
+
+For this task statement the exam tests three ideas and three practices (guide p. 16): a criterion that names a condition beats a request to review carefully; asking for caution or certainty does not raise precision, because it does not say which kind of finding is unwanted; and noise in one kind of finding makes readers discount the others. In practice: write down which kinds are published and which are left out, pause the noisy kind while its prompt is fixed, and anchor each severity level with a code snippet. When a question describes developers ignoring a reviewer that is often right, look for the noisy category and a pause. When it offers a confidence threshold or "be more careful" as a precision fix, expect it to be a distractor. When severities vary between runs, the answer is concrete examples per level.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A review bot's security comments are nearly always correct, but developers have started ignoring them. Its comments on test-file conventions are mostly wrong. What do you do first, and why?
+
+Measure precision per category, then pause the test-convention category and keep the security one posting. Trust is shared: the wrong convention comments teach developers to skim everything, so the accurate security comments are acted on less than their own precision deserves. While the category is paused, run it in shadow against labelled cases, improve its prompt, and set a bar to bring it back. Do not raise a confidence threshold: it would also remove security findings the bot was less sure about.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A team disables its noisy comment category in March and nobody touches it again. In June a contradicting docstring causes an incident. What went wrong in the process?
+
+The pause had no owner, no bar and no date. Disabling restores trust at the price of the real findings the category would have posted, so it only makes sense as a short step before a repaired prompt returns. The team should have run the category in shadow, improved its prompt against labelled cases, and re-enabled it once it met a written precision bar. Disabling and forgetting is barely better than leaving the noise on.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A prompt defines severity as "critical = must fix now, high = should fix soon, medium = could fix, low = optional", and the same unvalidated-input finding is critical in one run and high in the next. What do you change?
+
+The definitions are adjectives about urgency, so each run draws its own lines. Give each level one concrete code example, with the effect in words (for critical, outside input reaching a query with no precondition), and chosen near the boundaries. Measure agreement between runs on a set of findings before and after. Where a rule can be checked by code (reachable from a public endpoint), compute the level and keep the prompt for the rest.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A reviewer posts fifteen comments on every pull request, and a manager proposes keeping only the top three by confidence. What do you say?
+
+A cap cuts volume and does not change precision: the three most confident comments can still be the confident wrong ones. Ask which categories the fifteen comments fall into and which are not worth posting, write the report and skip lists, and cap the count after that if the pull requests still collect too many. A cap on top of explicit criteria is reasonable. A cap in place of them hides the noise and the missed findings together.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex2).
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="trust-severity"}
+:::

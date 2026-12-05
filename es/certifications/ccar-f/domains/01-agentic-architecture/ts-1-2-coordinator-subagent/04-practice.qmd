@@ -1,0 +1,232 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 1.2 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, 10 preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.2."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Revisar un plan antes de delegar {#ex-basic-1}
+
+Antes de lanzar ningún subagente, el coordinador propone este plan para «¿Cómo afecta el trabajo remoto a las ciudades?»: (1) tasas de vacancia de oficinas, (2) precios de arrendamiento comercial, (3) proyectos de conversión de oficinas. Evalúa el plan frente a la pregunta: ¿qué dimensiones faltan, cómo lo detectaría el propio coordinador y qué cambiarías en su prompt?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El plan cubre una sola dimensión, el inmueble comercial; transporte, vivienda, comercio de barrio, recaudación municipal y planificación urbana no tienen ninguna subtarea. Ejecutado así, cada búsqueda funcionaría bien y el informe seguiría siendo parcial, porque la omisión está en el plan, no en la ejecución.
+
+El coordinador lo detecta contrastando cada subtarea con una lista de dimensiones de la pregunta antes de delegar. En su prompt: exigir la amplitud esperada y pedir a la síntesis que declare los vacíos de cobertura. Ajustar las consultas de los subagentes no sirve: a ninguno se le encargó lo que falta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Corregir la tarea de un subagente {#ex-basic-2}
+
+El coordinador delega: `"Using what we found so far, write the executive summary."` El resumen que vuelve es genérico y no cita nada. Reescribe la delegación.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El subagente no puede ver «lo que encontramos hasta ahora», porque no hereda el contexto del coordinador. Una tarea autocontenida incluye el objetivo, el público, las restricciones y los propios hallazgos, como datos estructurados con fuentes:
+
+```text
+Write a 150-word executive summary for city planners.
+Use ONLY these findings; cite source_id for every claim; list any gaps you notice.
+FINDINGS_JSON: [{"claim": "...", "source_id": "S3", "date": "2025-11"}, ...]
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Planificar una delegación dinámica {#ex-int-1}
+
+Un coordinador de productividad para desarrolladores tiene tres subagentes: `code_search` (Grep/Glob/Read), `test_runner` (Bash) y `doc_writer` (Write). Para cada solicitud, indica qué subagentes invocar y en qué orden:
+
+1. «¿Dónde se define `retry_policy`?»
+2. «Agrega un docstring a cada función pública de `payments/`».
+3. «¿Por qué falla `test_refund_flow`?»
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. Solo `code_search`. Ejecutar pruebas o escribir documentación agrega costo y latencia y no aporta nada.
+2. `code_search` para listar las funciones públicas y después `doc_writer` con esa lista en su tarea. `test_runner` es opcional: ejecútalo al final solo si los docstrings pueden afectar los doctests.
+3. `test_runner` para reproducir el fallo y capturar su salida, y después `code_search` con esa salida en su tarea para localizar la causa. No hace falta escribir nada salvo que se pida una corrección.
+
+El prompt del coordinador debe pedirle que analice cada solicitud antes de delegar, y las descripciones de los subagentes deben hacer evidentes estas decisiones.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Repartir el alcance de una investigación {#ex-int-2}
+
+Tres subagentes de búsqueda investigan «la economía de la adopción de vehículos eléctricos». En una prueba, los tres devolvieron casi los mismos artículos de prensa. Propón un reparto y redacta la frase de límite de cada tarea.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Reparte por **subtema**, por **tipo de fuente** o por ambos. Por ejemplo:
+
+- **A** — costos para el consumidor: precio de compra, incentivos, costo total de propiedad. *«No cubras la infraestructura de carga ni la fabricación».*
+- **B** — infraestructura: redes de carga, inversión en la red eléctrica. *«No cubras precios de vehículos ni fabricación».*
+- **C** — industria: fabricación, baterías, empleo, **solo informes académicos y sectoriales**. *«No cubras precios al consumidor».*
+
+Comprueba dos cosas. Las porciones juntas deben **cubrir** la pregunta, y los límites no deben dejar solapamientos; si queda alguno, debe ser fácil de detectar.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Especificar el contrato de error y la traza {#ex-int-3}
+
+En el sistema de investigación del Ejemplo 4, el subagente de búsqueda sobre trabajo agrícola excede el tiempo de espera a los 30 s, después de haber encontrado ya una fuente. Especifica:
+
+1. exactamente qué devuelve el subagente al coordinador;
+2. la decisión del coordinador y lo que debe decir la respuesta final;
+3. los eventos de traza que permitirían a un ingeniero reconstruir la ejecución al día siguiente.
+
+Luego explica qué falla si el subagente de trabajo agrícola envía su resultado parcial directamente al subagente de síntesis.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. Un `tool_result` con `is_error: true` y contenido estructurado, no un éxito vacío (`findings: []` sin error), que el coordinador interpretaría como «no existen fuentes»:
+
+   ```json
+   {"failure": "timeout after 30 s", "attempted": "Find evidence on AI in farm labour.",
+    "partial_results": [{"claim": "...", "source_id": "S4", "date": "2026-01"}],
+    "suggestion": "retry with a longer timeout, or proceed and annotate the gap"}
+   ```
+
+2. El coordinador reintenta una vez si el presupuesto lo permite. Si no, pasa el resultado parcial a la síntesis, marcado como parcial, y la respuesta indica que la cobertura del trabajo agrícola está incompleta por un tiempo de espera excedido. No aborta toda la ejecución.
+3. Un evento `plan` por cada decisión del coordinador (las delegaciones elegidas) y un evento `delegate` por cada resultado de subagente (agente, estado, fallo, número de hallazgos y de vacíos, ronda). El coordinador los emite todos, así que un único registro muestra todo el flujo.
+
+Con un traspaso directo, el coordinador nunca ve el fallo ni el resultado parcial. No puede reintentar ni aplicar una política de errores única, su respuesta afirmaría una cobertura completa, y la traza queda con un hueco justo donde ocurrió el fallo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Agregar un bucle de refinamiento iterativo {#ex-adv-1}
+
+Amplía `Coordinator` para que, tras cada síntesis, vuelva a delegar búsquedas dirigidas por cada vacío informado. Debe repetirlo hasta que no queden vacíos o se alcance un límite de 3 rondas. Al llegar al límite, la respuesta debe indicar los vacíos restantes. Escribe una prueba con una ejecución programada que necesite dos rondas.
+
+::: {.callout-tip collapse="true"}
+## Esquema de solución
+
+En modo simulado las decisiones del coordinador están programadas, así que escribe el bucle como una función del lado del coordinador (o un método de `Coordinator`); los pasos `Decide` del Ejemplo 3 implementan la misma lógica:
+
+```python
+def refine(plan_round, synthesise, max_rounds=3):
+    """Coordinator-side loop; plan_round(gaps) delegates searches and returns new findings."""
+    findings = plan_round(None)                        # initial decomposition
+    for round_no in range(1, max_rounds + 1):
+        gaps = synthesise(findings)["gaps"]
+        if not gaps:                                   # coverage sufficient: normal ending
+            return {"status": "completed", "rounds": round_no, "findings": findings}
+        if round_no == max_rounds:                     # safeguard: never pay for work that is not synthesised
+            break
+        findings += plan_round(gaps)                   # targeted re-delegation for the gaps only
+    return {"status": "partial", "rounds": max_rounds, "findings": findings, "gaps": gaps}
+```
+
+La prueba programa una primera ronda a la que le faltan dos temas y una segunda que los cubre. Verifica que `rounds == 2` y `status == "completed"`. Una segunda prueba, con vacíos que nunca se cierran, verifica `status == "partial"` y que se informan los vacíos. Compáralo con el Ejemplo 3.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — ¿Un solo agente o multiagente? {#ex-adv-2}
+
+Para cada caso, elige un solo agente, un coordinador con subagentes o un flujo fijo, y da dos razones:
+
+(a) responder preguntas de clientes sobre el estado de sus pedidos;
+(b) un análisis competitivo trimestral de diez competidores y cuatro tipos de fuente;
+(c) un pipeline nocturno de facturas con pasos fijos, uno de los cuales debe investigar a cada proveedor nuevo en registros, noticias y reseñas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Un solo agente.** La tarea es acotada, hay pocas herramientas y cabe en un contexto; la latencia importa a los clientes.
+
+(b) **Coordinador + subagentes.** El alcance es amplio y separable por competidor y por tipo de fuente. Los contextos aislados mantienen enfocado cada análisis, y el enrutamiento hub-and-spoke aporta observabilidad, manejo de errores coherente y una comprobación de cobertura antes de la síntesis.
+
+(c) **Un flujo fijo con un paso multiagente.** El pipeline se conoce y debe ser repetible, así que sigue preconfigurado (el caso simple está en el [TS 1.1](../ts-1-1-agentic-loops/01-foundations.qmd)). Solo el paso de investigación de proveedores es amplio y separable, así que ese paso puede ser un coordinador que reparte el trabajo entre subagentes y devuelve resultados estructurados que el pipeline valida.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un coordinador de análisis de mercado {#integrative}
+
+Construye un coordinador y tres subagentes para «Analiza el mercado de herramientas de toma de notas con IA»:
+
+- `search_vendors` (sitios de proveedores);
+- `search_reviews` (reseñas independientes);
+- `synthesis`.
+
+Reutiliza `orchestration.py`.
+
+**Requisitos**
+
+1. Hub-and-spoke: los subagentes nunca se llaman entre sí, y cada resultado vuelve al coordinador.
+2. Tareas autocontenidas con hallazgos estructurados (afirmación, `source_id`, fecha).
+3. Un reparto con límites escritos: afirmaciones de proveedores frente a evidencia independiente.
+4. Refinamiento iterativo sobre los vacíos informados, con una salvaguarda de 3 rondas.
+5. Un fallo simulado de `search_reviews`: error estructurado, resultados parciales y el vacío indicado en la respuesta.
+6. Pruebas de todo lo anterior, sin conexión y deterministas.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.2"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 1.2 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para practicar con la redacción del examen.
+
+::: {data-cch="practice-set" data-ts="ts-1.2"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.2"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.2" data-unit="ts-1.2"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.2 cuando puedes, sin consultar apuntes:
+
+- dibujar un diseño hub-and-spoke y explicar qué aporta enrutar todo a través del coordinador;
+- redactar una tarea autocontenida para un subagente y explicar por qué «los hallazgos anteriores» falla;
+- descomponer una pregunta amplia sin vacíos ni solapamientos, y detectar en los registros un plan demasiado estrecho;
+- decidir qué subagentes necesita una consulta y justificar por qué no ejecutar todo el pipeline;
+- implementar y probar un bucle de refinamiento iterativo con una salvaguarda;
+- decidir cuándo conviene más un solo agente o un flujo fijo;
+- especificar el error estructurado que devuelve un subagente fallido, la decisión del coordinador y los eventos de traza que hacen depurable la ejecución.
+
+## Referencias {#references}
+
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.2, pp. 5–6 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-11-25 |
+| [Subagents (Claude Code)](https://code.claude.com/docs/en/sub-agents) | Documentación oficial | Herramienta `Agent` (renombrada desde Task en 2.1.63), alias, definiciones de subagentes | 2026-11-25 |
+| [Subagents in the Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Documentación oficial | Definiciones de agentes (descripción, prompt, herramientas); nombres en `system:init` | 2026-11-25 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Documentación oficial | `tool_result` con `is_error` para las delegaciones fallidas | 2026-11-25 |
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance.
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="practice"}
+:::

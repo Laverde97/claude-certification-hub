@@ -1,0 +1,207 @@
+"""Authoring source for the original TS 1.3 practice questions (EN/ES).
+
+    python3 scripts/question_sources/ts_1_3.py
+Reuses the review-preserving merge from ts_1_1.py (same content_hash and metadata rules).
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ts_1_1 import merge_into_bank  # noqa: E402
+
+GUIDE = {"source": "guide", "ref": "CCAR-F Exam Guide v1.1, TS 1.3", "pages": "6"}
+DOCS_SUBAGENTS = {"source": "docs", "ref": "Subagents in the Agent SDK", "url": "https://code.claude.com/docs/en/agent-sdk/subagents", "consulted": "2026-11-25"}
+SCOPE: dict = {}  # all TS 1.3 questions are within the guide's scope (exam-core)
+
+
+def q(n, scenario, difficulty, ks, stem, options, correct, explanation, distractors, refs, basis="guide"):
+    return {
+        "question_id": f"q-{n:04d}", "certification_id": "ccar-f", "scenario_id": scenario, "domain_id": "d1",
+        "task_statement_ids": ["ts-1.3"], "ks_ids": ks, "difficulty": difficulty,
+        "question_type": "multiple" if len(correct) > 1 else "single", "selection_count": len(correct),
+        "question_en": stem[0], "question_es": stem[1],
+        "options": [{"id": oid, "text_en": en, "text_es": es} for oid, en, es in options],
+        "correct_option_ids": correct, "explanation_en": explanation[0], "explanation_es": explanation[1],
+        "distractor_explanations": {k: {"en": v[0], "es": v[1]} for k, v in distractors.items()},
+        "source_references": refs, "content_basis": basis,
+        "scope": SCOPE.get(f"q-{n:04d}", ("exam-core", ""))[0],
+        "simulator_eligible": SCOPE.get(f"q-{n:04d}", ("exam-core", ""))[0] == "exam-core",
+        "review_status": "draft", "review_log": [], "metadata_log": [],
+    }
+
+
+QUESTIONS = [
+    q(25, "sc-3", "basic", ["k1"],
+      ("A research coordinator has defined search and analysis subagents with AgentDefinitions, but its trace shows it always searches and analyses by itself and never delegates. Its configuration lists allowedTools as [\"Read\", \"WebSearch\"]. What explains the behaviour?",
+       "Un coordinador de investigación definió subagentes de búsqueda y análisis con AgentDefinitions, pero su traza muestra que siempre busca y analiza por sí mismo y nunca delega. Su configuración define allowedTools como [\"Read\", \"WebSearch\"]. ¿Qué explica este comportamiento?"),
+      [("a", "The coordinator's prompt never instructs it to delegate, so it treats every request as work to do with its own tools.", "El prompt del coordinador nunca le indica que delegue, así que trata cada solicitud como un trabajo que debe hacer con sus propias herramientas."),
+       ("b", "allowedTools does not include \"Task\", the tool a coordinator uses to spawn subagents, so it has no way to invoke them at all.", "allowedTools no incluye \"Task\", la herramienta que un coordinador usa para crear subagentes, así que no tiene forma alguna de invocarlos."),
+       ("c", "The agent descriptions do not say when to use each agent, so the coordinator cannot tell which subagent suits a request.", "Las descripciones de los agentes no dicen cuándo usar cada uno, así que el coordinador no puede saber qué subagente conviene a una solicitud."),
+       ("d", "Subagent definitions take effect only when the coordinator's system prompt names each subagent explicitly, which this prompt does not do.", "Las definiciones de subagentes solo surten efecto cuando el prompt de sistema del coordinador nombra explícitamente a cada subagente, y este no lo hace.")],
+      ["b"],
+      ("Subagents are spawned through the Task tool, so a coordinator's allowedTools must include \"Task\". Without it the coordinator cannot invoke any subagent, whatever its prompt or the definitions say, and falls back on its own tools.",
+       "Los subagentes se crean mediante la herramienta Task, así que el allowedTools de un coordinador debe incluir \"Task\". Sin ella el coordinador no puede invocar ningún subagente, sin importar lo que digan su prompt o las definiciones, y recurre a sus propias herramientas."),
+      {"a": ("An instruction to delegate helps only when delegation is possible; with Task missing from allowedTools, the coordinator cannot spawn a subagent even if told to.", "Una instrucción de delegar sirve solo cuando delegar es posible; con Task fuera de allowedTools, el coordinador no puede crear un subagente aunque se le indique."),
+       "c": ("Unclear descriptions hurt routing, but routing only matters once the coordinator is able to spawn subagents; here the spawning tool is missing.", "Las descripciones poco claras perjudican el enrutamiento, pero este solo importa cuando el coordinador puede crear subagentes; aquí falta la herramienta de creación."),
+       "d": ("Naming subagents in the prompt can help the coordinator choose, but it does not grant the ability to spawn; that depends on Task being in allowedTools.", "Nombrar subagentes en el prompt puede ayudar al coordinador a elegir, pero no concede la capacidad de crearlos; eso depende de que Task esté en allowedTools.")},
+      [GUIDE]),
+
+    q(26, "sc-4", "intermediate", ["k1"],
+      ("In a developer-productivity tool, a coordinator must read and search the repository itself and delegate test writing to a subagent, but it must not edit files directly. Which allowedTools list for the coordinator fits?",
+       "En una herramienta de productividad para desarrolladores, un coordinador debe leer y buscar en el repositorio por sí mismo y delegar la escritura de pruebas a un subagente, pero no debe editar archivos directamente. ¿Qué lista de allowedTools le corresponde al coordinador?"),
+      [("a", "[\"Read\", \"Grep\"], with the test-writing subagent defined in its own AgentDefinition so that the coordinator can reach it when needed.", "[\"Read\", \"Grep\"], con el subagente de pruebas definido en su propia AgentDefinition para que el coordinador pueda alcanzarlo cuando lo necesite."),
+       ("b", "[\"Task\"], because delegation is the coordinator's main job and every other tool, including reading, belongs inside the subagents.", "[\"Task\"], porque la delegación es la tarea principal del coordinador y cualquier otra herramienta, incluida la lectura, pertenece a los subagentes."),
+       ("c", "[\"Read\", \"Grep\", \"Edit\", \"Bash\"], so that the coordinator can hand its own tools down to the test-writing subagent when it delegates.", "[\"Read\", \"Grep\", \"Edit\", \"Bash\"], para que el coordinador pueda transferir sus propias herramientas al subagente de pruebas al delegar."),
+       ("d", "[\"Read\", \"Grep\", \"Task\"], which lets the coordinator inspect the code itself and spawn the subagent, leaving file edits to the subagent.", "[\"Read\", \"Grep\", \"Task\"], que permite al coordinador inspeccionar el código y crear el subagente, dejando las ediciones de archivos al subagente.")],
+      ["d"],
+      ("The coordinator needs Read and Grep for its own inspection and \"Task\" to spawn the subagent. Omitting Edit keeps it from changing files directly, while the subagent's own definition grants whatever it needs for writing tests.",
+       "El coordinador necesita Read y Grep para su propia inspección y \"Task\" para crear el subagente. Omitir Edit evita que modifique archivos directamente, mientras que la definición del subagente le concede lo que necesite para escribir pruebas."),
+      {"a": ("Defining the subagent is not enough: without \"Task\" in allowedTools the coordinator cannot spawn it.", "Definir el subagente no basta: sin \"Task\" en allowedTools el coordinador no puede crearlo."),
+       "b": ("With just Task the coordinator could delegate, but the requirement says it must read and search the repository itself, which needs Read and Grep.", "Con solo Task el coordinador podría delegar, pero el requisito indica que debe leer y buscar en el repositorio por sí mismo, lo que exige Read y Grep."),
+       "c": ("Tools are not handed down by the coordinator, and Edit would let it modify files directly, which the requirement rules out; it also lacks Task.", "El coordinador no transfiere herramientas, y Edit le permitiría modificar archivos directamente, algo que el requisito descarta; además le falta Task.")},
+      [GUIDE]),
+
+    q(27, "sc-3", "intermediate", ["k2", "s1"],
+      ("A coordinator spawns the synthesis subagent with the task: \"Write the summary from the search and document-analysis results your colleagues produced earlier.\" The summary is generic and has no specific data. Which revised delegation fixes the problem?",
+       "Un coordinador crea el subagente de síntesis con la tarea: «Redacta el resumen a partir de los resultados de búsqueda y de análisis de documentos que produjeron tus colegas antes». El resumen es genérico y no tiene datos concretos. ¿Qué delegación revisada resuelve el problema?"),
+      [("a", "State the summary goal and include the complete search results and document analysis directly in the subagent's prompt as its input.", "Indicar el objetivo del resumen e incluir los resultados completos de búsqueda y el análisis de documentos directamente en el prompt del subagente como entrada."),
+       ("b", "Pass the identifiers of the earlier subagent invocations, so the synthesis subagent can retrieve their outputs once it starts running.", "Pasar los identificadores de las invocaciones anteriores de los subagentes, para que el subagente de síntesis recupere sus salidas cuando empiece a ejecutarse."),
+       ("c", "Give a one-line recap of each earlier finding and tell the subagent to ask the coordinator for details whenever it needs more.", "Dar un resumen de una línea de cada hallazgo anterior e indicar al subagente que pida detalles al coordinador cuando necesite más."),
+       ("d", "Add Read to the subagent and ask it to look for the earlier outputs in the coordinator's working directory before it writes.", "Agregar Read al subagente y pedirle que busque las salidas anteriores en el directorio de trabajo del coordinador antes de escribir.")],
+      ["a"],
+      ("Subagents do not inherit the coordinator's context or share memory with other invocations, so everything they need must be in the prompt. Including the complete findings gives the synthesis subagent the actual data to work from.",
+       "Los subagentes no heredan el contexto del coordinador ni comparten memoria con otras invocaciones, así que todo lo que necesitan debe estar en el prompt. Incluir los hallazgos completos le da al subagente de síntesis los datos reales con los que trabajar."),
+      {"b": ("Earlier invocations are not stored anywhere the new subagent can query; an identifier points to nothing in its context.", "Las invocaciones anteriores no se guardan en ningún lugar que el nuevo subagente pueda consultar; un identificador no apunta a nada en su contexto."),
+       "c": ("One-line recaps drop the specifics the report needs, and a subagent has no built-in channel for asking the coordinator follow-up questions mid-task.", "Los resúmenes de una línea pierden los detalles que necesita el informe, y un subagente no tiene un canal propio para hacer preguntas de seguimiento al coordinador durante la tarea."),
+       "d": ("Nothing guarantees those outputs exist as files, and the approach makes the subagent hunt for data that the coordinator should supply explicitly in the prompt.", "Nada garantiza que esas salidas existan como archivos, y el enfoque obliga al subagente a buscar datos que el coordinador debería suministrar explícitamente en el prompt.")},
+      [GUIDE, DOCS_SUBAGENTS], basis="guide+docs"),
+
+    q(28, "sc-4", "advanced", ["k3"],
+      ("A team defines two subagents, whose descriptions are \"Helps with code\" and \"Helps with code tasks\". The coordinator routes requests between them inconsistently, and the read-only reviewer, which holds the full tool set, once modified a source file. Which TWO changes address these problems? (Select 2.)",
+       "Un equipo define dos subagentes cuyas descripciones son «Ayuda con código» y «Ayuda con tareas de código». El coordinador los elige de forma inconsistente, y el revisor de solo lectura, que tiene todo el conjunto de herramientas, modificó una vez un archivo fuente. ¿Qué DOS cambios resuelven estos problemas? (Selecciona 2.)"),
+      [("a", "Rewrite each description to state the specific work the subagent handles and when the coordinator should choose it over the other one.", "Reescribir cada descripción para indicar el trabajo concreto que atiende el subagente y cuándo debe elegirlo el coordinador frente al otro."),
+       ("b", "Restrict the reviewer's tools to read-only ones, such as Read, Grep and Glob, so that it cannot modify files whatever it decides.", "Restringir las herramientas del revisor a las de solo lectura, como Read, Grep y Glob, para que no pueda modificar archivos decida lo que decida."),
+       ("c", "Keep the reviewer's full tool set and add a line to its system prompt asking it to avoid editing files during every review.", "Mantener el conjunto completo de herramientas del revisor y agregar a su prompt de sistema una línea que le pida evitar editar archivos en cada revisión."),
+       ("d", "Give both subagents the same detailed system prompt, so that either one can handle any request the coordinator decides to send.", "Dar a ambos subagentes el mismo prompt de sistema detallado, para que cualquiera pueda atender la solicitud que el coordinador decida enviarle."),
+       ("e", "Rename the subagents with longer identifiers that include their purpose, leaving the existing descriptions in place without any rewriting.", "Renombrar los subagentes con identificadores más largos que incluyan su propósito, dejando las descripciones actuales sin reescribirlas.")],
+      ["a", "b"],
+      ("The description is what the coordinator uses to decide which subagent fits a request, so vague, overlapping descriptions cause misrouting. Tool restrictions are the dependable way to bound what a subagent can do, so a read-only reviewer should only receive read-only tools.",
+       "La descripción es lo que el coordinador usa para decidir qué subagente encaja con una solicitud, así que descripciones vagas y solapadas provocan un enrutamiento erróneo. Las restricciones de herramientas son la forma fiable de acotar lo que un subagente puede hacer, así que un revisor de solo lectura solo debe recibir herramientas de solo lectura."),
+      {"c": ("A prompt instruction is advisory; the reviewer would still hold tools that can modify files. Restricting the tools enforces the boundary.", "Una instrucción en el prompt es orientativa; el revisor seguiría teniendo herramientas capaces de modificar archivos. Restringir las herramientas hace cumplir el límite."),
+       "d": ("Identical prompts remove the specialisation that makes the two subagents distinct, and they do nothing to help the coordinator choose between them.", "Prompts idénticos eliminan la especialización que distingue a los dos subagentes y no ayudan al coordinador a elegir entre ellos."),
+       "e": ("Names alone do not replace the description as the routing signal; with the vague descriptions unchanged, the overlap that causes misrouting remains.", "Los nombres por sí solos no sustituyen a la descripción como señal de enrutamiento; con las descripciones vagas intactas, el solapamiento que provoca el error persiste.")},
+      [GUIDE]),
+
+    q(29, "sc-3", "intermediate", ["k3"],
+      ("The coordinator keeps sending contract-clause questions to a general \"researcher\" subagent instead of the \"contract-analyst\" subagent. The analyst's system prompt is excellent, but its description reads \"Analysis agent\". What is the best first fix?",
+       "El coordinador sigue enviando preguntas sobre cláusulas contractuales al subagente general «researcher» en lugar del subagente «contract-analyst». El prompt de sistema del analista es excelente, pero su descripción dice «Agente de análisis». ¿Cuál es la mejor primera corrección?"),
+      [("a", "Expand the analyst's system prompt with more contract-law detail, because a richer prompt makes the coordinator pick that subagent more often.", "Ampliar el prompt de sistema del analista con más detalle de derecho contractual, porque un prompt más rico hace que el coordinador elija ese subagente con mayor frecuencia."),
+       ("b", "Give the analyst additional tools so that it looks more capable than the researcher when the coordinator compares both subagents.", "Dar al analista herramientas adicionales para que parezca más capaz que el investigador cuando el coordinador compare ambos subagentes."),
+       ("c", "Rewrite the analyst's description to say it reviews contract clauses and obligations, and when to choose it over the general researcher.", "Reescribir la descripción del analista para decir que revisa cláusulas y obligaciones contractuales, y cuándo elegirlo en lugar del investigador general."),
+       ("d", "Switch the analyst to a more capable model, since the coordinator is more likely to route requests toward stronger subagents.", "Cambiar el analista a un modelo más potente, ya que el coordinador tiene más probabilidades de enrutar solicitudes hacia los subagentes más fuertes.")],
+      ["c"],
+      ("The description is the information the coordinator has when choosing a subagent type. \"Analysis agent\" says nothing about contracts, so the researcher looks like the better match. A specific description of the scope and when to use it fixes the routing at its source.",
+       "La descripción es la información de la que dispone el coordinador al elegir un tipo de subagente. «Agente de análisis» no dice nada sobre contratos, así que el investigador parece la mejor opción. Una descripción específica del alcance y de cuándo usarlo corrige el enrutamiento en su origen."),
+      {"a": ("The system prompt shapes how the subagent behaves once it runs; it is not what the coordinator reads when deciding whether to delegate to it.", "El prompt de sistema determina cómo se comporta el subagente al ejecutarse; no es lo que lee el coordinador al decidir si delega en él."),
+       "b": ("Extra tools widen the subagent's permissions without telling the coordinator what it is for, and may violate least privilege.", "Más herramientas amplían los permisos del subagente sin decirle al coordinador para qué sirve, y pueden vulnerar el mínimo privilegio."),
+       "d": ("The model setting affects capability and cost, not the coordinator's choice of subagent; the routing problem remains with an unclear description.", "El modelo afecta a la capacidad y al costo, no a la elección del subagente por el coordinador; el problema de enrutamiento persiste con una descripción poco clara.")},
+      [GUIDE]),
+
+    q(30, "sc-4", "basic", ["k4"],
+      ("After a shared analysis of a legacy module, an engineer wants to compare two refactoring approaches. Neither attempt should influence the other, and the analysis should not be repeated. What is the best way to proceed?",
+       "Tras un análisis compartido de un módulo heredado, un ingeniero quiere comparar dos enfoques de refactorización. Ningún intento debe influir en el otro y el análisis no debe repetirse. ¿Cuál es la mejor forma de proceder?"),
+      [("a", "Fork the session once, try the first approach in that fork, then ask the same fork to set it aside and try the second approach.", "Bifurcar la sesión una vez, probar el primer enfoque en esa bifurcación y luego pedir a la misma que lo deje de lado y pruebe el segundo."),
+       ("b", "Open two completely fresh sessions and run the legacy-module analysis again in each, so that both begin from identical instructions.", "Abrir dos sesiones completamente nuevas y repetir el análisis del módulo heredado en cada una, para que ambas partan de instrucciones idénticas."),
+       ("c", "Spawn one subagent and ask it to attempt both approaches one after the other, then report which of them produced the better result.", "Crear un único subagente y pedirle que intente ambos enfoques uno tras otro, y luego informe cuál produjo el mejor resultado."),
+       ("d", "Fork the session at the analysis baseline once per approach, so both start from the same analysis but evolve separately from there.", "Bifurcar la sesión en la base del análisis una vez por enfoque, de modo que ambas parten del mismo análisis pero evolucionan por separado.")],
+      ["d"],
+      ("A fork is for trying different directions from one common analysis: each fork inherits the analysis, and nothing one approach does leaks into the other.",
+       "La bifurcación sirve para probar rumbos distintos desde un mismo análisis: cada bifurcación hereda el análisis y nada de lo que hace un enfoque se filtra al otro."),
+      {"a": ("Reusing one fork for both attempts means the second carries the whole history of the first, so the approaches are not independent.", "Reutilizar una sola bifurcación para ambos intentos hace que el segundo arrastre todo el historial del primero, así que los enfoques no son independientes."),
+       "b": ("Independent, but it repeats the analysis twice, which the engineer wanted to avoid, and the two analyses may differ slightly.", "Serían independientes, pero se repite el análisis dos veces, lo que el ingeniero quería evitar, y los dos análisis podrían diferir ligeramente."),
+       "c": ("A single sequential subagent still lets the first attempt shape the second, and it would not inherit the existing analysis automatically.", "Un único subagente secuencial deja que el primer intento condicione al segundo, y no heredaría automáticamente el análisis existente.")},
+      [GUIDE]),
+
+    q(31, "sc-1", "intermediate", ["s1"],
+      ("In a support system, one subagent retrieved a customer's order record and another extracted the matching refund-policy clauses. The coordinator now delegates the reply draft to a third subagent. Which delegation gives it what it needs?",
+       "En un sistema de soporte, un subagente recuperó el registro del pedido de un cliente y otro extrajo las cláusulas de la política de reembolsos que corresponden. Ahora el coordinador delega la redacción de la respuesta en un tercer subagente. ¿Qué delegación le da lo que necesita?"),
+      [("a", "Paste the full working logs of both subagents, with every lookup step and intermediate note, and ask the drafter to find what matters.", "Pegar los registros de trabajo completos de ambos subagentes, con cada paso de consulta y nota intermedia, y pedir al redactor que encuentre lo relevante."),
+       ("b", "Include the order record and the extracted policy clauses in full, as labelled items, with the goal and tone of the reply.", "Incluir el registro del pedido y las cláusulas de la política extraídas en su totalidad, como elementos etiquetados, con el objetivo y el tono de la respuesta."),
+       ("c", "Include a summary written by the coordinator that condenses the order and the policy into one short paragraph, with the goal and tone.", "Incluir un resumen redactado por el coordinador que condense el pedido y la política en un párrafo breve, con el objetivo y el tono."),
+       ("d", "Save the findings in shared storage and give the drafter the location in its prompt, so that it can read them when it needs to.", "Guardar los hallazgos en un almacenamiento compartido y dar al redactor la ubicación en su prompt, para que los lea cuando lo necesite.")],
+      ["b"],
+      ("The drafter has no access to what the other subagents found. Putting the complete findings, here the order record and policy clauses, directly in its prompt, as clearly structured items, lets it write an accurate, specific reply.",
+       "El redactor no tiene acceso a lo que encontraron los otros subagentes. Poner los hallazgos completos, aquí el registro del pedido y las cláusulas de la política, directamente en su prompt y como elementos bien estructurados, le permite escribir una respuesta precisa y concreta."),
+      {"a": ("A raw log buries the findings under process noise; the drafter has to guess which details matter, and the extra volume wastes its context.", "Un registro en bruto entierra los hallazgos bajo ruido del proceso; el redactor debe adivinar qué detalles importan y el volumen extra desperdicia su contexto."),
+       "c": ("A coordinator-written summary drops order details and exact clauses, so the reply cannot cite specifics and the drafter cannot check the decision.", "Un resumen redactado por el coordinador pierde los detalles del pedido y las cláusulas exactas, así que la respuesta no puede citar datos concretos y el redactor no puede comprobar la decisión."),
+       "d": ("A pointer is not the findings: subagents do not share memory, and the drafter may lack access or read something other than what was verified. Pass the content itself.", "Un puntero no son los hallazgos: los subagentes no comparten memoria, y el redactor podría no tener acceso o leer algo distinto de lo verificado. Hay que pasar el contenido mismo.")},
+      [GUIDE]),
+
+    q(32, "sc-3", "intermediate", ["s2"],
+      ("A coordinator passes findings from three document-analysis subagents to the synthesis subagent, and the final report must cite each claim to its source document and page. Which TWO measures preserve attribution through to the final report? (Select 2.)",
+       "Un coordinador pasa los hallazgos de tres subagentes de análisis de documentos al subagente de síntesis, y el informe final debe citar cada afirmación con su documento fuente y su página. ¿Qué DOS medidas preservan la atribución hasta el informe final? (Selecciona 2.)"),
+      [("a", "Represent each finding as a record with separate fields for the claim text and its metadata: source URL, document name and page number.", "Representar cada hallazgo como un registro con campos separados para el texto de la afirmación y sus metadatos: URL de origen, nombre del documento y número de página."),
+       ("b", "Group the claims under one heading per subagent that names its document, and leave out page numbers because the headings identify the sources.", "Agrupar las afirmaciones bajo un encabezado por subagente que nombre su documento, y omitir los números de página porque los encabezados identifican las fuentes."),
+       ("c", "Place the claims in one block and list all URLs and document names in a separate block at the end of the prompt.", "Colocar las afirmaciones en un bloque y listar todas las URL y nombres de documento en un bloque aparte al final del prompt."),
+       ("d", "Require the synthesis subagent to return each statement together with the metadata of the findings it used.", "Exigir al subagente de síntesis que devuelva cada afirmación junto con los metadatos de los hallazgos que utilizó."),
+       ("e", "Keep the claims in the same order as the source documents and rely on that ordering to identify each claim's source, with no explicit fields.", "Mantener las afirmaciones en el mismo orden que los documentos fuente y confiar en ese orden para identificar la fuente de cada una, sin campos explícitos.")],
+      ["a", "d"],
+      ("Structured records that separate content from metadata let the synthesis subagent carry source URLs, document names and page numbers through to the report. Requiring it to return each statement with the metadata of the findings it used keeps the chain unbroken for the next stage.",
+       "Los registros estructurados que separan el contenido de los metadatos permiten al subagente de síntesis llevar URL, nombres de documento y páginas hasta el informe. Exigirle que devuelva cada afirmación con los metadatos de los hallazgos que utilizó mantiene intacta la cadena para la etapa siguiente."),
+      {"b": ("Headings identify the document but lose the page for each claim, and claims can drift away from their heading during synthesis; the report needs claim-level attribution.", "Los encabezados identifican el documento pero pierden la página de cada afirmación, y las afirmaciones pueden desprenderse de su encabezado durante la síntesis; el informe necesita atribución por afirmación."),
+       "c": ("Separating all metadata from the claims breaks the link between each claim and its source, leaving the subagent to guess which URL belongs to which claim.", "Separar todos los metadatos de las afirmaciones rompe el vínculo entre cada afirmación y su fuente, y deja al subagente adivinando qué URL corresponde a cuál."),
+       "e": ("Position is an implicit link that breaks as soon as claims are merged, reordered or deduplicated, and it carries no page numbers or URLs at all.", "La posición es un vínculo implícito que se rompe en cuanto las afirmaciones se combinan, reordenan o deduplican, y no transporta números de página ni URL.")},
+      [GUIDE]),
+
+    q(33, "sc-3", "intermediate", ["s3"],
+      ("A coordinator handles a regional market request. Its trace shows: turn 1: Task(search EMEA) → result; turn 2: Task(search APAC) → result; turn 3: Task(search LATAM) → result; turn 4: synthesis. The three searches do not depend on one another, and total latency is the sum of all three. What change reduces it most?",
+       "Un coordinador atiende una solicitud de mercado regional. Su traza muestra: turno 1: Task(buscar EMEA) → resultado; turno 2: Task(buscar APAC) → resultado; turno 3: Task(buscar LATAM) → resultado; turno 4: síntesis. Las tres búsquedas no dependen entre sí y la latencia total es la suma de las tres. ¿Qué cambio la reduce más?"),
+      [("a", "Have the coordinator emit all three Task tool calls in one response, so the independent subagents are spawned together and run in parallel.", "Hacer que el coordinador emita las tres llamadas a Task en una sola respuesta, para crear juntos los subagentes independientes y ejecutarlos en paralelo."),
+       ("b", "Add a caching layer for search results, so that each regional search returns faster and each turn of the coordinator takes less time.", "Agregar una capa de caché para los resultados de búsqueda, de modo que cada búsqueda regional responda más rápido y cada turno del coordinador tarde menos."),
+       ("c", "Let each regional subagent start the next one when it finishes, so the coordinator does not have to wait between the creations.", "Dejar que cada subagente regional inicie al siguiente cuando termine, para que el coordinador no tenga que esperar entre las creaciones."),
+       ("d", "Merge the three searches into one broader subagent that works through all regions in order, which removes the extra turns from the trace.", "Fusionar las tres búsquedas en un único subagente más amplio que recorra todas las regiones en orden, lo que elimina los turnos adicionales de la traza.")],
+      ["a"],
+      ("To run subagents in parallel, the coordinator requests all of them with several Task calls in one reply; calls made in separate turns run one after another. Independent searches then run concurrently and latency approaches the slowest one rather than the sum.",
+       "Para que los subagentes trabajen en paralelo, el coordinador los pide todos con varias llamadas a Task en una misma respuesta; las llamadas hechas en turnos distintos se ejecutan una tras otra. Las búsquedas independientes se ejecutan entonces de forma concurrente y la latencia se acerca a la de la más lenta, no a la suma."),
+      {"b": ("Caching may shorten each search, but the searches still run one after another, so the latency remains a sum; it does not address the sequential spawning.", "El caché puede acortar cada búsqueda, pero las búsquedas siguen ejecutándose una tras otra, así que la latencia sigue siendo una suma; no aborda la creación secuencial."),
+       "c": ("Chaining creations decentralises control and is still sequential; the coordinator also loses visibility over the subagents it should be managing.", "Encadenar las creaciones descentraliza el control y sigue siendo secuencial; además, el coordinador pierde visibilidad sobre los subagentes que debería gestionar."),
+       "d": ("One subagent working through regions in order is itself sequential, and it loses the focused, independent contexts of separate regional subagents.", "Un subagente que recorre las regiones en orden es secuencial en sí mismo, y pierde los contextos enfocados e independientes de los subagentes regionales separados.")},
+      [GUIDE]),
+
+    q(34, "sc-3", "basic", ["s4"],
+      ("Which coordinator instruction best lets subagents adapt to what they find while still giving them clear direction for a market-research task?",
+       "¿Qué instrucción del coordinador permite mejor que los subagentes se adapten a lo que encuentran y, aun así, les da una dirección clara en una tarea de investigación de mercado?"),
+      [("a", "\"Research the regional market and report whatever seems interesting, using your own judgment about sources, depth and what to include.\"", "«Investiga el mercado regional e informa de lo que te parezca interesante, usando tu propio criterio sobre las fuentes, la profundidad y qué incluir»."),
+       ("b", "\"Follow this procedure: open the first source, extract its statistics, then open the second source, and repeat the steps for each remaining one.\"", "«Sigue este procedimiento: abre la primera fuente, extrae sus estadísticas, luego abre la segunda fuente y repite los pasos con cada una de las demás»."),
+       ("c", "\"Find the drivers of regional demand growth, citing a source for each claim and flagging conflicting data, until the key angles are covered.\"", "«Encuentra los factores del crecimiento de la demanda regional, cita una fuente por afirmación y señala datos contradictorios, hasta cubrir los ángulos clave»."),
+       ("d", "\"Use the five-step template attached to this task, completing each step in sequence, and return the completed template as your result.\"", "«Usa la plantilla de cinco pasos adjunta a esta tarea, completando cada paso en secuencia, y devuelve la plantilla completada como resultado final de la tarea».")],
+      ["c"],
+      ("Stating the research goal and quality criteria (sourcing, flagging conflicts, coverage) gives direction while leaving the subagent free to choose how to get there, so it can adapt when the findings differ from expectations.",
+       "Indicar el objetivo de la investigación y los criterios de calidad (fuentes, señalar contradicciones, cobertura) da dirección y deja al subagente libre de elegir cómo lograrlo, de modo que puede adaptarse cuando los hallazgos difieren de lo esperado."),
+      {"a": ("Freedom without direction: there is no goal or quality criteria, so the subagent cannot know what a good result looks like and the output will vary widely.", "Libertad sin dirección: no hay objetivo ni criterios de calidad, así que el subagente no sabe cómo es un buen resultado y la salida variará mucho."),
+       "b": ("A step-by-step procedure prescribes actions without saying what a good outcome looks like, and it breaks down as soon as sources do not fit the assumed order.", "Un procedimiento paso a paso prescribe acciones sin decir cómo es un buen resultado, y falla en cuanto las fuentes no encajan con el orden supuesto."),
+       "d": ("A rigid template turns the task into form-completion and discourages the subagent from following up on unexpected findings.", "Una plantilla rígida convierte la tarea en completar un formulario y desalienta al subagente de seguir hallazgos inesperados.")},
+      [GUIDE]),
+
+    q(35, "sc-4", "advanced", ["k4", "k2"],
+      ("In a long session, an engineer and the agent designed and implemented a payment-retry module, debating many trade-offs along the way. Before merging, the engineer wants an independent security review that the design discussion must not bias. What is the best approach?",
+       "En una sesión larga, un ingeniero y el agente diseñaron e implementaron un módulo de reintentos de pago, debatiendo muchas decisiones de compromiso. Antes de integrarlo, el ingeniero quiere una revisión de seguridad independiente que la discusión del diseño no debe sesgar. ¿Cuál es el mejor enfoque?"),
+      [("a", "Fork the session after the implementation and ask the fork to review the code, so that it keeps the full analysis of the module.", "Bifurcar la sesión después de la implementación y pedir a la bifurcación que revise el código, para que conserve el análisis completo del módulo."),
+       ("b", "Continue in the same session and ask the agent to review the code critically, as if somebody else had written the module.", "Continuar en la misma sesión y pedir al agente que revise el código con espíritu crítico, como si otra persona hubiera escrito el módulo."),
+       ("c", "Spawn a fresh subagent whose prompt holds the module code and the review criteria, so it starts without the design discussion.", "Crear un subagente nuevo cuyo prompt contenga el código del módulo y los criterios de revisión, de modo que empiece sin la discusión del diseño."),
+       ("d", "Fork the session and add an instruction to ignore the earlier reasoning, so the fork reviews the code as a newcomer would.", "Bifurcar la sesión y agregar la instrucción de ignorar el razonamiento anterior, para que la bifurcación revise el código como lo haría alguien ajeno.")],
+      ["c"],
+      ("A fork inherits the whole prior conversation, which is exactly what makes it useful for exploring from a shared baseline and exactly what makes it unsuitable here. A fresh subagent receives only what the coordinator puts in its prompt, so the review is independent of the design reasoning.",
+       "Una bifurcación hereda toda la conversación previa, justo lo que la hace útil para explorar desde una base compartida y justo lo que la hace inadecuada aquí. Un subagente nuevo recibe solo lo que el coordinador pone en su prompt, así que la revisión es independiente del razonamiento del diseño."),
+      {"a": ("The fork carries the entire design discussion, which is the bias the engineer wants to avoid; a fork is for a shared baseline, not independence.", "La bifurcación arrastra toda la discusión del diseño, que es el sesgo que el ingeniero quiere evitar; una bifurcación sirve para una base compartida, no para la independencia."),
+       "b": ("The same session still holds the design reasoning, and asking the agent to pretend otherwise cannot remove what it has already seen and decided.", "La misma sesión sigue conteniendo el razonamiento del diseño, y pedir al agente que finja lo contrario no puede borrar lo que ya vio y decidió."),
+       "d": ("The earlier reasoning is still in the fork's context; an instruction to ignore it is advisory and does not make the review independent.", "El razonamiento anterior sigue en el contexto de la bifurcación; una instrucción de ignorarlo es orientativa y no hace independiente la revisión.")},
+      [GUIDE]),
+]
+
+
+if __name__ == "__main__":
+    n = merge_into_bank(QUESTIONS, SCOPE)
+    print(f"wrote {n} questions")

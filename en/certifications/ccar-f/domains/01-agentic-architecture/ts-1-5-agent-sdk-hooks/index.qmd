@@ -1,0 +1,70 @@
+---
+title: "TS 1.5 · Agent SDK hooks"
+subtitle: "Agent SDK hooks around tool calls"
+description: "Learning unit for CCAR-F task statement 1.5: PreToolUse and PostToolUse hooks, normalising heterogeneous MCP results, blocking policy-violating calls and redirecting, hooks versus prompts, failure modes, code, exercises and ten practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 1 · 27 %]{.cch-pill} [Guide v1.1, pp. 7–8]{.cch-pill} [≈ 2.5 hours]{.cch-pill} [Builds on TS 1.4]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Two problems appear as soon as an agent uses real tools. The first is that tools disagree: one MCP server returns a Unix timestamp and a numeric status code, another an ISO 8601 string and an upper-case state, and the model has to guess what each means. The second is that some calls must never happen, however the model reasons its way to them. Three questions follow:
+
+- **Where can the application step in without the model's cooperation?** Between the model's request and the tool's execution, and between the tool's result and the model's next turn.
+- **What can it change at each point?** Before execution it can deny or rewrite the call; after execution it can rewrite what the model sees.
+- **When is a hook the right tool?** A hook suits a rule that must hold every time or a data shape the model should never have to interpret. It does not suit judgement.
+
+This unit covers hooks in the Agent SDK. It builds on [TS 1.4](../ts-1-4-enforcement-handoffs/index.qmd), where a prerequisite gate in the tool executor enforced a rule in code; here the same kind of rule is a hook. It uses `tool_result` and `is_error` from [TS 1.1](../ts-1-1-agentic-loops/index.qmd).
+
+::: {.callout-note}
+## Guide wording and current documentation
+
+The guide presents hooks as giving **deterministic guarantees**, in contrast with probabilistic prompt compliance; exam answers use that position. Current documentation adds conditions: a hook that throws or times out may let the call go ahead, and, about the best-effort `if` filter, the documentation advises using the permission system rather than a hook to enforce a hard allow or deny. These are explained in [Failure modes](02-applications.qmd#failure-modes) and recorded as X-13 in [Guide vs current documentation](../../../resources/index.qmd#discrepancies).
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-1.5"}
+1. Explain where PreToolUse and PostToolUse hooks run in the agent loop and what each can change, including deny precedence and input rewriting.
+2. Write a PostToolUse hook that converts the differing date formats (such as Unix or ISO 8601) and status codes of several MCP tools into one shape before the agent sees them.
+3. Write a PreToolUse hook that blocks a policy-violating call and redirects the model to an alternative workflow such as human escalation.
+4. Decide when a business rule needs a hook rather than a prompt instruction, and justify the decision.
+5. Diagnose hook configurations that silently fail to enforce a rule (matchers, exceptions, missing decisions).
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| The agentic loop, `tool_use` / `tool_result` and the `is_error` flag | [TS 1.1](../ts-1-1-agentic-loops/index.qmd) |
+| Programmatic enforcement versus prompt guidance, and prerequisite gates | [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#deterministic-compliance) |
+| What an MCP server is and how its tools are named (taught in TS 2.x) | Domain 2 units |
+| Python 3.10+ and basic JSON | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists three knowledge items and three skills for TS 1.5 (guide pp. 7–8), paraphrased here.
+
+| ID | Requirement (paraphrased from the guide) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Explain how a hook such as PostToolUse can rewrite what a tool returned before Claude reads it | [PostToolUse](01-hooks.qmd#post-tool-use) | 1 | Basic 1, Intermediate 2 | 56, 61 |
+| K2 | Explain how a hook placed before execution can inspect a requested call and stop it, for example a refund over the permitted limit | [PreToolUse](01-hooks.qmd#pre-tool-use) | 2 | Intermediate 1 | 57, 63 |
+| K3 | Separate what a hook can promise every time from what a written instruction only makes likely | [Hooks versus prompts](02-applications.qmd#hooks-vs-prompts) | 3, 4 | Basic 2, Advanced 1 | 58, 59, 64 (complementary) |
+| S1 | Write a PostToolUse hook that converts the differing date formats (such as Unix or ISO 8601) and status codes of several MCP tools into one shape before the agent sees them | [Normalisation](02-applications.qmd#normalisation) | 1 | Intermediate 2 | 60, 61 |
+| S2 | Use a hook to block a call that breaks policy, such as a refund above 500, and send the case down another route, such as review by a person | [Block and redirect](02-applications.qmd#block-and-redirect) | 2 | Intermediate 1 | 62, 63 |
+| S3 | Choose a hook, not prompt wording, whenever a business rule may never be broken | [Choosing](02-applications.qmd#choosing) | 3 | Basic 2, Advanced 1 | 59, 64 (complementary), 65 (complementary) |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-1.5"}
+1. [How hooks intercept tool calls](01-hooks.qmd)
+2. [Normalisation, blocking and when to use hooks](02-applications.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::

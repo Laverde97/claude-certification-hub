@@ -1,0 +1,141 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 4.1 · Un revisor simulado con tres prompts, un modelo de credibilidad del revisor, un triaje de categorías y clasificadores de severidad, todo sin conexión"
+description: "Modelo didáctico en Python de los criterios de revisión explícitos: un revisor simulado con casos fijos y verdad de referencia comparado con un prompt vago, uno de confianza y uno explícito, un modelo de credibilidad del revisor, un triaje de categorías que desactiva y reactiva una categoría ruidosa, y clasificadores de severidad con y sin ejemplos de código, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (40 casos con verdad de referencia), `reviewer.py` (tres *prompts*, precisión y *recall*), `trust.py` (el modelo de credibilidad del revisor), `triage.py` (reglas de desactivación y reactivación), `severity.py` (dos clasificadores, con y sin ejemplos) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa *shell* (la línea de comandos), proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts41_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_1.ex1_prompts
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no es Claude ni un modelo de cómo Claude revisa código. Términos usados abajo: la *precisión* es la proporción de informes que son reales; el *recall* es la proporción de problemas reales que se informan; un *falso positivo* es un informe de algo que la política del equipo no considera digno de informarse; la *credibilidad del revisor* (*trust*) es el nivel único de credibilidad que el equipo le concede; una *prueba en sombra* (*shadow trial*) ejecuta una categoría desactivada y la mide sin publicar. **Todo lo cuantitativo es una decisión didáctica o un supuesto ilustrativo:** los 40 casos y la política que decide cuáles son reales, las confianzas autoinformadas, la regla que sigue cada *prompt*, los dos casos marcados que el *prompt* explícito resuelve mal, el modelo de credibilidad del revisor (valor inicial 0,80, tasa de aprendizaje 0,5), la regla de desactivación (0,60) y el umbral mínimo de precisión (0,80), las cifras de impacto, las líneas personales de los dos clasificadores y la deriva entre ejecuciones.
+
+Las pruebas demuestran estructura: los conteos de cada *prompt*, que el *prompt* de confianza baja el volumen sin subir la precisión en la categoría de comentarios, que la credibilidad del revisor y los hallazgos atendidos caen con una categoría ruidosa y se recuperan al desactivarla, las etapas del triaje y sus reglas, las cifras de concordancia con y sin ejemplos, y las afirmaciones que hacen las soluciones de los ejercicios. **No** demuestran que el Claude real se comporte así, que la confianza no siga a la corrección en algún revisor real, ni que los ejemplos den una concordancia concreta en la práctica.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (40 casos con verdad de referencia)
+
+{{< include /_generated/code/ccar_f/ts_4_1/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: reviewer.py (tres prompts, precisión y recall)
+
+{{< include /_generated/code/ccar_f/ts_4_1/reviewer.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: trust.py (el modelo de credibilidad del revisor)
+
+{{< include /_generated/code/ccar_f/ts_4_1/trust.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: triage.py (reglas de desactivación y reactivación)
+
+{{< include /_generated/code/ccar_f/ts_4_1/triage.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: severity.py (dos clasificadores, con y sin ejemplos)
+
+{{< include /_generated/code/ccar_f/ts_4_1/severity.md >}}
+:::
+
+## Ejemplo 1 — tres prompts con los mismos casos {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex1_prompts.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex1_prompts.md >}}
+
+**Qué observar:**
+
+- El *prompt* vago no deja escapar nada y se equivoca en 22 de 40 informes; la categoría de comentarios es la más ruidosa, con 12 falsos positivos en 20.
+- El *prompt* de confianza descarta 10 informes y su precisión no se mueve (0,45 a 0,43). Además pierde 5 hallazgos reales, así que el *recall* baja a 0,72.
+- En la categoría de comentarios la confianza media de los hallazgos verdaderos y falsos es 88 y 87: un umbral no puede separarlos. Eso es una propiedad de las confianzas inventadas de este modelo simulado.
+- Al barrer el umbral de 60 a 90, la precisión pasa de 0,45 a 0,62 solo a costa de dejar el *recall* en 0,44.
+- El *prompt* explícito informa 18 y acierta en 17. Sus dos errores están marcados en el *fixture* (el conjunto fijo de casos de prueba), para que el modelo no finja que el criterio es un oráculo.
+
+## Ejemplo 2 — una categoría ruidosa y la credibilidad {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex2_trust.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex2_trust.md >}}
+
+**Qué observar:**
+
+- Los hallazgos de errores y de seguridad son los mismos, y todos correctos, en los tres escenarios.
+- Con la categoría de comentarios en el *prompt* vago, la precisión publicada es 0,60, la credibilidad baja de 0,80 a 0,61 y los hallazgos precisos atendidos bajan de 8,0 a 6,1 por semana.
+- Con la categoría desactivada, la credibilidad sube a 0,99 y se atienden 9,9 hallazgos, igual que en A. En este modelo el ruido reduce la credibilidad que se aplica a los hallazgos de la categoría precisa (y, en B, también a los 8 comentarios reales).
+
+## Ejemplo 3 — triaje, desactivar y reactivar {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex3_triage.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex3_triage.md >}}
+
+**Qué observar:**
+
+- Informar errores y seguridad y omitir estilo y patrones (semanas 3 y 4) sube la precisión publicada de 0,45 a 0,60, y la categoría de comentarios con el *prompt* vago sigue en 0,40.
+- La regla de desactivación se activa para la categoría de comentarios (0,40 está por debajo de 0,60). En las semanas 5 y 6 no se publica; los dos *prompts* se miden en sombra con sus 20 casos.
+- El *prompt* de confianza (0,40) no supera el umbral mínimo de precisión y el explícito (0,88) sí lo supera, así que la categoría vuelve en la semana 7.
+- La pausa tiene un costo visible: la semana 5 atiende menos hallazgos reales que la semana 4 porque las 8 contradicciones reales de comentarios no se publican. Desactivar sin reparar (77,8 en las ocho semanas) apenas supera a no hacer nada (77,4); reparar da 90,2.
+
+## Ejemplo 4 — severidad con y sin ejemplos {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex4_severity.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex4_severity.md >}}
+
+**Qué observar:**
+
+- Solo con adjetivos, A y B discrepan en 6 de los 12 hallazgos, sobre todo donde la línea propia del clasificador cae entre dos niveles.
+- Con un ejemplo por nivel comparten las líneas (3,5, 6,0 y 8,0, los puntos medios entre los ejemplos) y coinciden en los 12.
+- La concordancia entre ejecuciones no llega al 100 %: los hallazgos f05 y f09 quedan 0,1 por encima de una línea, así que una pequeña deriva los cambia. Las anclas reducen la inconsistencia; no la eliminan.
+- Esto es un **supuesto ilustrativo**: los clasificadores perciben el mismo impacto y solo difieren en sus líneas.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1 el *prompt* de confianza conserva 30 de 40 informes y tiene la misma precisión que el vago. Un colega dice «entonces el modelo es simplemente malo con la confianza». ¿Qué le dices?
+
+El modelo es un modelo simulado cuyas confianzas se escribieron para la unidad, así que no dice nada de ningún modelo real. Lo que muestra es el argumento: una cifra de confianza mide qué tan seguro está el revisor de su observación, y las observaciones no deseadas aquí eran seguras. Si la confianza de un revisor real separa los hallazgos verdaderos de los falsos es algo que se mide con casos etiquetados; el criterio explícito no depende de la respuesta.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 3 el *prompt* explícito supera el umbral mínimo con una precisión de 0,88 en los casos de comentarios. ¿Bastan 20 casos para reactivar una categoría?
+
+Bastan para mostrar el mecanismo y son pocos para una decisión real. Un caso mal juzgado mueve la precisión en 0,05 o más, así que un umbral mínimo real debería comprobarse con un conjunto etiquetado mayor, y las primeras semanas tras reactivar habría que vigilarlas, con la categoría fácil de pausar de nuevo. El umbral mínimo de 0,80 del modelo es una decisión didáctica.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. En el Ejemplo 4, la concordancia entre los clasificadores llega al 100 % con ejemplos. ¿Prueba eso que los ejemplos arreglan la severidad inconsistente?
+
+No. Se sigue de la regla de que ambos clasificadores ubican un hallazgo junto al ejemplo más cercano y ven el mismo impacto, que es un supuesto ilustrativo. La cifra entre ejecuciones (92 %) muestra que los hallazgos límite siguen cambiando. Lo que se traslada es la práctica: los ejemplos concretos cerca de las líneas dan a los revisores anclas compartidas, y la concordancia debe medirse con tus propios hallazgos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="implementation"}
+:::

@@ -1,0 +1,125 @@
+---
+title: "1 · Spawning tool and agent definitions"
+subtitle: "TS 1.3 · How a coordinator is allowed to delegate, and what a subagent is"
+description: "The spawning tool (Task in the guide, Agent today), allowedTools, AgentDefinition fields, filesystem-defined agents, and nesting depth."
+body-classes: cch-unit
+---
+
+## The spawning tool {#spawning-tool}
+
+A subagent is not started by magic. The coordinator's model emits a **tool call** to a dedicated spawning tool, and the runtime starts a new agentic loop ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)) with the subagent's own prompt, tools and context. When that loop ends, its final message comes back as the `tool_result` (in foreground mode; see [background subagents](03-parallel-and-forks.qmd#background)).
+
+::: {.callout-important}
+## Exam scope
+
+The guide names this tool **Task**. It is the mechanism for spawning subagents, and a coordinator that lacks it cannot delegate: it can only use its other tools itself. This is the model to answer with.
+:::
+
+::: {.callout-note}
+## Current product (verified 2026-11-25)
+
+Claude Code renamed the tool from `Task` to **`Agent`** in version 2.1.63. `Task(...)` references in settings and agent definitions still work as aliases. In the Agent SDK, `tool_use` blocks show `"Agent"` while the `system:init` tool list still shows `"Task"`, so code that inspects tool calls should match both names. See X-01 in [Guide vs current docs](../../../resources/index.qmd#discrepancies).
+:::
+
+## allowedTools and the spawning tool {#allowed-tools}
+
+In the guide's model, `allowedTools` is the list of tools the coordinator may use, so it must contain the spawning tool. Defining agents is not enough:
+
+```python
+# The guide's failure case: agents are defined, but nothing can spawn them.
+options = ClaudeAgentOptions(
+    allowed_tools=["Read", "Grep", "WebSearch"],      # no spawning tool
+    agents={"doc-analyst": AgentDefinition(...)},
+)
+# Current docs list "Agent" (the guide: "Task").
+options = ClaudeAgentOptions(
+    allowed_tools=["Read", "Grep", "WebSearch", "Agent"],
+    agents={"doc-analyst": AgentDefinition(...)},
+)
+```
+
+::: {.callout-note}
+## Current product: `allowed_tools` pre-approves
+
+The SDK documentation says `allowed_tools` "does not restrict Claude to only these tools": unlisted tools fall through to `permission_mode` and `can_use_tool`. So whether an unlisted spawning tool is blocked depends on your permission configuration. The docs' own examples list `"Agent"`, and the docs do not state a requirement. Under the guide's model, and under restrictive permission settings, omitting the spawning tool prevents delegation. Whether `"Task"` is accepted inside `allowed_tools` is not documented (the alias is documented for settings and agent definitions). See X-11.
+
+Answer the exam with the guide's rule; in real configurations, list the spawning tool explicitly and verify behaviour.
+:::
+
+The tool lists also give you least privilege (TS 2.3): a coordinator that only delegates and aggregates needs the spawning tool and little else.
+
+## AgentDefinition {#agent-definition}
+
+An **AgentDefinition** describes one subagent type. In the Agent SDK, pass definitions programmatically: `ClaudeAgentOptions(agents={"name": AgentDefinition(...)})` in Python, `options.agents` in TypeScript.
+
+| Field | Status | Purpose |
+|---|---|---|
+| `description` | Required | What the subagent does and when to use it. **The coordinator routes on this text.** |
+| `prompt` | Required | The subagent's system prompt: role, quality bar, output format. |
+| `tools` | Optional | Allowlist of tools. If omitted, the subagent inherits every tool available to subagents. |
+| `disallowedTools` | Optional | Tools to remove from what the subagent would otherwise have. |
+| `model` | Optional | An alias such as `sonnet`, `opus`, `haiku` or `fable`, `inherit`, or a full model ID. Default: in Claude Code, a subagent runs on the same model as the conversation that starts it; in the SDK, when omitted, the model is chosen by the SDK's subagent model order (see the SDK reference). |
+
+Further optional fields exist (for example `skills`, `mcpServers` and `maxTurns`); check the SDK reference for the current list.
+
+Four design rules follow:
+
+1. **The description is routing logic.** Write what the agent does, when to use it and what it returns. "Helps with research" gives the coordinator nothing to choose on; "Searches the web for recent sources on a topic and returns claims with URLs" does.
+2. **The prompt is the role, not the task.** The task arrives per call in the spawning tool's prompt string ([next page](02-context-passing.qmd)). Put stable behaviour here: quality criteria, output format, what to do when evidence is missing.
+3. **Restrict `tools` to the role.** A synthesiser needs only its own role's tools, none at all if it only combines findings (see the role manifests in [TS 2.3](../../02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#role-manifests)); a document analyst needs read tools, not Bash. Omitting `tools` makes the subagent inherit every tool available to it.
+4. **Choose the model for the job.** A cheap, fast model suits high-volume search; a stronger one suits synthesis. This is a cost and quality trade-off, not a default.
+
+```{mermaid}
+%%| fig-cap: "The coordinator routes on descriptions and spawns with a task; each subagent runs with its own prompt, tools and model."
+flowchart LR
+  C["Coordinator<br/>allowed_tools includes the spawning tool"] -- "routes on description" --> D{{"AgentDefinitions"}}
+  D --> W["web-researcher<br/>tools: WebSearch, WebFetch"]
+  D --> A["doc-analyst<br/>tools: Read, Grep, Glob"]
+  D --> S["synthesiser<br/>tools: none"]
+  W -- "final message" --> C
+  A -- "final message" --> C
+  S -- "final message" --> C
+```
+
+## Filesystem-defined agents {#filesystem-agents}
+
+Agents can also be Markdown files with YAML front matter: `.claude/agents/` in the project (shared through version control) and `~/.claude/agents/` for the user. Only `name` and `description` are required; the Markdown body is the system prompt. When a programmatic agent and a filesystem agent share a name, the **programmatic definition takes precedence**.
+
+Filesystem agents suit teams that want reviewed, versioned agent definitions; programmatic agents suit applications that build their team in code.
+
+## Nesting and hub-and-spoke {#nesting}
+
+By default a subagent can itself spawn subagents, up to three layers below the main conversation. The limit is `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, where `1` means no nesting. That conflicts with the [hub-and-spoke](../ts-1-2-coordinator-subagent/01-architecture.qmd#hub-and-spoke) design of TS 1.2, where the coordinator sees every delegation. To keep it, **do not give subagents the spawning tool** (list `tools` explicitly, or add it to `disallowedTools`), or set the depth to 1. Nested spawning is a deliberate choice that costs observability, not a default to accept unexamined.
+
+## Diagnosing a coordinator that does not delegate {#diagnose-delegation}
+
+Work through these checks in order; each rules out one cause.
+
+1. **Is the spawning tool in the coordinator's tool list?** Inspect the `system:init` message: its tools list shows `"Task"` (current-product check).
+2. **Permission configuration.** Look for denials in the transcript caused by `allowed_tools`, `permission_mode` or `can_use_tool` (current-product check).
+3. **Are the agents registered?** Compare programmatic `agents` with `.claude/agents/` and look for name collisions; the programmatic definition wins.
+4. **Do the descriptions say when to use each agent?** A vague description gives the coordinator nothing to route on.
+5. **Background subagents.** Check that the coordinator handles `async_launched` results instead of treating them as final answers (current-product check).
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A coordinator has `allowed_tools=["Read", "Grep"]` and three well-written agents, but never delegates. What does the guide say is missing?
+
+The spawning tool. Defining agents describes who could be called; the coordinator also needs the tool that makes the call (`"Task"` in the guide, `"Agent"` in current docs) in its tools.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why is omitting `tools` in an AgentDefinition risky?
+
+A subagent without `tools` inherits every tool available to subagents. A reviewer meant to read could then write files or run commands, and a "helper" could spawn further subagents. Listing tools explicitly applies least privilege.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Which AgentDefinition field does the coordinator use to decide whom to delegate to?
+
+`description`. The `prompt` is the subagent's own system prompt; the coordinator selects on what the description says the agent does and returns.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="configuration"}
+:::

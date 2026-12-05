@@ -1,0 +1,114 @@
+---
+title: "1 · Imposición programática y prerrequisitos"
+subtitle: "TS 1.4 · La guía moldea lo que hace el modelo; el código decide lo que se permite"
+description: "Guía del prompt frente a imposición programática, cuándo se exige cumplimiento determinista, compuertas de prerrequisitos que bloquean herramientas posteriores, diseño de compuertas e ideas equivocadas frecuentes."
+body-classes: cch-unit
+---
+
+## Imposición frente a guía {#enforcement-vs-guidance}
+
+Dos mecanismos pueden lograr que un flujo de trabajo cumpla una regla, y hacen trabajos distintos.
+
+- **La guía basada en prompts** moldea lo que el modelo *probablemente* hará. Se escribe en el prompt del sistema o en las descripciones de las herramientas, y el modelo la lee en cada turno.
+- **La imposición programática** decide lo que la *aplicación deja que ocurra*. Se ejecuta en código que el modelo no puede esquivar con argumentos: una compuerta de prerrequisitos, una comprobación de umbral, un hook.
+
+La prueba es sencilla: si el modelo ignora la instrucción, ¿qué pasa? Con guía, la acción continúa. Con imposición, no.
+
+| Regla | Mecanismo | Por qué |
+|---|---|---|
+| Verificar la identidad antes de cualquier reembolso | Imposición | Una verificación omitida envía dinero a la persona equivocada |
+| Los reembolsos por encima de un umbral requieren la intervención de una persona | Imposición | Un límite de política es un número que la aplicación puede comprobar; la compuerta de esta unidad bloquea `process_refund` por encima de 500 e indica escalar |
+| No reembolsar nunca un pedido que no es de quien llama | Imposición | La pertenencia es un hecho registrado |
+| Ser conciso y amable | Guía | Ningún código puede juzgar la amabilidad, y fallar cuesta poco |
+| Mencionar las opciones de garantía cuando sea pertinente | Guía | La pertinencia es un juicio |
+
+El [TS 1.5](../ts-1-5-agent-sdk-hooks/index.qmd) trata los hooks; en términos sencillos, los hooks son un mecanismo de imposición programática. Esta unidad implementa la compuerta en el ejecutor de herramientas de la aplicación y deja la mecánica de los hooks para el TS 1.5.
+
+## Cumplimiento determinista {#deterministic-compliance}
+
+Algunas reglas deben cumplirse **siempre**: identidad verificada antes de una operación financiera, límites de reembolso, pasos regulados que deben ir antes que otros. Para ellas, la guía advierte que pedirlo en el prompt **fallará algunas veces**. Un prompt es probabilístico por naturaleza; «normalmente» no es una propiedad que se pueda poner en un informe de cumplimiento.
+
+Los prompts siguen importando:
+
+- **reducen las llamadas bloqueadas**, porque un modelo al que se le indica el orden de los pasos casi siempre lo sigue;
+- **explican** la regla, de modo que, cuando se bloquea una llamada, el modelo entiende el mensaje;
+- cubren los juicios que el código no puede resolver.
+
+El diseño robusto es la **defensa en profundidad**: el prompt enuncia la regla y el código la impone. El Ejemplo 1 ejecuta un caso guionado de esto. El modelo omite la verificación; con la regla solo en el prompt, el reembolso se ejecuta; con la compuerta, se bloquea.
+
+::: {.callout-note}
+## Qué muestra y qué no muestra el Ejemplo 1
+
+Los turnos del modelo están guionados (el cliente simulado del [TS 1.1](../ts-1-1-agentic-loops/index.qmd)). La ejecución solo con prompt es **una ejecución guionada** que ilustra un modo de fallo que un prompt no puede descartar. No dice nada sobre la frecuencia con que un modelo real omite un paso.
+:::
+
+## Compuertas de prerrequisitos {#prerequisite-gates}
+
+Una **compuerta de prerrequisitos** bloquea una llamada a una herramienta posterior hasta que los pasos de los que depende se hayan completado de verdad. El ejemplo habitual es una herramienta de reembolso que sigue cerrada hasta que la consulta del cliente confirma una identidad: `process_refund` espera a `get_customer`.
+
+```{mermaid}
+%%| fig-cap: "Una compuerta en el ejecutor de herramientas: la llamada se comprueba contra hechos que la aplicación registró; una llamada bloqueada nunca se ejecuta y devuelve un resultado is_error sobre el que el modelo puede actuar."
+flowchart LR
+  M["Modelo: tool_use process_refund"] --> G{"Compuerta: ¿se cumplen los prerrequisitos registrados?"}
+  G -- "sí" --> X["Ejecutar la herramienta y registrar el resultado"]
+  G -- "no" --> E["tool_result is_error: prerrequisito faltante y siguiente paso"]
+  X --> R["tool_result al modelo"]
+  E --> R
+```
+
+Cuatro reglas hacen que una compuerta funcione:
+
+1. **Comprueba lo que la aplicación registró, no lo que el modelo afirma.** El estado se llena a partir de resultados reales de herramientas (`verified_customer_id` se establece cuando `get_customer` devolvió un cliente verificado). Que el modelo diga «verifiqué» no cambia nada.
+2. **Bloquea antes de ejecutar.** Una llamada bloqueada nunca llega a la herramienta. Deshacer un reembolso después de que se ejecutó es otro problema, más difícil.
+3. **Devuelve un resultado `is_error` estructurado.** Nombra el prerrequisito faltante y el siguiente paso, para que el modelo pueda recuperarse. Consulta `tool_result` con `is_error` en el [TS 1.1](../ts-1-1-agentic-loops/index.qmd) y en [la documentación de Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls).
+4. **Comprueba la pertenencia además de la existencia.** En el Ejemplo 2, un cliente verificado sigue sin poder reembolsar un pedido que pertenece a otra persona.
+
+En el flujo de trabajo, el resultado bloqueado es `{"blocked": ..., "missing_prerequisites": [...], "next_step": "complete the prerequisites, then retry"}` con `is_error: true`. El [TS 1.2](../ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) trata los errores estructurados en general.
+
+## Diseño de compuertas {#gate-design}
+
+::: {.callout-note}
+## Más allá de la guía
+
+Esta lista de comprobación es una ayuda de diseño complementaria, no un requisito del examen.
+:::
+
+| Pregunta | Orientación |
+|---|---|
+| ¿En qué se basa la compuerta? | En un ID verificado registrado y en a quién pertenece el pedido, no en texto libre del modelo |
+| ¿Orden o datos? | Comprueba primero el orden (¿se hizo el paso?) y luego los datos (¿este pedido pertenece a este cliente?, ¿el monto está dentro del total del pedido y del límite de 500? La compuerta comprueba ambos) |
+| ¿La acción protegida es idempotente? | Un reintento tras una llamada bloqueada o con tiempo agotado no debe reembolsar dos veces; usa una clave de idempotencia o comprueba si ya existe un reembolso |
+| ¿Y si la búsqueda es ambigua? | Cero coincidencias o varias cuentan como no verificado. |
+| ¿Se registran las llamadas bloqueadas? | Sí. Un aumento de llamadas bloqueadas indica que el prompt y el código no coinciden |
+| ¿El modelo siempre puede desbloquear? | Todo bloqueo debe explicar cómo. Una compuerta que solo dice «denegado» hace que el modelo repita intentos hasta el límite de turnos |
+| ¿Dónde viven los umbrales? | En el código o en la configuración, no en el texto del prompt, de modo que un solo cambio actualice la regla en todas partes |
+
+## Ideas equivocadas frecuentes {#misconceptions}
+
+- **«Un prompt más fuerte lo vuelve determinista.»** Las mayúsculas y la repetición aumentan las probabilidades; no llevan la tasa de fallo a cero. Usa una compuerta.
+- **«Basta con que el modelo diga 'verifiqué'.»** Una afirmación no es un registro. Aplica la compuerta sobre el resultado de herramienta registrado.
+- **«Bloquear en silencio.»** Un bloqueo silencioso deja al modelo adivinando. Devuelve el prerrequisito faltante y el siguiente paso.
+- **«Imponerlo todo en código.»** El exceso de imposición quita flexibilidad a los pasos de juicio (el tono, qué opciones mencionar). Impón lo que debe cumplirse siempre; guía el resto.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Cuál es la diferencia entre guía e imposición?
+
+La guía hace probable un comportamiento; la imposición bloquea en código la llamada que infringe la regla porque la aplicación se niega a ejecutarla. Si el modelo ignora la guía, la acción continúa; si ignora la imposición, se bloquea.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué devolver un resultado `is_error` en lugar de simplemente rechazar?
+
+El modelo necesita el prerrequisito faltante y el siguiente paso para recuperarse (verificar al cliente y luego reintentar). Un rechazo sin más lo deja adivinando o repitiendo intentos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Si el prompt ya dice «verifica primero», ¿por qué agregar una compuerta?
+
+Porque el prompt tiene una tasa de fallo distinta de cero y el reembolso es una operación financiera. El prompt reduce las llamadas bloqueadas y explica la regla; la compuerta la garantiza.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="enforcement"}
+:::

@@ -1,0 +1,138 @@
+---
+title: "1 · Explicit criteria and why confidence filters fail"
+subtitle: "TS 4.1 · Vague against explicit, why 'be conservative' does not raise precision, report and skip lists, and when the opposite choice wins"
+description: "What makes a review criterion explicit, why general instructions such as being conservative or reporting only high-confidence findings fail to improve precision, how to write report and skip lists by category, and when a wide, low-precision prompt is the right choice."
+body-classes: cch-unit
+---
+
+## Vague against explicit {#explicit-criteria}
+
+Two numbers describe a reviewer. **Precision** is the share of what it reports that is real: 17 real findings in 18 reports is 0.94. **Recall** is the share of the real issues that it reports: 17 of 18 real issues is 0.94 again. A **false positive** is a report of something that is not worth reporting. This unit is about raising precision on purpose, and the first lever is the wording of the instruction (K1, guide p. 16).
+
+Compare two instructions for the same job:
+
+- *Vague:* "Check that comments are accurate."
+- *Explicit:* "Flag a comment only when the behaviour it claims contradicts what the code does."
+
+The vague one hands the decision to each run. "Accurate" can mean true, complete, up to date, precise, well worded or helpful, and a different reading on each run produces a different set of findings. The explicit one names **a condition** (claimed behaviour contradicts actual behaviour) that a reader can check against a pair of comment and code. Two readers applying it to the same case should agree, and that is the test of an explicit criterion: *could two people apply it to a new case and reach the same answer without asking you?*
+
+*Label: guide-backed for the contrast and its example. Why it works is an original explanation: an instruction narrows the set of outputs a run may produce, and a vague instruction leaves the set wide.*
+
+Example 1 gives a mock reviewer 40 fixed cases: 20 about comments and 20 about code changes. Under the team's policy 18 are worth reporting (8 comments whose claim contradicts the code, 6 bugs, 4 security issues) and 22 are not (12 comment wordings that are imprecise but not contradicting, 6 minor style points and 4 local-pattern differences). The vague prompt flags everything that looks off:
+
+```text
+== vague: 'check that comments are accurate' (flag anything that looks off)
+  all cases: flagged 40; true positives 18; false positives 22; missed 0; precision 0.45; recall 1.00
+  comments only: flagged 20; false positives 12; precision 0.40
+```
+
+*Real output of Example 1 (abridged).* Nothing real is missed and more than half of the 40 reports are noise. The comment category is the worst: 12 of its 20 reports are wordings that contradict nothing. The policy, the cases, and the rule that the vague prompt flags every case are **teaching choices**.
+
+| Vague | Explicit | What changed |
+|---|---|---|
+| "Check that comments are accurate" | "Flag a comment only when the behaviour it claims contradicts the code" | A condition, not a quality |
+| "Review for security problems" | "Report code that builds a query, command or path from request input without validation or parameters" | A pattern that can be found |
+| "Point out risky code" | "Report a change that can lose or duplicate a payment, and say how" | A consequence that can be named |
+| "Keep the review short" | "Report at most five findings, bugs and security first" | A limit with an order |
+
+## Why "be conservative" does not help {#confidence}
+
+When a reviewer is noisy, two fixes come to mind that need no thought about categories: tell it to be conservative, or tell it to report only findings it is highly confident about (K2). The guide says these general instructions **do not improve precision** the way specific categorical criteria do.
+
+*Label: guide-backed. The mechanism is an original explanation, and the confidence figures are a teaching choice.*
+
+The reason is that confidence answers a different question. A reviewer's confidence says *how sure it is that its observation holds* ("this comment does say 'fast path' and no measurement is cited"), and it says nothing about whether the observation is **in a category the team wants reported**. A reviewer can be certain that a comment is imprecise and be wrong that it is worth a comment. So a confidence threshold removes uncertain findings of every kind, wanted and unwanted, and keeps the confident wrong ones.
+
+Example 1 adds a "confidence" prompt: the same reviewer, but it drops findings whose self-reported confidence is under 80 (a teaching choice):
+
+```text
+== confidence: 'be conservative; only report high-confidence findings' (threshold 80)
+  all cases: flagged 30; true positives 13; false positives 17; missed 5; precision 0.43; recall 0.72
+  comments only: flagged 15; false positives 9; precision 0.40
+== mean self-reported confidence of what the confidence prompt keeps, in the comment category
+  true findings 88; false findings 87
+```
+
+*Real output of Example 1 (abridged).* Volume falls from 40 to 30 reports, and precision does not improve (0.45 to 0.43 overall, 0.40 to 0.40 in comments). Recall falls from 1.00 to 0.72, because five real issues were reported with lower confidence: a thread-safety claim, an idempotency claim, a cache key without the locale, a unit mix-up in a timeout and an unprotected admin route. In the comment category the false findings are about as confident as the true ones (87 against 88), so a threshold has nothing to separate them with.
+
+A sweep of the threshold shows the same thing from the other side: at 60 the reviewer is the vague one (precision 0.45, recall 1.00), at 70 it is 0.46 and 0.94, at 80 it is 0.43 and 0.72, and only at 90 does precision reach 0.62, with recall at 0.44. Precision rises when the reviewer is silenced so far that more than half of the real issues disappear, and even then it stays well below the explicit prompt's 0.94 precision and 0.94 recall.
+
+Two consequences follow, and they are judgement.
+
+- **A confidence instruction trades recall for volume.** It can be worth it when you can afford to miss things and need fewer comments. It is not a precision fix in the noisy category, and it hides the real problem, which is that one category is mostly noise.
+- **Whether confidence tracks correctness is an empirical question.** In this mock it does not in the noisy category. For a real reviewer you would measure it on your own labelled cases before relying on it, and still prefer a criterion that names the category.
+
+**The opposite choice wins** when the reviewer's errors really are random doubt and not a systematic category: if the cases it is unsure about are the ones that turn out wrong, a threshold helps, and it is cheap. Check that on labelled cases; do not assume it.
+
+## Say what to report and what to skip {#report-skip}
+
+The fix the guide teaches is to write review criteria that **say which issues to report** (bugs, security) **and which to skip** (minor style, local patterns), and not to rely on confidence (S1). A criterion has three parts: the categories to report, each with the condition that qualifies a finding; the categories to skip, named; and what to do with anything else (usually: say nothing).
+
+*Label: guide-backed for the report and skip split; the template below is an original exercise.*
+
+```text
+Review this change. Report only:
+- a comment or docstring whose claimed behaviour contradicts what the code does;
+- a bug: code that gives a wrong result or raises on valid input;
+- a security issue: input from a request reaching a query, command, path or log without validation.
+Do not report minor style (naming, line length, import order, quote style),
+and do not report differences from a module's local pattern.
+If nothing qualifies, say "no findings".
+```
+
+The third bullet names a *pattern*, not a feeling ("serious"), the skip list names the noise the team already knows, and the last line gives the reviewer a way to be silent. Example 1 runs this prompt in the mock:
+
+```text
+== explicit: 'flag a comment only when its claimed behaviour contradicts the code; report bugs and security issues; skip minor style and local patterns'
+  all cases: flagged 18; true positives 17; false positives 1; missed 1; precision 0.94; recall 0.94
+  comments only: flagged 8; false positives 1; precision 0.88
+== what the explicit prompt still gets wrong (teaching choices)
+  c07 (miss): comment says 'thread-safe'; the shared list is mutated with no lock
+  w07 (extra): comment says 'returns the total'; the total is rounded, which is not mentioned
+```
+
+*Real output of Example 1 (abridged).* Precision goes from 0.45 to 0.94 and recall stays at 0.94, with 18 reports instead of 40. The two remaining errors are marked in the fixture on purpose: an explicit criterion is not an oracle. A thread-safety claim needs reasoning across call sites, and "returns the total" can be read as a contradiction when the total is rounded. Explicit criteria move the errors to the edge of the category, where they are few and easy to discuss.
+
+Notice what the skip list did. Style and local-pattern observations are often **correct**, and they are still false positives under the policy, because the team decided they are not worth a review comment. Precision is always measured against a policy, so the policy has to be written down. Style belongs to a formatter or linter that applies the same rule on every run, and a local pattern belongs to the team's conventions, not to a review comment on every file ([a rule that applies where a file lives](../../03-claude-code/ts-3-3-path-rules/01-path-rules.qmd#loading) is the place to state it).
+
+## When the opposite choice wins {#opposite}
+
+*Label: original explanation, **complementary**: not stated by the guide.*
+
+Narrow criteria are the right tool for a reviewer that runs on every pull request and whose comments are read by the author. They are the wrong tool for a different job: an **exploratory audit**, such as a one-off look at a legacy service before a migration, where **recall matters more than precision**. A missed defect is expensive, a human will read the whole list once, and a false positive costs a few seconds to dismiss.
+
+- **Use the wide prompt, and add a second step.** Ask for everything that looks suspicious, with a category and a one-line reason for each, then triage the list (by a person, or by a second pass with explicit criteria).
+- **Keep the two jobs apart.** The always-on reviewer uses the explicit criteria. The audit runs on request and never posts to a pull request.
+- **Explicit criteria miss what they do not name.** A defect class nobody wrote down never matches (the mock's `c07` is a small example). A periodic wide sweep is how a team finds the next category to add.
+- **A low-stakes first draft.** For a throw-away prototype nobody reads closely, a quick "look for anything wrong" is enough, and writing criteria is more work than it saves.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team's reviewer prompt says "make sure the documentation comments are correct". Its comments are often about phrasing, and the developers say they are tired of them. Rewrite the instruction and say why the new one should help.
+
+"Flag a documentation comment only when the behaviour it states contradicts what the code does; do not comment on wording, length or style." The old one lets every run decide what "correct" means, so phrasing counts. The new one names a condition that two readers can check against the comment and the code, and it names the noise to skip. Expect fewer comments and a higher share of them real. Expect to miss a contradiction that needs reasoning across files, and plan to look at those separately.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. After a month of noisy reviews someone adds "only report findings you are highly confident about". Volume drops by a quarter and the developers still complain about the same kind of comment. What happened, and what do you do?
+
+Confidence measures how sure the reviewer is that its observation holds, not whether that kind of observation is wanted. The reviewer is confident that the wording is imprecise and wrong that it deserves a comment, so the threshold removed uncertain findings of every kind and kept the confident wrong ones. Some real findings the reviewer was less sure about disappeared too. Remove the reliance on confidence, name the unwanted category in a skip list, and measure precision and recall on a set of labelled cases before and after.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Before a migration, a team wants a list of everything that might be wrong in a 200,000-line service nobody fully understands. Should it use the narrow criteria from its pull request reviewer?
+
+No, not for this job. Narrow criteria raise precision by giving up recall, and here a missed problem costs more than a false alarm. Run a wide prompt that asks for everything suspicious with a category and a reason, triage the list once, and keep the result out of pull requests. Then use what the audit found to add categories to the narrow reviewer.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A criterion reads "report serious security problems". Why is it still weak, and what would make it explicit?
+
+"Serious" is a quality that each run measures differently, which is the same weakness as "accurate". Name the pattern: "report code in which input from a request reaches a query, a shell command or a file path without validation or parameter binding". Then two readers can check it against a change. Add the categories to skip, and one concrete example of a case that qualifies.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="criteria"}
+:::

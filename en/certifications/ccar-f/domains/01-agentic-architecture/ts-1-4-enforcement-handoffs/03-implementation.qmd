@@ -1,0 +1,116 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 1.4 · A prerequisite gate, parallel investigation and a validated handoff, all runnable offline"
+description: "Python implementation of a prerequisite gate in a tool executor, a multi-concern resolver and a structured handoff summary, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Models | Model turns are **scripted** (the mock client from TS 1.1); no model calls |
+| Data | Synthetic customers and orders (`ts_1_4/data/support.json`) and a policy limit of 500 for refunds without a human |
+| Tests | `uv run pytest tests/unit/test_ts14_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_4.ex1_prompt_vs_gate
+```
+
+::: {.callout-note}
+## What the tests prove
+
+They prove that **a blocked call is never executed**, and that the multi-concern items are investigated **in parallel** (a threading barrier needs all items to be running at once). The prompt-only run in Example 1 is one scripted run illustrating a failure mode a prompt cannot rule out; it is not a measured failure rate.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: workflow.py (the shared module)
+
+{{< include /_generated/code/ccar_f/ts_1_4/workflow.md >}}
+:::
+
+## Example 1 — prompt-only rule versus gate {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex1_prompt_vs_gate.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex1_prompt_vs_gate.md >}}
+
+**What to notice:**
+
+- Both runs start with the same scripted move: `process_refund` before any verification.
+- Prompt-only: the call executes (`process_refund:ok`) and the customer is not verified at the end of the run (`False`, `executed=['process_refund']`). The system prompt contained the rule; nothing enforced it.
+- Gated: the first call is `process_refund:blocked`, the model then runs `get_customer` and `lookup_order`, and the retried refund executes and the customer is verified at the end (`True`, `executed=['get_customer', 'lookup_order', 'process_refund']`).
+
+## Example 2 — what the gate checks {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex2_prerequisites.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex2_prerequisites.md >}}
+
+**What to notice:**
+
+- The gate reads `State`, which `record()` fills from real tool results. It never reads the model's text.
+- The first refund names both missing prerequisites. After `get_customer`, only the order is missing.
+- BR-5002 is blocked even after `lookup_order` succeeds: `the order does not belong to the verified customer`. Existence is not ownership.
+- The gate also checks the amount. BR-5001 belongs to the verified customer, but the first attempt (900.00) is blocked for two reasons at once: it exceeds the order total (180.00) and it exceeds the 500 limit. The retried refund (180.00) executes.
+- BR-5003 (950.00) is within its order total, so it is blocked only for the limit, with `refunds above 500 need a human: escalate with a handoff summary`, so the limit is enforced in the gate, not only in the prompt.
+
+## Example 3 — a multi-concern request {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex3_multi_concern.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex3_multi_concern.md >}}
+
+**What to notice:**
+
+- `resolve_multi_concern` fetches the customer **once** (`shared`) and runs the three items in a thread pool.
+- One resolution line covers all items for `C-100`.
+- `resolve_multi_concern` refuses to investigate for an unverified customer, and for an order the customer does not own it returns `ask the customer to confirm the order number`.
+- BR-5003 totals 950.00, above the 500 limit in the policy data, so its action is `escalate: above refund limit`.
+
+## Example 4 — a structured handoff {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex4_handoff.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex4_handoff.md >}}
+
+**What to notice:**
+
+- The example first runs the gate on BR-5003: `process_refund` is blocked above the 500 limit and the message says to escalate with a handoff summary.
+- `compile_handoff` then builds the summary from what the workflow found and did; the root cause reads `lookup_order shows damaged=True for BR-5003`, nothing more.
+- `HandoffSummary.problems()` reports missing required fields by name: the one-line note lacks `customer_id`, `root_cause`, `recommended_action` and `refund_amount`. `refund_amount` is required whenever the issue involves a refund.
+- The compiled summary has no problems and serialises to JSON with the refund amount (`950.0`), actions taken and an open question.
+- The limit in `recommended_action` comes from the policy data, not from a literal in the text.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1, why does the prompt-only run end with `verified=False`?
+
+Because the scripted model skipped verification and nothing in code checked it. The prompt held the rule; the executor did not enforce it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. How would you test that a blocked call is never executed?
+
+Run the blocked call and assert that the tool name is absent from `state.executed` and that the result has `is_error` set, as the tests do.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What do these examples not tell you?
+
+How often a real model skips a step. The model turns are scripted, so they show structure (what the gate blocks, what the human receives), not measured model behaviour.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="implementation"}
+:::

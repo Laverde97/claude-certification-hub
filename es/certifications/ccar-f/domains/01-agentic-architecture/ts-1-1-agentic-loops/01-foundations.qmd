@@ -1,0 +1,108 @@
+---
+title: "1 · Fundamentos"
+subtitle: "TS 1.1 · Qué es un bucle agéntico y quién decide lo que ocurre después"
+description: "Fundamentos de los bucles agénticos: de una sola llamada a un agente, el reparto de responsabilidades entre modelo y aplicación, terminología y control dirigido por el modelo frente a control preconfigurado."
+body-classes: cch-unit
+---
+
+## De una sola llamada a un agente {#from-call-to-agent}
+
+Una aplicación puede usar un modelo de lenguaje con tres niveles de autonomía:
+
+| Nivel | Quién decide los pasos | Forma típica | Ejemplo |
+|---|---|---|---|
+| **Una sola llamada** | Tu código, por completo | Una solicitud, una respuesta | Resumir este correo |
+| **Flujo de trabajo (*workflow*)** | Tu código fija la secuencia; el modelo completa los pasos | Una cadena fija de llamadas, con o sin herramientas | Extraer los campos de una factura → validar → guardar |
+| **Agente** | El modelo elige la siguiente acción en cada paso, dentro de las herramientas que permites | Un bucle que se ejecuta hasta que el modelo indica que terminó | «Averigua por qué se retrasa el pedido BR-1042 y explícaselo al cliente» |
+
+Un **bucle agéntico** (*agentic loop*) es el código de la aplicación que hace posible el tercer nivel. Repite estos pasos:
+
+1. envía al modelo la conversación hasta el momento junto con las definiciones de herramientas;
+2. lee **por qué** se detuvo el modelo (`stop_reason`);
+3. si el modelo pidió herramientas, **las ejecuta en tu código**;
+4. agrega a la conversación el turno del modelo y los resultados de las herramientas;
+5. vuelve a llamar al modelo, hasta que el modelo termina su turno.
+
+::: {.cch-key}
+**Idea clave.** Con tus propias herramientas (del lado del cliente), el modelo nunca ejecuta nada. *Solicita* una llamada emitiendo un bloque `tool_use`, y tu aplicación decide si la ejecuta y cómo. Ese reparto de responsabilidades es lo que te permite agregar validación, permisos, timeouts y registro alrededor de cada acción.
+:::
+
+## ¿Por qué hace falta un bucle? {#why-a-loop}
+
+La Messages API **no guarda estado** (*stateless*): cada solicitud debe contener todo lo que el modelo necesita saber. Una respuesta puede solicitar herramientas, pero no puede ver sus resultados, porque todavía no existen. Las tareas reales requieren varias rondas: buscar al cliente, después sus pedidos, después el envío del pedido correcto. Cada ronda depende de lo que devolvió la anterior, así que alguien tiene que llevar los resultados hacia adelante y volver a preguntar. Ese es el trabajo del bucle.
+
+El bucle también delimita lo que el agente puede hacer. El modelo solo puede actuar mediante las herramientas que le proporcionas, con las entradas que tu código acepta y mientras tu código siga llamándolo.
+
+## Terminología {#terminology}
+
+| Término | Significado en esta unidad |
+|---|---|
+| **Bucle agéntico** (*agentic loop*) | Código de la aplicación que alterna llamadas al modelo y ejecución de herramientas hasta que el modelo termina |
+| **Turno** (*turn*) | Un mensaje de la conversación: un turno `user` o un turno `assistant` |
+| **Iteración** | Una pasada por el bucle: una llamada al modelo más la ejecución de las herramientas que solicitó |
+| **`stop_reason`** | Campo de cada respuesta que indica por qué se detuvo la generación; la señal de control del bucle |
+| **Bloque `tool_use`** | Parte de un turno del asistente con la que el modelo solicita una herramienta (`id`, `name`, `input`) |
+| **Bloque `tool_result`** | Parte del siguiente turno de usuario que devuelve la salida de una herramienta, vinculada mediante `tool_use_id` |
+| **`end_turn`** | El `stop_reason` que indica que el modelo terminó su respuesta de forma natural |
+| **Historial de la conversación** | La lista `messages` que la aplicación reenvía en cada solicitud |
+| **Decisión dirigida por el modelo** (*model-driven*) | El modelo elige la siguiente herramienta, y cuándo detenerse, a partir del contexto |
+| **Árbol de decisión preconfigurado** (*pre-configured decision tree*) | La secuencia y las ramas de los pasos están fijadas en el código |
+| **Salvaguarda operativa** (*operational safeguard*) | Un límite de llamadas, tokens, tiempo o costo que protege la producción; no es una regla normal de parada |
+
+## Control dirigido por el modelo frente a control preconfigurado {#model-driven-vs-workflow}
+
+La guía pide distinguir dos formas de decidir *qué ocurre después* (TS 1.1, tercer requisito de conocimiento):
+
+- **Decisión dirigida por el modelo** (*model-driven decision-making*). El modelo ve el objetivo, las herramientas y todo lo encontrado hasta el momento, y elige la siguiente acción. Nadie escribió la ruta de antemano.
+- **Árboles de decisión o secuencias de herramientas preconfigurados.** Los ingenieros escribieron la ruta en el código: siempre el paso A y después el B; si ocurre X, entonces C. El modelo puede realizar un paso, pero no elige el recorrido.
+
+| Criterio | Bucle dirigido por el modelo | Flujo preconfigurado |
+|---|---|---|
+| Quién elige el siguiente paso | El modelo, a partir del contexto | Tu código |
+| Manejo de situaciones imprevistas | Bueno: se adapta a lo que encuentra | Malo: solo cubre las ramas escritas |
+| Previsibilidad y auditabilidad | Menor: la ruta varía entre ejecuciones | Alta: la misma ruta cada vez |
+| Garantías (por ejemplo, «verificar siempre la identidad primero») | Solo probabilísticas, salvo que se impongan en el código (TS 1.4, 1.5) | Deterministas por construcción |
+| Costo y latencia | Variables; dependen de cuántas iteraciones necesite la tarea | Conocidos de antemano |
+| Fallo típico | Se desvía, se detiene antes de tiempo o repite trabajo | Falla ante entradas que el diseñador no previó |
+| Pruebas | Basadas en escenarios; se evalúan resultados sobre muchas ejecuciones | Pruebas unitarias de cada paso y rama |
+
+Ninguno de los dos estilos es «mejor». La decisión depende de la tarea:
+
+- Elige el control **dirigido por el modelo** cuando el siguiente paso depende realmente de hallazgos intermedios y el espacio de rutas es demasiado grande para enumerarlo. Por ejemplo: explorar una base de código desconocida, la investigación abierta o las conversaciones de soporte con varios problemas.
+- Elige una secuencia **preconfigurada** cuando los pasos se conocen y deben ocurrir en un orden garantizado. Por ejemplo: un pipeline de cumplimiento normativo, un ETL nocturno o una lista de revisión fija.
+- En la práctica, muchos sistemas de producción son **híbridos**. El flujo general es fijo y contiene un bucle agéntico dentro de un paso. O bien un bucle agéntico se ejecuta con controles de aprobación deterministas (*approval gates*) alrededor de las acciones críticas (el tema de los [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates) y [1.5](../ts-1-5-agent-sdk-hooks/index.qmd)).
+
+::: {.callout-warning}
+## Una idea equivocada frecuente
+
+«Usa un agente para todo porque es más flexible» y «nunca uses un agente porque es impredecible» son incorrectas como reglas generales. El examen premia las decisiones **proporcionadas**: ajustar el grado de autonomía a lo predecible que es la tarea y a lo costoso que sería un paso equivocado.
+:::
+
+## Un contraste resuelto {#worked-contrast}
+
+**Caso A — confirmaciones nocturnas de reembolsos.** Cada confirmación debe extraerse, validarse frente a la política y anotarse en el log de auditoría, en ese orden, todas las noches, para los auditores. Los pasos nunca cambian. Un bucle dirigido por el modelo agrega variabilidad, y nada en esta tarea necesita adaptarse. **Usa un flujo fijo** y llama al modelo dentro del paso de extracción.
+
+**Caso B — «¿Por qué se retrasa mi pedido?».** El agente debe identificar al cliente, averiguar a qué pedido se refiere, comprobar si se envió y, quizá, consultar al transportista. Algunos clientes tienen un pedido y otros cinco. Algunos pedidos no se han enviado. La ruta depende de los datos. **Usa un bucle dirigido por el modelo** con herramientas bien descritas, y agrega salvaguardas deterministas para las acciones que mueven dinero.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En un bucle agéntico con tus propias herramientas, ¿quién ejecuta una llamada a herramienta?
+
+Tu aplicación. El modelo solo emite un bloque `tool_use` que describe la llamada solicitada. Tu código ejecuta la herramienta y devuelve un `tool_result`.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué una sola solicitud a la API no puede completar una tarea que necesita dos consultas dependientes?
+
+La API no guarda estado y una respuesta no puede contener resultados de herramientas que aún no se han ejecutado. La segunda consulta depende del primer resultado, así que la aplicación debe ejecutar la primera herramienta, devolver el resultado y volver a llamar al modelo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Da un ejemplo en el que una secuencia preconfigurada sea el mejor diseño.
+
+Cualquier tarea cuyos pasos se conocen de antemano y deben ocurrir en un orden garantizado: por ejemplo, un pipeline de cumplimiento que siempre extrae, valida y registra. Un bucle dirigido por el modelo agregaría variabilidad sin aportar valor.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="foundations"}
+:::

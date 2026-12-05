@@ -1,0 +1,106 @@
+---
+title: "2 · Large reviews and open-ended tasks"
+subtitle: "TS 1.6 · Splitting reviews into passes and planning tasks that adapt"
+description: "Reviewing file by file and then across files so that attention stays focused, and the map, rank, plan and re-plan approach for open-ended engineering tasks."
+body-classes: cch-unit
+---
+
+## Splitting a large code review {#code-review-split}
+
+Give one pass a 40-file change and two things tend to go wrong. In one long pass, files can receive uneven depth of review (what the guide calls attention dilution), and the pass is not looking for problems that only appear **between** files, such as a caller and a definition that disagree. Per-file passes avoid both: each sees one file, so each can be examined in depth.
+
+Local and cross-file issues need different passes:
+
+| Pass | Input | Can find | Cannot find |
+|---|---|---|---|
+| Per-file | One file | Bugs, unsafe patterns and style problems inside that file | A call that disagrees with a definition elsewhere |
+| Integration | Interfaces of all files | Mismatched signatures, data contracts, shared configuration | Logic bugs inside a function body |
+
+::: {.callout-note}
+## What Example 2 shows, and what it does not
+
+Example 2 gives the simulated reviewer an attention budget of **1,200 lines per pass**. This is a simplifying **assumption**, not a measurement of any model. Cutting off the review by position is a modelling simplification, not a claimed mechanism of any model. The lesson is structural: whatever a single pass can examine in depth, a pass limited to one file at a time keeps each file inside it, and cross-file issues need their own pass.
+:::
+
+```{mermaid}
+%%| fig-cap: "Split review: per-file passes run independently; the integration pass sees only the interface listings; the summaries go to the report."
+flowchart TB
+  F["Changed files"] --> P1["Pass: file 1"]
+  F --> P2["Pass: file 2"]
+  F --> PN["Pass: file N"]
+  P1 --> SUM["Per-file summaries"]
+  P2 --> SUM
+  PN --> SUM
+  F --> IF["Interface listings"]
+  SUM --> REP
+  IF --> INT["Integration pass"]
+  INT --> REP["Report"]
+```
+
+## The integration pass {#integration-pass}
+
+The integration pass looks **only at interfaces**: call signatures, data contracts and shared configuration. Step 1 builds, for each file, an interface listing (exports and imports with their arity; no code and no issues) plus a per-file summary. In this unit's design (the guide does not prescribe the input), the integration pass receives **only the interface listings**; the summaries are not its input and are available to the final report. That keeps its context small and its question precise: do the pieces fit together?
+
+In Example 1 it compares each import with the matching export in those listings and reports arity mismatches, which a per-file pass cannot see because each file is internally consistent.
+
+Per-file passes are independent of each other, so they can run in parallel ([TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning)). The integration pass must wait for them.
+
+## Open-ended tasks {#open-ended-tasks}
+
+"Put a legacy module under a test safety net" has no fixed steps. In Example 3 the work proceeds like this:
+
+1. **Inventory** modules, sizes and who depends on whom.
+2. **Score risk** per module from evidence (recent churn, incidents, low coverage).
+3. **Order** by that score, moving each dependency ahead of the module that uses it.
+4. **Reorder** whenever a test uncovers something the inventory did not show, and log why.
+
+::: {.callout-note}
+## Beyond the guide
+
+The impact score used in Example 3, `(churn / 10 + incidents * 2) * (1 - coverage)`, is a complementary design aid to make the ranking step explicit. It is not an exam requirement, and the weights are illustrative.
+:::
+
+In Example 3, testing `payments` reveals an untested `clock` dependency that was not in the initial map. The plan changes: `clock` is tested before `payments`, and the log records why.
+
+## Diagnosing decomposition failures {#diagnose}
+
+| Symptom | Likely cause | Diagnostic step |
+|---|---|---|
+| Local issues found, yet callers break after merge | No cross-file step, or it never received the interfaces | Check the trace for an integration step and the listing it received (Example 1) |
+| Findings thin out in the last files of a large review | One pass over too much material | Compare issues per file across the review; split into per-file passes (Example 2) |
+| An investigation never examines the component the logs point to | A fixed chain on an open-ended task | Check whether any step could add a subtask; switch to an adaptive plan (Example 4, case A) |
+| The plan changes at every step and never converges | Re-planning without a budget or a stopping rule | Count re-plans per run; add a round limit and require each re-plan to name its trigger ([TS 1.1 safeguards](../ts-1-1-agentic-loops/04-production.qmd#safeguards)) |
+| A weekly report has different sections each week | An adaptive planner on a predictable workflow | Compare the generated plans across runs; fix the steps as a chain (Example 4, case B) |
+
+## Trade-offs {#trade-offs}
+
+| Property | Fixed chain | Adaptive plan |
+|---|---|---|
+| Predictability | High: same steps every run | Lower: path depends on findings |
+| Cost | Known in advance | Varies; needs a budget |
+| Coverage of surprises | Only what the author anticipated | Can follow discoveries |
+| Testability | Each step tested with fixed input | The planner needs scenario tests, such as a discovered dependency |
+| Latency | Per-file passes can run in parallel (TS 1.3) | Mostly sequential, since each step informs the next |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why does the integration pass receive only interface listings, not summaries or full files?
+
+Its only question is whether the interfaces agree. Full files would bring back the long context the split was meant to avoid, and summaries add detail it does not need; they stay available to the report.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 3, what triggers the re-plan?
+
+Testing `payments` reveals a dependency (`clock`) that is not in the map. The plan adds it and orders it first.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Is the 1,200-line budget a property of a real model?
+
+No. It is a simplifying assumption of the teaching model. The point is that local and cross-file issues need different passes.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="applications"}
+:::

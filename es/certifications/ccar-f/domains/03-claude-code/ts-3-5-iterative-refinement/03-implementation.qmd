@@ -1,0 +1,147 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 3.5 · Una especificación con doce lecturas, un bucle con pruebas primero frente a un bucle en prosa, un generador de entrevistas y una simulación de agrupar frente a corregir en secuencia, todo sin conexión"
+description: "Modelo didáctico en Python del refinamiento iterativo: una especificación de transformación cuya prosa admite doce lecturas y los ejemplos que las reducen, un script de migración con una batería escrita primero y dos bucles comparados, un generador de entrevistas para una capa de caché y una simulación de agrupación sobre un grafo de interacción, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (nombres, tamaños y ajustes inventados), `spec.py` (lecturas y ejemplos), `suite.py` (el *script* de migración y sus pruebas), `testloop.py` (los dos bucles), `interview.py` (consideraciones, respuestas, diseños), `issues.py` (problemas, grafo de interacción, estrategias de corrección) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa ningún *shell*, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts35_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_5.ex1_examples
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no Claude Code ni un modelo de cómo Claude lee una petición. Términos que se usan a continuación: los *input/output examples* o ejemplos de entrada y salida son pares que muestran una entrada y la salida exacta que se quiere, la *test-driven iteration* o iteración guiada por pruebas es escribir primero la batería y revisar sobre sus fallos, el *interview pattern* o patrón de entrevista es que Claude haga preguntas antes de construir, y el *batching* o agrupación es poner en un solo mensaje los problemas que interactúan. Los comportamientos documentados que reproduce son pocos: dar a Claude una comprobación que devuelva aprobado o fallido, una entrevista que termina en un `SPEC.md`, y las herramientas de recuperación `Esc`, `/rewind` y `/clear`, que solo se nombran en las páginas y no se simulan. **Decisiones didácticas que no son afirmaciones sobre el producto:** las doce lecturas de la petición de nombres; el *script* de migración, sus ocho pruebas, el catálogo de parches y las cuentas de iteraciones (dos revisiones frente a seis mensajes); las consideraciones de caché, sus costos de descubrimiento tardío y las probabilidades de que un equipo las haya pasado por alto; y los ajustes, problemas y regla de corrección del modelo de agrupación. Comparar dos bucles mide lo que permiten los canales de información *del modelo*, no cuántas rondas necesita Claude.
+
+Las pruebas demuestran estructura: el número de lecturas que sobreviven a cada conjunto de ejemplos, la precisión sobre entradas no vistas, el recurso de copiar ejemplos cuando un ejemplo no encaja con ninguna lectura; que el primer intento falla cuatro pruebas con las excepciones esperadas y una deduplicación de 152 250 comparaciones, que el bucle con informe llega a verde en dos revisiones y el bucle en prosa en seis, con la regresión tras el mensaje cinco; las preguntas de la entrevista y su orden, qué decisiones cambia una respuesta y qué entrevista compensa; el grafo de interacción, la oscilación de la corrección secuencial, los resultados de las tres estrategias; y las afirmaciones que hacen las soluciones de los ejercicios. **No** demuestran que Claude real se comporte así, ni que alguna cifra refleje un proyecto real.
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: fixtures.py (nombres, tamaños y ajustes inventados)
+
+{{< include /_generated/code/ccar_f/ts_3_5/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: spec.py (lecturas y ejemplos)
+
+{{< include /_generated/code/ccar_f/ts_3_5/spec.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: suite.py (el script de migración y sus pruebas)
+
+{{< include /_generated/code/ccar_f/ts_3_5/suite.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: testloop.py (los dos bucles)
+
+{{< include /_generated/code/ccar_f/ts_3_5/testloop.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: interview.py (consideraciones, respuestas, diseños)
+
+{{< include /_generated/code/ccar_f/ts_3_5/interview.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: issues.py (problemas, grafo de interacción, estrategias)
+
+{{< include /_generated/code/ccar_f/ts_3_5/issues.md >}}
+:::
+
+## Ejemplo 1 — ejemplos frente a prosa {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex1_examples.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex1_examples.md >}}
+
+**Qué observar:**
+
+- Las doce lecturas cumplen la prosa, y discrepan en cuatro de cinco nombres no vistos. La prosa no puede elegir.
+- Los ejemplos están ordenados por lo que deciden. El primero (un nombre llano) no elimina nada; el segundo reduce doce lecturas a dos; el tercero deja una; el cuarto no agrega nada.
+- Cuatro nombres llanos de dos palabras dejan vivas las doce lecturas. El número de ejemplos no es la medida; lo es lo que descarta cada uno.
+- Un ejemplo que no encaja con ninguna lectura deja cero lecturas consistentes, y el recurso del modelo (copiar los ejemplos y dejar sin cambios cualquier otra entrada) falla en los cinco nombres no vistos. El recurso es una decisión didáctica.
+
+## Ejemplo 2 — pruebas primero frente a prosa {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex2_tests.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex2_tests.md >}}
+
+**Qué observar:**
+
+- El primer intento pasa cuatro de ocho pruebas y falla los tres casos límite (dos con un `TypeError`, uno con un `ValueError`) y el presupuesto (152 250 comparaciones frente a 6 000). `migrate_rows` es código real y las excepciones son reales.
+- La revisión 1 aplica los cuatro parches a partir de un solo informe, con el valor esperado para el teléfono nulo, y el bucle con informe señala entonces la regresión en la clave de deduplicación. La revisión 2 llega a verde.
+- El bucle en prosa necesita seis mensajes. Su primer mensaje acierta mal con el teléfono nulo, porque el mensaje no lleva valor esperado y el parche adivina una cadena vacía.
+- La batería del bucle en prosa solo hace de árbitro: el implementador nunca la ve. La regresión es real, y aparece tras el mensaje 5.
+
+## Ejemplo 3 — una entrevista {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex3_interview.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex3_interview.md >}}
+
+**Qué observar:**
+
+- La pregunta `memory` no se hace porque el desarrollador ya lo enunció. Solo se genera una pregunta para un punto que no está ya decidido.
+- Cada opción está ligada a una decisión de diseño, de modo que una respuesta cambia el diseño: seis de siete decisiones difieren de la primera idea.
+- Las preguntas se ordenan por ahorro esperado (la probabilidad de no haber pensado en ello por el costo de descubrirlo tarde). El orden y las cifras son decisiones didácticas.
+- La probabilidad de 0,1 no produce ninguna pregunta, porque ninguna ahorra más de lo que cuesta. La entrevista se encoge con la familiaridad y luego desaparece.
+
+## Ejemplo 4 — agrupar y corregir en secuencia {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex4_batching.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex4_batching.md >}}
+
+**Qué observar:**
+
+- Una arista conecta A y B (el ajuste compartido es `retries`), así que hay cuatro grupos. El grafo se construye a partir de los ajustes que toca cada problema.
+- La corrección secuencial de A y B alterna `retries` entre 0 y 3. Tras seis mensajes, cinco ediciones han sido sobrescritas y los problemas siguen sin estar corregidos a la vez.
+- En los problemas independientes C, D y E el mismo método secuencial necesita tres mensajes y no tiene regresiones.
+- Un mensaje por grupo lo resuelve todo en cuatro mensajes. Todo en un mensaje lo hace en uno, y el modelo no puede mostrar lo que eso le cuesta a quien revisa; la página lo explica como un argumento original.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1 el cuarto ejemplo no elimina ninguna lectura. ¿Debes dejarlo fuera de una petición real?
+
+Normalmente sí: cuesta lectura y no agrega nada que los tres primeros no hubieran fijado. Consérvalo si está por una razón que el modelo no recoge, como una regresión que quieres vigilar o un formato por el que tu equipo ha preguntado. El modelo muestra lo que descarta, no si es útil para un lector humano.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 2 el bucle que comparte el informe necesita dos revisiones y el bucle en prosa seis. Un colega dice «así que la prosa es tres veces peor». ¿Qué le dices?
+
+Las cuentas salen del catálogo de parches de este modelo y significan que el informe lleva todos los fallos y los valores esperados a la vez y se vuelve a ejecutar después de cada cambio. Una conversación real podría ser más corta o más larga. Lo que se traslada es el mecanismo: qué le dice cada canal al implementador y si se detectan las regresiones.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. En el Ejemplo 4, ¿por qué se detiene la ejecución secuencial tras seis mensajes?
+
+La simulación tiene un límite de seis mensajes, para que no se ejecute para siempre. En el modelo nada más la detendría, ya que A y B se deshacen continuamente el uno al otro. Ese es el punto: el bucle no tiene punto fijo bajo la regla «corrige un problema y cambia lo mínimo».
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.5" data-section="implementation"}
+:::

@@ -1,0 +1,146 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 2.3 · Manifiestos por rol y una auditoría, una simulación de selección, herramientas restringidas y acotadas, semántica de tool_choice y un pipeline con primer paso forzado, todo sin conexión"
+description: "Modelo didáctico en Python de la distribución de herramientas: manifiestos por rol con auditoría, selección acotada frente a no acotada, load_document frente a fetch_url, un verify_fact acotado con enrutamiento al coordinador, semántica de tool_choice con un validador y un pipeline con primer paso forzado, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `catalog.py` (herramientas, manifiestos por rol, auditoría), `selection.py` (simulación de selección, curva ilustrativa), `constrained.py` (`fetch_url`, `load_document`), `scoped.py` (`verify_fact`, enrutamiento), `choice.py` (semántica de `tool_choice`, validador, restricciones documentadas), `pipeline.py` (pipeline con primer paso forzado) |
+| Datos | Herramientas, hosts, afirmaciones y documentos sintéticos; sin red, sin modelo, sin API |
+| Pruebas | `uv run pytest tests/unit/test_ts23_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_3.ex1_manifests_audit
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un framework de agentes ni Claude. El modelo simulado de `choice.py` devuelve lo que dice una *intención* programada, ajustada por la semántica de `tool_choice`; las intenciones son supuestos sobre comportamientos que pueden ocurrir. El orden de preferencia de `selection.py` codifica una sola idea (una herramienta visible y plausible se elige). La curva de errores de selección supuestos (una base de 0,02 más 0,012 por cada herramienta más allá de cuatro) es un **supuesto ilustrativo, no una medición**. El límite de cinco herramientas por manifiesto, una herramienta entre roles por rol y el pipeline de tres documentos también son decisiones didácticas.
+
+Las pruebas demuestran estructura: los manifiestos por rol pasan la auditoría y el conjunto completo no; los manifiestos acotados eliminan el uso indebido en la simulación y enrutan la tarea ajena al rol; `load_document` rechaza cada entrada listada que `fetch_url` acepta; `verify_fact` atiende el caso simple y todo lo demás pasa al coordinador; cada valor de `tool_choice` se comporta como se definió y el validador señala las respuestas que lo incumplen; forzar la primera llamada fija el orden donde `auto` y `any` no lo hacen; forzar cada turno nunca termina; y las restricciones documentadas se reproducen. No dicen nada sobre con qué frecuencia un modelo real usaría mal una herramienta.
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: catalog.py (herramientas, manifiestos y la auditoría)
+
+{{< include /_generated/code/ccar_f/ts_2_3/catalog.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: selection.py (la simulación de selección)
+
+{{< include /_generated/code/ccar_f/ts_2_3/selection.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: constrained.py (herramientas genéricas y restringidas)
+
+{{< include /_generated/code/ccar_f/ts_2_3/constrained.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: scoped.py (la herramienta entre roles acotada y el enrutamiento)
+
+{{< include /_generated/code/ccar_f/ts_2_3/scoped.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: choice.py (semántica de tool_choice y validador)
+
+{{< include /_generated/code/ccar_f/ts_2_3/choice.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: pipeline.py (el pipeline con primer paso forzado)
+
+{{< include /_generated/code/ccar_f/ts_2_3/pipeline.md >}}
+:::
+
+## Ejemplo 1 — manifiestos por rol y una auditoría {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex1_manifests_audit.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex1_manifests_audit.md >}}
+
+**Qué observar:**
+
+- Los cuatro manifiestos por rol tienen de dos a cuatro herramientas cada uno y ningún hallazgo. `load_document` aparece en dos manifiestos; está declarada entre roles para el agente de búsqueda, por eso pasa.
+- El mismo agente de síntesis con las trece herramientas recibe once hallazgos: ocho herramientas ajenas al rol, dos herramientas genéricas (`fetch_url`, `run_shell`, que no tiene rol de origen y por eso aparece solo como genérica) y una advertencia de tamaño frente al máximo supuesto de cinco.
+- El último manifiesto parece acotado y no lo es. Tiene tres hallazgos: `fetch_url` dos veces (es genérica y pertenece al agente de búsqueda), y `load_document`, que está declarada entre roles para el agente de búsqueda pero no para síntesis. `verify_fact` pasa porque está declarada para síntesis.
+- La auditoría revisa el alcance, no la redacción. Un manifiesto puede pasar y aun así contener dos herramientas con descripciones que se solapan.
+
+## Ejemplo 2 — selección acotada y no acotada {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex2_selection.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex2_selection.md >}}
+
+**Qué observar:**
+
+- Con manifiestos acotados: `ok=5, routed=1`. La tarea `t5` (el agente de síntesis necesita una cita de un PDF) no tiene herramienta que llamar y se enruta al coordinador.
+- Con todas las herramientas para todos los agentes: `ok=3, misuse=2, wrong-tool=1`; los dos usos indebidos son `t4` y `t5`, como en la tabla de la página 1, y `t2` muestra la genérica `fetch_url` donde `load_document` era correcta.
+- `wrong-tool` y `misuse` son fallos distintos. El primero es una herramienta dentro del rol elegida mal; el segundo es una herramienta fuera del rol.
+- El bloque final es **un supuesto**: `4` herramientas dan `0.020`, `8` dan `0.068`, `13` dan `0.128`, `30` dan `0.332`. La curva existe para mostrar la dirección del argumento, no para predecir una tasa.
+
+## Ejemplo 3 — una herramienta restringida y una herramienta entre roles acotada {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex3_constrained_and_cross_role.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex3_constrained_and_cross_role.md >}}
+
+**Qué observar:**
+
+- `fetch_url` «acepta» las siete URL, incluidas `file:///etc/passwd` y una con credenciales incrustadas. Nada en ella puede decir que no. (La simulación no obtiene nada.)
+- `load_document` acepta el único documento de un host aprobado y rechaza seis, cada uno con una razón específica (la ruta con `..` se rechaza como recorrido de directorios, no como no-documento). Un rechazo es un error de validación con `isRetryable: false` y una pista (véase el TS 2.2), así que el agente corrige la entrada o consulta al coordinador.
+- Tres de las cinco solicitudes nunca llegan a la herramienta: cada una pasa al coordinador con un `reason`. La herramienta no puede buscar, así que el caso complejo tiene que viajar; esa es la frontera funcionando.
+
+## Ejemplo 4 — tool_choice y un primer paso forzado {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_3/ex4_tool_choice.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_3/ex4_tool_choice.md >}}
+
+**Qué observar:**
+
+- Con `any`, la respuesta a una intención conversacional es una llamada a herramienta, `enrich_entities`, que la simulación eligió solo porque tenía que hacerlo. Con el valor forzado es `extract_metadata`. Con `auto` y `none` es texto. El validador no informa ningún problema para esos cuatro, y sí uno para una respuesta de texto a `any`.
+- En modo `auto`, `doc-2` salta al enriquecimiento y `doc-3` no llama a ninguna herramienta. En modo `any`, `doc-3` llama a una herramienta pero a la equivocada primero. Solo `forced_first` da el orden correcto en los tres, y su lista de turnos muestra la elección volviendo a `auto` después del primer turno.
+- `forced_always` repite `extract_metadata` cuatro veces y nunca termina.
+- El último bloque reproduce las restricciones documentadas: un `400` en `Claude Sonnet 5.5` para una elección forzada, un `400` con pensamiento manual y ningún error con pensamiento adaptativo en `Claude Opus 5`. Es una reproducción de lo que dice la documentación, consultada el 2026-11-28, no una llamada.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un compañero agrega una herramienta nueva, `export_csv`, al manifiesto del agente de síntesis, y la auditoría sigue aprobando. ¿Qué puedes concluir?
+
+Solo que la herramienta está en un lugar permitido: la auditoría revisa el rol de origen, el uso declarado entre roles, las herramientas genéricas y el tamaño. Si `export_csv` pertenece a síntesis es la pregunta que la auditoría te obliga a responder, al darle un rol de origen. Aun si se le dio el rol de síntesis como origen, un revisor debería preguntar si el rol la necesita.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Debes mostrarle a un gerente que acotar mejora la fiabilidad. ¿Qué puede respaldar el Ejemplo 2 y qué no?
+
+Respalda que, con sus preferencias programadas, los manifiestos acotados eliminan las llamadas ajenas al rol y enrutan la tarea restante. No respalda ninguna tasa para Claude. Para afirmar una mejora tendrías que ejecutar los agentes reales con tus tareas y cada manifiesto y contar el uso indebido; la curva del ejemplo es un supuesto con fines ilustrativos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. En tu propio pipeline, `forced_first` pasa todas las pruebas pero el agente real a veces aún llama primero a una herramienta de enriquecimiento. Enumera qué revisarías.
+
+Si la primera solicitud realmente fija el `tool_choice` forzado (y no solo una posterior), si la solicitud se rechaza en el modelo en uso (las restricciones documentadas) y el código vuelve en silencio a `auto`, si el pensamiento manual está activado, y si es la aplicación, y no el modelo, quien agrega el resultado de la herramienta antes de la segunda solicitud.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="implementation"}
+:::

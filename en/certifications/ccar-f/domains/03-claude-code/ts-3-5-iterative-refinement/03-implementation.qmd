@@ -1,0 +1,147 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 3.5 · A spec with twelve readings, a test-first loop against a prose loop, an interview generator and a simulation of batching against sequential fixing, all offline"
+description: "Python teaching model of iterative refinement: a transformation spec whose prose has twelve readings and the examples that collapse them, a migration script with a suite written first and two loops compared, an interview generator for a caching layer, and a batching simulation over an interaction graph, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (made-up names, sizes and settings), `spec.py` (readings and examples), `suite.py` (the migration script and its tests), `testloop.py` (the two loops), `interview.py` (considerations, answers, designs), `issues.py` (issues, interaction graph, fixing strategies) |
+| Data | Values held in memory; no file is read or written, and no shell, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts35_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_5.ex1_examples
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code and not a model of how Claude reads a request. Terms used below: *input/output examples* are pairs that show an input and the exact output wanted, *test-driven iteration* is writing the suite first and revising on its failures, the *interview pattern* is having Claude ask questions before building, and *batching* is putting interacting issues in one message. The documented behaviours it reproduces are few: giving Claude a check that comes back pass or fail, an interview that ends in a `SPEC.md`, and the recovery tools `Esc`, `/rewind` and `/clear`, which are only named on the pages and are not simulated. **Teaching choices that are not statements about the product:** the twelve readings of the name request; the migration script, its eight tests, the patch catalogue and the iteration counts (two revisions against six messages); the caching considerations, their late-discovery costs and the probabilities that a team has missed them; and the settings, issues and fixing rule of the batching model. Comparing two loops measures what the *model's* information channels allow, not how many rounds Claude needs.
+
+The tests prove structure: the number of readings that survive each example set, the held-out accuracy, the fallback that copies examples when an example fits no reading; that the first attempt fails four tests with the expected exceptions and a 152,250-comparison deduplication, that the report loop reaches green in two revisions and the prose loop in six, with the regression after message five; the interview's questions and their order, which decisions an answer changes and which interview pays; the interaction graph, the oscillation of sequential fixing, the three strategies' outcomes; and the claims made by the exercise solutions. They do **not** prove that real Claude behaves this way, nor that any figure reflects a real project.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (made-up names, sizes and settings)
+
+{{< include /_generated/code/ccar_f/ts_3_5/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: spec.py (readings and examples)
+
+{{< include /_generated/code/ccar_f/ts_3_5/spec.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: suite.py (the migration script and its tests)
+
+{{< include /_generated/code/ccar_f/ts_3_5/suite.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: testloop.py (the two loops)
+
+{{< include /_generated/code/ccar_f/ts_3_5/testloop.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: interview.py (considerations, answers, designs)
+
+{{< include /_generated/code/ccar_f/ts_3_5/interview.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: issues.py (issues, interaction graph, strategies)
+
+{{< include /_generated/code/ccar_f/ts_3_5/issues.md >}}
+:::
+
+## Example 1 — examples against prose {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex1_examples.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex1_examples.md >}}
+
+**What to notice:**
+
+- All twelve readings satisfy the prose, and they disagree on four of five unseen names. The prose cannot choose.
+- The examples are ordered by what they decide. The first (a plain name) removes nothing; the second cuts twelve readings to two; the third leaves one; the fourth adds nothing.
+- Four plain two-word names leave all twelve readings alive. The number of examples is not the measure; what each one rules out is.
+- An example that fits no reading leaves zero consistent readings, and the model's fallback (copy the examples, leave other input unchanged) is wrong on all five unseen names. The fallback is a teaching choice.
+
+## Example 2 — tests first against prose {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex2_tests.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex2_tests.md >}}
+
+**What to notice:**
+
+- The first attempt passes four of eight tests and fails the three edge cases (two with a `TypeError`, one with a `ValueError`) and the budget (152,250 comparisons against 6,000). `migrate_rows` is real code and the exceptions are real.
+- Revision 1 applies all four patches from one report, with the expected value for the null phone, and the report loop then flags the regression in the deduplication key. Revision 2 reaches green.
+- The prose loop takes six messages. Its first message gets the null phone wrong, because the message carries no expected value and the patch guesses an empty string.
+- The suite in the prose loop is only a referee: the implementer never sees it. The regression is real, and appears after message 5.
+
+## Example 3 — an interview {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex3_interview.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex3_interview.md >}}
+
+**What to notice:**
+
+- The question `memory` is not asked because the developer stated it. A question is generated only for a point not already decided.
+- Each option is tied to a design decision, so an answer changes the design: six of seven decisions differ from the first idea.
+- The questions are ordered by expected saving (the chance of not having thought of it times the cost of finding it late). The ordering and the numbers are teaching choices.
+- The chance of 0.1 yields no question at all, because no question saves more than it costs. The interview shrinks with familiarity, then disappears.
+
+## Example 4 — batching and sequential fixing {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_5/ex4_batching.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_5/ex4_batching.md >}}
+
+**What to notice:**
+
+- One edge connects A and B (the shared setting is `retries`), so there are four clusters. The graph is built from the settings each issue touches.
+- Sequential fixing of A and B alternates `retries` between 0 and 3. After six messages five edits have been overwritten and the issues are still not both fixed.
+- On the independent issues C, D and E the same sequential method needs three messages and has no regressions.
+- One message per cluster solves everything in four messages. Everything in one message does it in one, and the model cannot show what that costs a reviewer; the page explains it as an original argument.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1 the fourth example removes no reading. Should you leave it out of a real request?
+
+Usually yes: it costs reading and adds nothing the first three had not settled. Keep it if it is there for a reason the model does not capture, such as a regression you want to guard or a format your team has asked about. The model shows what it rules out, not whether it is useful to a human reader.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 2 the loop that shares the report needs two revisions and the prose loop six. A colleague says "so prose is three times worse". What do you say?
+
+The counts come from this model's patch catalogue and mean that the report carries every failure and the expected values at once and is re-run after each change. A real conversation could be shorter or longer. The mechanism is what carries over: what each channel tells the implementer, and whether regressions are caught.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. In Example 4, why does the sequential run stop after six messages?
+
+The simulation has a limit of six messages, to stop it from running forever. In the model nothing else would stop it, since A and B keep undoing one another. That is the point: the loop has no fixed point under the rule "fix one issue, change as little as possible".
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.5" data-section="implementation"}
+:::

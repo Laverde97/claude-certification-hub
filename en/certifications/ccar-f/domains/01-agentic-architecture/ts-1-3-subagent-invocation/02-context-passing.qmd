@@ -1,0 +1,113 @@
+---
+title: "2 · Passing context to subagents"
+subtitle: "TS 1.3 · Explicit context, complete findings, attribution and goal-based prompts"
+description: "What a subagent receives and what it does not, why findings must be passed complete and structured, how to keep attribution, and how to write coordinator prompts as goals and quality criteria."
+body-classes: cch-unit
+---
+
+## Explicit context {#explicit-context}
+
+[TS 1.2](../ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) established that subagents have isolated context. This page adds the mechanics.
+
+The only content you pass from parent to subagent is **the spawning tool's prompt string**. Everything the subagent needs to know about this task must be in it. What the subagent actually starts with (Agent SDK table; Claude Code subagents can also receive preloaded skills listed in their definition and a git status snapshot):
+
+| The subagent gets | The subagent does not get |
+|---|---|
+| The spawning call's prompt string (the task) | The parent's conversation history |
+| Its own system prompt (`AgentDefinition.prompt`) | The parent's tool results |
+| Its tool definitions | The parent's system prompt |
+| Project `CLAUDE.md`, when project settings are loaded | Memory from earlier invocations of itself or of other subagents |
+
+On the way back, only the subagent's **final message** returns to the parent as the `tool_result`. Its intermediate searches and reads stay in its own context. That keeps the coordinator's context small, but it also means anything the coordinator needs later must be in that final message.
+
+Consequence: a prompt that refers to "the findings above", "what we discussed" or "the earlier search" points at content the subagent cannot see. It will answer generically or ask for the material.
+
+## Complete findings {#complete-findings}
+
+When a later subagent depends on earlier work, as a synthesis subagent depends on web search and document analysis, put the **complete findings** in its prompt. Three levels of passing, from worst to best:
+
+| Approach | What the subagent can do |
+|---|---|
+| Reference only: "use the previous findings" | Nothing. It has no access. |
+| Prose summary | Write fluently, but claims have lost their sources and detail, so nothing can be cited or checked. |
+| Complete structured findings | Combine, compare and cite every claim. |
+
+"Complete" means the findings the task needs, not the whole research log. Include each claim in full, with its evidence and metadata; leave out the dead ends. Example 2 runs the three approaches on the same four findings:
+
+- reference only: 0 claims received, 0 of 4 cited;
+- prose summary: 4 claims received, 0 of 4 cited;
+- structured: 4 claims received, 4 of 4 cited.
+
+The summary kept the content and still failed the attribution requirement (the same failure as TS 1.2, Example 5, design B), which is the point of the next section.
+
+## Structured data with metadata {#structured-metadata}
+
+[TS 1.2 structured results](../ts-1-2-coordinator-subagent/01-architecture.qmd#structured-results) already established that findings separate content from metadata. What is new here is how that applies to a handoff between subagents. Pass findings like this:
+
+```json
+{
+  "findings": [
+    {
+      "claim": "Shaded streets measured 4-6 degrees C cooler at midday.",
+      "evidence": "Pilot on 12 streets, summer 2025",
+      "metadata": {
+        "source_type": "pdf",
+        "document": "heat-action-plan.pdf",
+        "page": 14,
+        "url": null,
+        "retrieved": "2026-11-25"
+      }
+    }
+  ]
+}
+```
+
+Why separate them:
+
+- **Metadata fields per source type:** web, `url` and retrieved date; PDF, document name and page; database, table and record id. The claim format does not change.
+- **Require the synthesiser to return each statement with the metadata of the findings it used**, so the next stage keeps the chain unbroken and code can check every statement against a `metadata` entry.
+
+The structure of the JSON is a design choice; what the exam expects is that content and metadata stay separate and travel together.
+
+## Coordinator prompts: goals, not procedures {#coordinator-prompts}
+
+The same explicitness applies to the coordinator's own instructions. A procedural prompt ("1. search X, 2. then search Y, 3. summarise in three bullets...") fixes the route in advance. When a search returns nothing, or a result opens a new angle, the subagent has no mandate to adapt.
+
+State instead:
+
+- the **goal** (what question must be answered, and for whom);
+- the **quality criteria** (coverage expected, source requirements, how to treat conflicts and gaps);
+- the **scope** (what is in and out);
+- the **findings** so far, complete and structured;
+- the **output contract** (format, citation style).
+
+| Procedural | Goal-based |
+|---|---|
+| "Search for solar subsidies, then wind, then summarise in 3 bullets." | "Establish how renewable subsidies differ across the five largest EU markets, for a policy brief. Cover solar, wind and storage; prefer primary sources; flag conflicting figures rather than choosing one. Return claims with source metadata." |
+
+Goals do not mean vagueness. Anything that is a hard requirement (an output schema, a forbidden source, a budget) stays explicit. What you drop is the prescribed route.
+
+Example 5 checks six properties of a prompt's text: goal, quality criteria, scope, prior findings, output definition, and absence of rigid step lists. The procedural prompt passes 0 of 6 and the goal-based prompt 6 of 6. That is a **structural check of the prompt text, not a measurement of model quality**: it shows what a prompt contains, not how well a model performs with it.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. The coordinator spawns a synthesiser with the prompt "Combine the search and PDF results into a report." What goes wrong?
+
+The synthesiser has no access to those results. Only the prompt string reaches it, so it receives no findings and must invent content or ask for it. The coordinator must include the complete findings in the prompt.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why is a well-written prose summary of the findings still a poor handoff?
+
+It drops the metadata. Claims can no longer be tied to a document, URL or page, so the final report cannot cite them and a reader cannot verify them. A structured format keeps the claim and its source together.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Name one thing that should stay explicit even in a goal-based coordinator prompt.
+
+Hard constraints such as the output format the next stage parses, sources that must not be used, or limits on scope. Goals and quality criteria replace the prescribed route, not the requirements.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="context"}
+:::

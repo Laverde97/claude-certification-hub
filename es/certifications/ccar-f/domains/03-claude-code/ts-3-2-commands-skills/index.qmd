@@ -1,0 +1,87 @@
+---
+title: "TS 3.2 · Comandos y skills propios"
+subtitle: "Dónde viven, quién los recibe, cómo los configura el frontmatter, cuándo bifurcar y cuándo una instrucción pertenece mejor a CLAUDE.md"
+description: "Unidad de aprendizaje del task statement 3.2 de CCAR-F: comandos y skills del proyecto y personales, qué nombre gana cuando dos comparten uno, el frontmatter de SKILL.md (context: fork, allowed-tools, argument-hint), aislar salida extensa, variantes personales con un nombre distinto, elegir entre un skill y CLAUDE.md, antipatrones, síntomas de fallo, código, ejercicios y once preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 3 · 20 %]{.cch-pill} [Guía v1.1, p. 13]{.cch-pill} [≈ 2,3 horas]{.cch-pill} [Se apoya en el TS 3.1, el TS 1.3 y el TS 2.3]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Un comando o *skill* (una capacidad empaquetada que Claude Code ejecuta bajo demanda) personalizado convierte un prompt que una persona perfeccionó en algo que todo el equipo puede ejecutar. También es un lugar fácil para cometer errores silenciosos, porque el archivo funciona para su autor y los problemas aparecen después, en las sesiones de otras personas o en un contexto que ha crecido demasiado.
+
+- **El comando que solo tienes tú.** Lo escribiste en tu directorio personal y funciona siempre. Un compañero te lo pide, y nada en el repositorio lo lleva.
+- **El skill que oculta a otro.** Creas un skill personal con el mismo nombre que el del equipo, y desde ese momento ejecutas tu versión sin notarlo. Tus resultados se alejan de los de todos los demás.
+- **El análisis que inunda la sesión.** Un skill lee cuarenta archivos e imprime todo en tu conversación. Veinte minutos después el contexto está lleno de salida que ya no necesitas.
+- **La bifurcación que olvida.** Bifurcas un skill para mantener la salida fuera de la sesión, y responde «¿qué regresión?» porque nunca vio la conversación.
+- **La lista de herramientas que no hace lo que pensabas.** Una lista de herramientas en el frontmatter se lee como un candado, y luego se ejecuta algo que no figuraba.
+- **El flujo de trabajo que vive en CLAUDE.md.** Un procedimiento de lanzamiento de veinte pasos se carga en toda sesión, incluso en las que nadie está lanzando nada.
+
+Esta unidad enseña el **criterio** detrás de esas elecciones, con un pequeño registro en memoria, un validador de *frontmatter* (el bloque de encabezado de un archivo), un simulador de bifurcación y un selector que puedes ejecutar. Dónde pertenece una instrucción es el tema del [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading), y lo que recibe un subagente se explica en el [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+Dos puntos difieren de la redacción de la guía. Ambos están registrados, y en los dos la unidad enseña la respuesta de la guía para el examen y rotula la documentación actual (consultada el 2026-11-29).
+
+- **Comandos y skills (X-02).** La guía describe comandos del proyecto en `.claude/commands/` y comandos de usuario en `~/.claude/commands/`, además de skills en `.claude/skills/`. La documentación actual dice que los comandos personalizados **se fusionaron en los skills**, que un archivo en `.claude/commands/` «es el formato más antiguo y sigue funcionando», y que **un skill gana a un archivo de comando del mismo nombre**. Documenta los skills personales en `~/.claude/skills/` y **no menciona `~/.claude/commands/`** en las páginas consultadas; ese punto está pendiente. Véase la [página 1](01-commands-and-skills.qmd#locations).
+- **`allowed-tools` (X-17).** La guía dice que **restringe** las herramientas disponibles mientras se ejecuta el skill. La documentación actual dice que **preaprueba** las herramientas listadas para el turno que invoca y **no** restringe las demás; restringen `disallowed-tools` y las reglas de permisos. Esta lectura se confirmó textualmente en la página de documentación. Véase la [página 1](01-commands-and-skills.qmd#allowed-tools).
+
+El **registro, el validador, el simulador de bifurcación y el selector** son modelos didácticos. Las reglas documentadas se reproducen; todo lo demás se rotula como decisión didáctica donde aparece.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-3.2"}
+1. Decir dónde viven los comandos y skills del proyecto y los personales, quién recibe cada uno y qué nombre gana cuando dos comparten uno.
+2. Leer y escribir los campos del frontmatter de SKILL.md que nombra la guía (`context: fork`, `allowed-tools`, `argument-hint`) y explicar los demás campos hasta donde lo respalda la documentación.
+3. Explicar qué hace `allowed-tools` en la guía y en la documentación actual, y elegir el ajuste que de verdad restringe una herramienta.
+4. Usar `argument-hint` y los marcadores `$ARGUMENTS` y `$0` para que un skill invocado sin argumentos le diga al desarrollador qué debe dar.
+5. Decidir cuándo ayuda `context: fork` (salida extensa o exploratoria) y cuándo perjudica (el skill necesita la conversación), y decir qué no ahorra.
+6. Elegir entre un skill y CLAUDE.md, entre ubicación de equipo y personal, y crear una variante personal con un nombre distinto.
+7. Reconocer los antipatrones y los síntomas de fallo de los comandos y skills y dar la corrección y la comprobación de cada uno.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Qué archivo de memoria se carga dónde, y que compartir depende de la ubicación del archivo | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#levels) |
+| Qué recibe un subagente y qué no | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) |
+| La diferencia entre preaprobar una herramienta y restringirla, para el `allowed_tools` del SDK | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#allowed-tools) y [TS 2.3](../../02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.qmd) |
+| Python 3.10+ y manejo básico de cadenas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 3.2 (guía p. 13), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un archivo de comando puede vivir con el proyecto, donde el control de versiones lo lleva a todos los compañeros, o en tu propio directorio personal, donde es solo tuyo | [Dónde viven](01-commands-and-skills.qmd#locations) | 1 | Básico 1, Intermedio 1 | 142, 150, 151 |
+| K2 | Un skill es un archivo SKILL.md cuyo bloque de encabezado configura cómo se ejecuta, incluido si se bifurca, qué herramientas lista y qué argumento sugiere | [El frontmatter](01-commands-and-skills.qmd#frontmatter) | 2 | Intermedio 2 | 146, 147, 148 |
+| K3 | Un skill puede ejecutarse en un contexto de subagente aparte para que lo que produce se quede fuera de la conversación principal | [context: fork](02-fork-and-judgement.qmd#fork) | 3 | Intermedio 3 | 144, 145, 152 |
+| K4 | Puedes hacer tu propia variante de un skill del equipo en tu directorio personal de skills, con un nombre distinto, para que los compañeros no se vean afectados | [Variantes personales](02-fork-and-judgement.qmd#personal-variants) | 4 | Intermedio 4, Avanzado 1 | 143, 151 |
+| S1 | Poner un comando que todo el equipo necesita en el directorio de comandos del proyecto y dejar que el control de versiones lo distribuya | [Comandos del proyecto](01-commands-and-skills.qmd#project-commands) | 1 | Básico 1 | 142 |
+| S2 | Bifurcar los skills con trabajo extenso o exploratorio, para que no sature la sesión principal | [Cuándo bifurcar](02-fork-and-judgement.qmd#fork) | 3 | Intermedio 3 | 144, 152 |
+| S3 | Usar el encabezado del skill para acotar las herramientas de las que dispone mientras corre, de modo que no pueda causar daños | [allowed-tools](01-commands-and-skills.qmd#allowed-tools) | 2 | Intermedio 2, Avanzado 1 | 147, 148 |
+| S4 | Dar al skill una pista sobre sus parámetros, para que a un desarrollador que lo invoca sin nada se le indique lo que falta | [argument-hint](01-commands-and-skills.qmd#arguments) | 2 | Intermedio 2 | 146 |
+| S5 | Decidir entre un skill, para un flujo de trabajo que alguien inicia bajo demanda, y CLAUDE.md, para estándares que siempre deben estar en el contexto | [Skill o CLAUDE.md](02-fork-and-judgement.qmd#skill-or-claude-md) | 4 | Básico 2, Avanzado 1 | 149 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.2"}
+1. [Comandos y skills: dónde viven y cómo se configuran](01-commands-and-skills.qmd)
+2. [Bifurcación, variantes personales y elección entre un skill y CLAUDE.md](02-fork-and-judgement.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Rótulos de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*guide-backed*). La fusión de los comandos en los skills, la precedencia entre niveles, los campos del frontmatter, el significado de `allowed-tools`, el comportamiento de `context: fork` y `agent`, `argument-hint` como pista de autocompletado y la carga de descripciones y cuerpos vienen de la documentación actual de los skills de Claude Code (*docs-backed*, con fechas en cada página; la semántica de `allowed-tools` se confirmó textualmente, y algunos otros detalles del frontmatter vienen de un resumen de la página y están marcados). El criterio sobre ubicación de equipo frente a personal, bifurcación, skill frente a CLAUDE.md, antipatrones y síntomas es una **explicación original**. El registro, el validador, el simulador de bifurcación, el selector y todos los conteos del código son modelos didácticos.

@@ -1,0 +1,283 @@
+---
+title: "5 · Practice and assessment"
+subtitle: "TS 1.1 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, 14 original practice questions, flashcards, glossary, mastery checklist and references for TS 1.1."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Try each exercise before opening its solution. Exercise identifiers (Basic 1, …) match the traceability table on the [unit page](index.qmd#exam-scope).
+
+### Basic 1 — Trace a transcript {#ex-basic-1}
+
+The following log comes from a support agent. For each model call, use the logged `stop_reason` (never the content) to state what the loop must do next, and how many messages the history contains afterwards.
+
+```text
+call 1 → stop=tool_use  content: [text "Checking…", tool_use id=toolu_A get_customer]
+call 2 → stop=tool_use  content: [tool_use id=toolu_B list_orders, tool_use id=toolu_C get_order_status]
+call 3 → stop=end_turn  content: [text "Your order shipped on 2026-11-20."]
+```
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+| Call | `stop_reason` | Next action | History after the loop step |
+|---|---|---|---|
+| 1 | `tool_use`: the text is only a preamble | Run `get_customer`; append the assistant turn and one user turn with the `tool_result` for `toolu_A` | 3 messages (user, assistant, user) |
+| 2 | `tool_use` (two parallel calls) | Run both tools; append the assistant turn and **one** user turn with two results (`toolu_B`, `toolu_C`), results first | 5 messages |
+| 3 | `end_turn` | Return the text as the final answer | 6 messages (the final assistant turn is appended) |
+
+The common mistakes are to stop at call 1 because it contains text, and to answer call 2's tools in two separate user messages. Note also that a text-only response is not necessarily `end_turn`: it could be `max_tokens` or `refusal`. Always act on `stop_reason`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Find the history bug {#ex-basic-2}
+
+```python
+while True:
+    response = client.messages.create(model=MODEL, max_tokens=16000, tools=TOOLS,
+                                      messages=[{"role": "user", "content": question}])
+    if response.stop_reason == "end_turn":
+        return response.content[0].text
+    for block in response.content:
+        if block.type == "tool_use":
+            run(block)
+```
+
+Why does this agent call the same tool forever? Fix it.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Every request contains only the original question. The tool results are never sent back, so the model never learns anything new and asks for the same tool again. The loop must keep a `messages` list, append the assistant turn (all of `response.content`) and then a user turn with one `tool_result` per `tool_use`:
+
+```python
+messages = [{"role": "user", "content": question}]
+while True:
+    response = client.messages.create(model=MODEL, max_tokens=16000, tools=TOOLS, messages=messages)
+    messages.append({"role": "assistant", "content": response.content})
+    if response.stop_reason == "end_turn":
+        return "".join(b.text for b in response.content if b.type == "text")
+    if response.stop_reason != "tool_use":
+        raise RuntimeError(f"Unhandled stop_reason: {response.stop_reason}")  # max_tokens, refusal, …
+    results = [{"type": "tool_result", "tool_use_id": b.id, "content": run(b)}
+               for b in response.content if b.type == "tool_use"]
+    messages.append({"role": "user", "content": results})
+```
+
+The explicit check matters. Without it, a `max_tokens` or `refusal` response would fall through and send an empty list of results. Note also that `response.content[0].text` is fragile, because the first block is not necessarily text. Join the text blocks instead.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Extend Example 1 {#ex-int-1}
+
+Starting from `ex1_basic_loop.py`, add a second tool (`get_shipment`). Make the loop:
+
+a. execute parallel calls and return their results together;
+b. convert tool exceptions into `is_error` results;
+c. raise a clear error on any `stop_reason` other than `tool_use` or `end_turn`.
+
+Write a mock script with a parallel turn, and a test that checks the second request contains both results in one message.
+
+::: {.callout-tip collapse="true"}
+## Solution outline
+
+- Build a `REGISTRY = {"get_order_status": ..., "get_shipment": ...}` and an `execute(block)` that returns `{"type": "tool_result", "tool_use_id": block.id, "content": ...}`. Put the call in `try/except`, and on failure return `"is_error": True` with a useful message (compare with Example 3).
+- Answer the parallel turn with `messages.append({"role": "user", "content": [execute(b) for b in tool_blocks]})`.
+- The test checks the second recorded request: `[b["tool_use_id"] for b in client.requests[1]["messages"][-1]["content"]] == ["toolu_x", "toolu_y"]`. The mock already rejects any other shape.
+- The reference behaviour is in `ex2_multi_tool.py` and `ex3_error_handling.py`, and the tests are in `tests/unit/test_ts11_code.py`.
+
+Reference snippet for (a) and (b):
+
+```python
+def execute(block):
+    base = {"type": "tool_result", "tool_use_id": block.id}
+    try:
+        return {**base, "content": json.dumps(REGISTRY[block.name](**block.input))}
+    except Exception as exc:                       # never let a tool crash the loop
+        return {**base, "is_error": True, "content": f"{block.name} failed: {exc}"}
+
+calls = [b for b in response.content if b.type == "tool_use"]
+messages.append({"role": "user", "content": [execute(b) for b in calls]})  # one turn, all results
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Choose the control style {#ex-int-2}
+
+For each case, choose a model-driven loop, a fixed workflow or a hybrid, and justify the choice in two sentences.
+
+1. Generating release notes from merged pull requests, always in the same four sections.
+2. Answering "why did last night's deploy fail?" from logs, configs and recent commits.
+3. Processing refund requests: understand the request freely, but never refund without a verified customer id.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Fixed workflow.** The steps and the output structure are known. Use the model to write each section inside a fixed sequence. Autonomy would add variance without benefit.
+2. **Model-driven loop.** The investigation path depends on what each log or commit reveals and cannot be enumerated in advance.
+3. **Hybrid.** Use a model-driven loop for understanding and investigation, plus a deterministic gate in code that blocks the refund tool until identity is verified. Prompt instructions alone cannot guarantee that order (TS 1.4).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-int-2"}
+:::
+
+### Advanced 1 — Repair an anti-pattern loop {#ex-adv-1}
+
+A colleague's loop is `for i in range(5): ... if "FINAL" in text: break` and it returns `text` at the end. Rewrite it so that:
+
+- termination comes from `stop_reason`;
+- a budget of 25 model calls and 120 seconds exists only as a safeguard;
+- when the safeguard trips, the result is `{"status": "needs_human", "transcript": messages}`;
+- tests prove each behaviour with scripted runs (healthy, runaway, slow).
+
+::: {.callout-tip collapse="true"}
+## Solution outline
+
+Use `AgentLoop` from Example 4 as the reference:
+
+- the `while True` loop checks `_safeguard_tripped(...)` before each call;
+- `end_turn` returns `completed`;
+- `tool_use` executes and continues;
+- other stop reasons return explicit statuses.
+
+Inject a fake clock to test the time limit deterministically (`FakeClock` advances one second per reading), and use a script of repeated `tool_use` turns for the runaway case. The tests `test_ex4_safeguards_escalate_instead_of_pretending_success` and `test_ex4_wall_clock_and_tool_timeout` show the pattern. The essential point is that **no branch returns partial text as a success**.
+
+Reference snippet for the core of the loop:
+
+```python
+started, calls = clock(), 0
+while True:
+    if calls >= 25 or clock() - started >= 120:          # safeguard, checked before spending more
+        return {"status": "needs_human", "transcript": messages}
+    response = client.messages.create(model=MODEL, max_tokens=16000, tools=TOOLS, messages=messages)
+    calls += 1
+    messages.append({"role": "assistant", "content": response.content})
+    if response.stop_reason == "end_turn":                # the only successful ending
+        return {"status": "completed", "text": text_of(response), "transcript": messages}
+    if response.stop_reason == "tool_use":
+        messages.append({"role": "user", "content": [execute(b) for b in tool_blocks(response)]})
+        continue
+    return {"status": "needs_human", "reason": response.stop_reason, "transcript": messages}
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Diagnose from a trace {#ex-adv-2}
+
+A production trace shows, for one conversation:
+
+```text
+n=1 stop=tool_use tools=[search_kb]
+n=2 stop=tool_use tools=[search_kb]
+n=3 stop=tool_use tools=[search_kb]   … identical input each time
+n=25 safeguard: model-call budget reached
+```
+
+List three hypotheses in order of likelihood, the evidence that would confirm each, and the fix.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **The results never reach the model.** `messages` is rebuilt from the original question on every iteration, so neither the `tool_use` nor its `tool_result` is ever sent back. Unpaired results would instead produce an HTTP 400, not a silent repeat. *Evidence:* the recorded request at n=2 contains only the user question. *Fix:* append the assistant turn and the results every iteration.
+2. **The tool returns an error disguised as an empty success**, so the model keeps retrying. *Evidence:* the `tool_result` content is empty with no `is_error`. *Fix:* return `is_error` with an explanation, or distinguish "no matches" from a failure.
+3. **The tool cannot answer the question**, and the model has no other option or instruction. *Evidence:* the results are present and valid but irrelevant. *Fix:* give the model an escalation path, improve the tool description (TS 2.1), or add the missing tool.
+
+In all cases the safeguard did its job: it stopped the spend and kept the transcript for the investigation.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: an order-desk agent {#integrative}
+
+**Brief.** Build a small agent for *Brisa Outdoor Co.* that answers "What is happening with my orders?" for any customer in `data/store.json`.
+
+**Requirements**
+
+1. Four tools: `get_customer`, `list_orders`, `get_order_status`, `get_shipment` (reuse `tools.py`).
+2. A manual loop driven by `stop_reason`, with parallel-call support and `is_error` results.
+3. Safeguards: 15 model calls, 60 seconds and 5 seconds per tool, ending in `needs_human` with the transcript.
+4. A structured trace event per iteration and per tool call.
+5. Three mock scripts and tests:
+   - a customer with two orders, one of which has shipped;
+   - an unknown email;
+   - a runaway model that never finishes.
+
+**Deliverables:** the loop module, the mock scripts, tests that pass offline, and a one-paragraph design note. The note explains why the control flow is model-driven here and which safeguard values you chose and why.
+
+**Self-assessment rubric**
+
+| Criterion | Meets the standard when… |
+|---|---|
+| Control flow | Only `end_turn` ends a run successfully; every other outcome has an explicit status |
+| Protocol | Every `tool_use` is answered once, by id, in one user message, with results first |
+| Robustness | No exception escapes the loop; tool failures reach the model as `is_error` |
+| Safeguards | Each limit is tested; tripping one never produces a "completed" result |
+| Evidence | Tests run offline and deterministically; the design note justifies the choices |
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-1.1"}
+:::
+
+## Practice questions {#practice-questions}
+
+Fourteen original questions on TS 1.1 in realistic scenarios. They are written for this platform and are not taken from the exam guide. Each question explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** to see the translation; your answers are shared with the Spanish version of this page.
+
+::: {data-cch="practice-set" data-ts="ts-1.1"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+Spaced repetition with Leitner boxes: rate each card, and it returns after 0, 1, 3, 7 or 14 days. The deck mixes term cards with **scenario cards** that ask what the loop should do in a given situation.
+
+::: {data-cch="flashcards" data-ts="ts-1.1"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.1" data-unit="ts-1.1"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 1.1 when you can, without notes:
+
+- explain why the Messages API needs a loop at all (statelessness; results do not exist until your code runs the tools);
+- write the loop from memory, including history handling and one user message of results per iteration;
+- state what `tool_use` and `end_turn` require (the exam's focus) and, as complementary production knowledge, how to handle the other five `stop_reason` values;
+- name the three termination anti-patterns and show the concrete failure each one causes;
+- explain the difference between a termination condition and a safeguard, and design both;
+- choose between model-driven and pre-configured control for a new case and defend the trade-off;
+- diagnose a looping or stalled agent from its trace.
+
+## References {#references}
+
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.1, p. 5 | Official exam guide | Knowledge K1–K3, skills S1–S3, exam scope | 2026-11-25 |
+| [Handling stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons) | Official documentation | The seven `stop_reason` values; handling `max_tokens` and `pause_turn` | 2026-11-25 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Official documentation | `tool_use` and `tool_result` shapes, `is_error`, ordering rules | 2026-11-25 |
+| [Parallel tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use) | Official documentation | Returning all results in one user message | 2026-11-25 |
+| [Tool runner](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner) | Official documentation | Beta SDK loop helper (complementary) | 2026-11-25 |
+| [Building with extended/adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/thinking) | Official documentation | Thinking on by default on Claude Opus 5.5 and Haiku 5.5; thinking blocks passed back unchanged | 2026-11-25 |
+| [Models overview](https://platform.claude.com/docs/en/models/overview) | Official documentation | Model id used in the examples | 2026-11-25 |
+| [anthropic on PyPI](https://pypi.org/project/anthropic/) | Package index | SDK version 2.14.0 used for type validation | 2026-11-25 |
+
+Content basis: the explanations, examples, exercises and questions on these pages are **original**. The guide defines the scope, and the documentation backs the technical details listed above.
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="practice"}
+:::

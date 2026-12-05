@@ -1,0 +1,115 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 1.5 · A hook runtime, a normalisation hook, a blocking hook and three runnable failure modes, all offline"
+description: "Python teaching model of Agent SDK hooks: PostToolUse normalisation of two MCP sources, PreToolUse blocking with a redirect, a hook versus a prompt, and hook failure modes, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Models | Model turns are **scripted** (the mock client from TS 1.1); no model calls |
+| Data | Two synthetic MCP servers (`ts_1_5/data/mcp_records.json`) and a refund limit of 500 |
+| Tests | `uv run pytest tests/unit/test_ts15_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_5.ex1_normalise_results
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+`hooks.py` is a **teaching model**: the shapes (`HookMatcher`, the callback signature, `hookSpecificOutput`, `permissionDecision`, `updatedToolOutput`, deny priority, fail open by default and `on_failure="block"`) mirror the Agent SDK, but it is not the SDK. The model turns are scripted. The tests prove structure: a denied call is never executed, normalised output has one shape, a plain-string matcher matches nothing and deny wins. Example 3's prompt-only run is one scripted run, not a measured failure rate.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: hooks.py (the shared module)
+
+{{< include /_generated/code/ccar_f/ts_1_5/hooks.md >}}
+:::
+
+## Example 1 — normalise MCP results {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex1_normalise_results.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex1_normalise_results.md >}}
+
+**What to notice:**
+
+- Without the hook the model sees two conventions for one order: `created` is `1774003200` and `status` is `3` on one side, `shipped_at` has an `-05:00` offset and `state` is `IN_TRANSIT` on the other.
+- With the hook on `"^mcp__"`, both results use UTC ISO 8601 and a `status` name: `2026-03-20T10:40:00+00:00` and `shipped`, `2026-03-21T19:05:00+00:00` and `in_transit`.
+- `total_cents: 18000` becomes `total: 180.0`, and `state` is renamed `status`.
+- The tools are unchanged; the hook returns `updatedToolOutput`, so only what the model sees differs.
+
+## Example 2 — block and redirect {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex2_block_and_redirect.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex2_block_and_redirect.md >}}
+
+**What to notice:**
+
+- For 950.00 the refund call is `denied by hook` and `executed` contains only `escalate_to_human`: the refund never ran.
+- The model received the denial reason in the tool result, and its next scripted turn calls `escalate_to_human`.
+- For 180.00 the hook returns `{}` and the refund executes normally. The hook fails closed: a missing, renamed or non-numeric amount is denied with a reason, never treated as 0.
+- The matcher is the exact tool name `mcp__payments__process_refund`, which is correct here; Example 4 shows what happens when it is not.
+
+## Example 3 — a hook versus a prompt {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex3_hook_vs_prompt.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex3_hook_vs_prompt.md >}}
+
+**What to notice:**
+
+- The policy sentence is in the request in both runs, and in both runs the scripted model asks for 950.00.
+- Prompt only: `refund executed: True`, trace `['ok']`. Nothing in code looked at the call.
+- With the hook: `refund executed: False`, trace `['denied by hook']`.
+- It is one scripted run. It shows what each mechanism guarantees structurally; it does not estimate how often a real model would ignore the sentence.
+
+## Example 4 — when a hook is not a guarantee {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex4_failure_modes.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex4_failure_modes.md >}}
+
+**What to notice:**
+
+- A: the buggy hook raises `KeyError`. By default the refund is `executed` (fail open); with `on_failure='block'` it is `blocked`.
+- B: the matcher `'mcp__payments'` is a plain string, so it is an exact name and the refund is `executed`; `'^mcp__payments__'` is a regular expression and the refund is `blocked`.
+- C: one hook allows and another denies in the same matcher, and the result is `blocked`: deny has priority.
+- The lesson is not that hooks are weak. It is that a guarantee needs a correct matcher, a fail-closed policy and tests against the real tool names.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1, which part of the pipeline changed: the tool or what the model sees?
+
+What the model sees. The tools return the same raw records; the PostToolUse hook returns `updatedToolOutput`.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. How would you test that a denied call never executes?
+
+Run the denied call and assert that the tool name is absent from `agent.executed` and that the result is an error carrying the reason, as the tests do.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What do these examples not tell you?
+
+How often a real model requests a violating call, and how the real SDK behaves in every version. The model turns are scripted and `hooks.py` is a teaching model whose shapes mirror the SDK.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="implementation"}
+:::

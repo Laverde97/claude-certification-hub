@@ -1,0 +1,161 @@
+---
+title: "2 · El subagente Explore, el presupuesto de contexto, el flujo combinado, los antipatrones y el diagnóstico"
+subtitle: "TS 3.4 · Mantener el descubrimiento voluminoso fuera de la conversación principal, el presupuesto de una tarea de varias fases, Explore y luego planificar y luego ejecutar, los antipatrones de cada elección y los síntomas que los revelan"
+description: "El subagente integrado Explore y lo que devuelve, un presupuesto de contexto de una tarea de varias fases con descubrimiento en línea y delegado, el flujo combinado de Explore, modo de planificación y ejecución directa, antipatrones con sus arreglos, síntomas de fallo y diagnóstico."
+body-classes: cch-unit
+---
+
+## El subagente Explore {#explore}
+
+El descubrimiento es la fase de lectura de una tarea: hallar los archivos, seguir las llamadas, reunir lo que existe. Es **voluminoso**, porque la parte útil (un mapa de lo que importa) es una pequeña fracción de lo que hay que leer para construirlo. Claude Code tiene una forma integrada de hacer esa lectura en otro lugar: el *Explore subagent* o subagente Explore.
+
+Comportamiento documentado (D-24, consultada el 2026-11-29):
+
+- Explore es un **agente rápido de solo lectura** optimizado para buscar y analizar bases de código. Sus herramientas Write y Edit están denegadas.
+- Su **exhaustividad** (*thoroughness*) se elige en cada petición: `quick`, `medium` o `very thorough`.
+- **Empieza sin `CLAUDE.md`**, así que no conoce las convenciones escritas del proyecto a menos que la tarea que le das las indique.
+- Un subagente trabaja en **su propia ventana de contexto** y **devuelve solo su resumen**. Lo que leyó no entra en la conversación principal.
+- El subagente integrado **Plan** es un agente de investigación que se usa durante el modo de planificación: Claude le delega la investigación mientras planifica, de modo que la salida de la exploración queda en una ventana de contexto aparte. Es un detalle de la documentación que la guía no cubre (complementario). No cambia la regla para todo lo demás: los archivos que Claude mismo lee en la conversación principal, en modo de planificación o no, siguen llenando esa conversación.
+
+*Rótulo: respaldado por la guía en el uso de Explore para aislar el descubrimiento voluminoso y devolver resúmenes (guía p. 14); respaldado por la documentación en lo de solo lectura, los niveles de exhaustividad, empezar sin `CLAUDE.md` y el subagente Plan (D-24).*
+
+El mecanismo es el que viste en el [TS 1.2, aislamiento de contexto](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation): un subagente compra aislamiento, y el precio es que **quien lo invoca solo conoce lo que él devuelve**. El [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) explica por qué quien invoca debe pasar contexto explícito. Ambos aplican aquí: el *prompt* (texto de instrucciones que se da al modelo) de delegación debe indicar la pregunta, las convenciones que el subagente debe respetar (no tiene `CLAUDE.md`) y la forma de la respuesta que se quiere (rutas, conteos, preguntas sin resolver). Un *skill* que se ejecuta en un contexto bifurcado sigue la misma lógica ([TS 3.2, `context: fork`](../ts-3-2-commands-skills/02-fork-and-judgement.qmd#fork)).
+
+::: {.callout-warning}
+## Lo que el resumen deja fuera
+
+Un resumen es un informe **con pérdidas**. Si Explore informa que «47 archivos usan el registrador antiguo», la conversación principal no puede ver el 48.º que la búsqueda no encontró. Pide rutas y conteos para que el plan pueda comprobarse, trata el resumen como evidencia que se verifica (una revisión puntual de dos archivos cuesta poco) y pide **preguntas abiertas** además de hallazgos.
+:::
+
+## Gastar el presupuesto de contexto {#context-budget}
+
+La tercera habilidad de la guía es usar Explore para el descubrimiento voluminoso en tareas de varias fases, de modo que la ventana de contexto no se agote (guía p. 14). El *agotamiento del contexto* es el punto en que la conversación ya no tiene espacio para lo que la tarea aún necesita, de modo que las decisiones anteriores se desplazan. El Ejemplo 3 simula una tarea de cuatro fases en una ventana inventada de 100.000 tokens (un número didáctico). La fase de descubrimiento lee 40 archivos; las demás son más pequeñas.
+
+```text
+== everything in the main conversation
+  discovery: read 40 files and the search results         +84,000  total  90,000 of 100,000  ok
+  design: decide the approach                             + 8,000  total  98,000 of 100,000  ok
+  implementation: edits and their results                 +30,000  total 128,000 of 100,000  exhausted
+  the main context ran out before the task finished
+== discovery delegated to an Explore-style subagent
+  discovery, delegated: prompt and summary only           + 3,000  total   9,000 of 100,000  ok
+  design: decide the approach                             + 8,000  total  17,000 of 100,000  ok
+  implementation: edits and their results                 +30,000  total  47,000 of 100,000  ok
+  verification: test output                               +15,000  total  62,000 of 100,000  ok
+  finished with 38,000 tokens to spare
+== the subagent's own context for the same reading: 84,500 of 100,000 (ok); none of it reaches the main context
+== a subagent that returns far too much (60,000 tokens of raw dump instead of a summary)
+  discovery, delegated: prompt and summary only           +60,500  total  66,500 of 100,000  ok
+  design: decide the approach                             + 8,000  total  74,500 of 100,000  ok
+  implementation: edits and their results                 +30,000  total 104,500 of 100,000  exhausted
+```
+
+*Salida real del Ejemplo 3.* Las salidas conservan el formato numérico del programa (84,000), mientras que el texto usa el formato es-CO (84.000). Tres lecturas:
+
+1. **El fallo está en la tercera fase, no en la primera.** El descubrimiento cabe (90.000 de 100.000), así que nada parece ir mal cuando termina. La tarea muere cuando la implementación necesita un espacio que el descubrimiento ya usó. El síntoma aparece tarde, y por eso el costo es fácil de pasar por alto.
+2. **Delegar cambia la aritmética.** El subagente lee los mismos 84.000 tokens en su propia ventana, y la conversación principal paga solo el *prompt* y el resumen (3.000). La tarea termina con 38.000 tokens de margen.
+3. **Un resumen que es un volcado devuelve el ahorro.** El sentido del subagente es el *resumen*. Un informe que repite lo que leyó recrea el problema, por eso se piden rutas, conteos y conclusiones, no contenidos.
+
+*Rótulo: los dos hechos documentados (ventana de contexto propia, solo el resumen) están respaldados por la documentación; la ventana, los tamaños de las fases y los tamaños del resumen son decisiones didácticas.*
+
+**Cuándo no vale la pena delegar.** Un subagente tiene un costo: un *prompt* que escribir, un resumen que leer y la pérdida de lo que vio y no informó. Para una pregunta que se responde abriendo dos archivos, léelos directamente. Delega cuando la lectura es **amplia** (muchos archivos, muchos resultados de búsqueda) y lo que necesitas de ella es **poco**.
+
+## El flujo combinado {#workflow}
+
+Las tres herramientas encajan, y los casos de la guía sugieren el orden: Explore para el descubrimiento, el modo de planificación para la decisión, la ejecución directa para los pasos pequeños que produce el plan. El Ejemplo 4 ejecuta la secuencia para una migración inventada de registro en 47 archivos.
+
+```text
+== 1. Explore subagent (read-only), thoroughness medium
+  api handlers        12 files  same call shape, mechanical
+  background jobs      9 files  log inside retry loops, check carefully
+  shared utilities     6 files  wrapped by a helper, change the helper
+  tests               20 files  assert on log text, update the assertions
+  summary returned to the main context: 2,500 tokens for 47 files
+== 2. plan mode
+  read           the summary                allowed
+  shell-explore  grep for the old logger    allowed
+  edit           api/orders.py              denied
+  write-plan     migration plan             allowed
+  plan written: 9 steps of at most 6 files
+  plan approved
+== 3. direct execution of each step
+  api handlers (1/2)         -> direct execution
+  ...
+  tests (4/4)                -> direct execution
+  edits allowed after approval: 9
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Las tres etapas responden a preguntas distintas:
+
+| Etapa | Pregunta | Resultado |
+|---|---|---|
+| Explore | ¿Qué existe y dónde? | Un resumen, en el contexto principal |
+| Modo de planificación | ¿Cuál es el enfoque y en qué orden? | Un plan revisado y aprobado |
+| Ejecución directa | Haz este paso | Un *diff* pequeño y una comprobación |
+
+Dos detalles importan. **La edición en modo de planificación se deniega** hasta que se apruebe el plan, que es el comportamiento documentado. Y **cada paso del plan es ejecución directa**: la migración completa es trabajo de modo de planificación (el clasificador lo recomienda), pero un paso de seis archivos con un enfoque y un alcance claro puntúa bajo, y las pruebas afirman que los nueve pasos lo hacen. Planificar fue lo que convirtió una tarea grande e incierta en una serie de tareas pequeñas y bien delimitadas.
+
+## Antipatrones y sus arreglos {#anti-patterns}
+
+| Antipatrón | Por qué perjudica | Arreglo | Comprobación |
+|---|---|---|---|
+| **Ejecución directa en una migración ambigua** | Las primeras ediciones fijan un enfoque que nadie comparó; uno equivocado se descubre tras muchos archivos | Planificar primero; fijar el enfoque con una muestra | El plan nombra el enfoque y por qué |
+| **Modo de planificación para una corrección de una línea** | Un paso y una revisión que no quitan ningún riesgo; la gente aprende a aprobar planes sin leerlos | Ejecución directa; el *diff* es la revisión | La causa, el lugar y la corrección se conocen |
+| **Descubrimiento voluminoso leído en la conversación principal** (en modo de planificación o no) | Las lecturas hechas en la conversación principal la llenan, y el plan y el trabajo necesitan ese espacio | Delegar el descubrimiento a Explore; planificar desde su resumen | El uso de contexto tras el descubrimiento es pequeño |
+| **Un solo paso gigante tras el plan** | Un error a mitad es difícil de localizar y el *diff* (listado de las diferencias entre dos versiones) es demasiado grande para revisarlo | Dividir el plan en pasos de pocos archivos, cada uno con una comprobación | Cada paso tiene tamaño de ejecución directa |
+| **Confiar ciegamente en el resumen** | Un resumen omite lo que la búsqueda no encontró | Pedir rutas y preguntas abiertas; revisar por muestreo | Dos archivos del resumen coinciden con lo que afirma |
+| **Omitir las convenciones para el subagente** | Explore empieza sin `CLAUDE.md`, así que puede proponer cambios prohibidos | Indicar las restricciones en el *prompt* de delegación | El plan se comprueba contra las reglas escritas |
+| **Una regla de umbral como «planifica por encima de N archivos»** | El número es inventado; falla en ambos sentidos | Enseñar los criterios y la pregunta que hay tras cada uno | Las decisiones dan razones, no una cuenta |
+| **Aprobar un plan sin leerlo** | Se paga el costo de planificar y se pierde la protección | Leer el plan y cambiarlo | El revisor puede decir qué hará el plan |
+
+*Rótulo: explicación original, apoyada en el comportamiento documentado del modo de planificación y de Explore (D-24).*
+
+## Síntomas de fallo y diagnóstico {#symptoms}
+
+| Síntoma | Causa probable | Primera comprobación | Arreglo |
+|---|---|---|---|
+| La mitad de los archivos están editados, luego Claude encuentra una restricción y el trabajo se revierte | Ejecución directa en una tarea con varios enfoques viables | ¿Había dos diseños sobre la mesa al empezar? | Planificar primero; para rehacer, usar el modo de planificación |
+| Todo cambio pequeño empieza con un plan y la gente se queja | El modo de planificación usado por costumbre | ¿Se conocen la causa, el lugar y la corrección? | Usar la ejecución directa para esos |
+| Tarde en una tarea larga Claude contradice decisiones anteriores u olvida restricciones | Contexto saturado por descubrimiento en línea | ¿Cuánto de la conversación son lecturas de archivos en bruto? | Delegar el descubrimiento; reiniciar desde el resumen y el plan aprobado |
+| El plan recomienda ediciones que el proyecto prohíbe | El subagente no tenía `CLAUDE.md` | ¿El *prompt* indica las restricciones? | Agregarlas al *prompt* de delegación; revisar el plan |
+| El plan omite un módulo que existe | El resumen era incompleto | ¿La búsqueda cubrió ese directorio y ese patrón? | Pedir una pasada más exhaustiva (`very thorough`) o una segunda búsqueda; revisar por muestreo |
+| El plan se aprueba y el primer paso aun así sale mal | Un plan con pasos demasiado grandes para comprobarlos | ¿Cuántos archivos por paso? | Pasos más pequeños con una comprobación cada uno |
+
+*Rótulo: explicación original.*
+
+## Ideas erróneas frecuentes {#misconceptions-judgement}
+
+- **«El modo de planificación es solo para tareas grandes porque es lento».** Es para tareas en las que el enfoque está en duda. El tamaño es una evidencia de eso, no la definición.
+- **«El modo de planificación mantiene el contenido de los archivos fuera de la conversación».** Controla si se permiten ediciones. La investigación propia del modo de planificación va a la ventana separada del subagente Plan (un detalle de la documentación que la guía no cubre), pero lo que Claude mismo lee en la conversación principal se queda ahí a menos que la lectura se delegue.
+- **«Explore también puede hacer el cambio».** Es de solo lectura. La edición ocurre en la conversación principal después del plan.
+- **«Un subagente es gratis».** Cuesta un *prompt*, un resumen y lo que no informó.
+- **«La documentación dice que se planifique por encima de cierto número de archivos».** No da ningún umbral; los criterios son los de la guía.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un desarrollador debe cambiar el tiempo de espera por defecto en un archivo de configuración y actualizar su única prueba. Propone Explore, luego el modo de planificación y luego la ejecución. ¿Qué le dices?
+
+El encadenamiento es para tareas en las que el descubrimiento es voluminoso y el enfoque está abierto. Aquí el lugar se conoce, hay un solo enfoque y el *diff* es mínimo. La ejecución directa lo hace todo. Iniciar tres etapas cuesta un *prompt*, un resumen y una revisión sin reducir ningún riesgo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un equipo pide a Explore «todos los lugares donde usamos el SDK de pagos antiguo». El resumen lista 31 archivos. Un compañero halla un archivo 32, en un directorio de scripts, que el resumen no menciona. ¿Qué falló y qué cambia en la próxima delegación?
+
+El resumen era incompleto o la búsqueda no cubrió los scripts; un resumen tiene pérdidas y no puede mostrar lo que no vio. La próxima vez: indicar los directorios y patrones que hay que cubrir (incluidos los scripts), pedir rutas y conteos para poder verificar la lista, pedir preguntas abiertas y revisar por muestreo antes de fiarse del plan. Un nivel de exhaustividad mayor también puede ayudar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Plan aprobado, nueve pasos. El paso 1 toca 30 archivos. ¿Tiene tamaño de ejecución directa?
+
+No. Treinta archivos en un paso recrean el problema que el plan debía evitar: un fallo a mitad es difícil de localizar y el *diff* es difícil de revisar. Divídelo en pasos de pocos archivos, cada uno con una comprobación, como hace el Ejemplo 4 (como máximo seis archivos por paso, una decisión didáctica).
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un colega dice: «El modo de planificación mantiene limpio mi contexto, así que hago el descubrimiento en modo de planificación y me ahorro el subagente». ¿Es correcto?
+
+No de forma segura. El modo de planificación bloquea las ediciones del código fuente, y la documentación dice que su investigación se delega en el subagente Plan, en una ventana de contexto aparte, pero es un detalle que la guía no cubre, y los archivos que Claude mismo lee en la conversación principal siguen llenándola. La herramienta de la guía para mantener fuera el descubrimiento voluminoso es el subagente Explore, y el plan puede escribirse entonces a partir de su resumen.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="explore"}
+:::

@@ -1,0 +1,110 @@
+---
+title: "1 · Reintento con retroalimentación"
+subtitle: "TS 4.4 · Dos clases de error, la petición de seguimiento, dónde se detienen los reintentos y cómo clasificar los fallos"
+description: "En qué se diferencian los errores semánticos de los errores de sintaxis de esquema, cómo construir una petición de seguimiento con el documento, la extracción fallida y los errores específicos, por qué otro intento no puede corregir algunos fallos y cómo clasificarlos antes de gastar una llamada."
+body-classes: cch-unit
+---
+
+## Dos clases de error {#error-kinds}
+
+El [TS 4.3](../ts-4-3-structured-output/01-schema-contracts.qmd#semantic) presentó la distinción. Importa aquí porque las dos clases se atienden en lugares distintos.
+
+| Clase | Ejemplo | Quién lo elimina o lo detecta |
+|---|---|---|
+| Error de sintaxis de esquema | una salida que no se puede analizar, o que no tiene la forma declarada | el uso de herramientas con un esquema JSON lo elimina |
+| Error semántico | importes que no suman, un valor en el campo equivocado | una comprobación de tu código lo detecta; un reintento o una persona lo corrige |
+
+Un bucle de validación trata sobre todo de la segunda clase. Un error semántico llega dentro de un objeto bien formado, así que nada falla hasta que algo compara valores. Cada comprobación debe devolver un error **específico**: qué campo, qué se encontró y qué se esperaba. «Registro no válido» basta para rechazar un registro y es muy poco para corregirlo.
+
+## Redacción de la guía y documentación actual {#current-docs}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** el uso de herramientas elimina los errores de sintaxis de esquema; los errores semánticos de validación permanecen. Responde así.
+
+**En la documentación actual** (consultada 2026-12-04; discrepancia X-21), la garantía del esquema exige `strict: true` en la definición de la herramienta. Sin eso, Claude podría devolver tipos incompatibles u omitir campos obligatorios, y la documentación de salidas estructuradas dice que una negativa o una parada por `max_tokens` puede dar una salida que no cumple. Así que conserva las comprobaciones de tipo en tu validador y lee `stop_reason`. Las condiciones de la garantía se exponen en el [TS 4.3](../ts-4-3-structured-output/01-schema-contracts.qmd#current-docs).
+:::
+
+## Reintento con los errores {#feedback-retry}
+
+Un reintento que repite la petición no le da al modelo ninguna información nueva. Puede que produzca otra cosa por casualidad, pero nada lo dirige hacia el fallo. El **reintento con retroalimentación de errores** (*retry-with-error-feedback*) agrega los errores de validación específicos al *prompt* del siguiente intento, para que la corrección tenga un objetivo.
+
+Compara las dos instrucciones:
+
+- «Eso estaba mal, intenta de nuevo». ¿Mal dónde? Un segundo intento cuidadoso podría cambiar un campo que estaba bien.
+- «`issue_date`: '3 May 2026' no es YYYY-MM-DD». Un campo, lo que se encontró, lo que se quiere.
+
+Escribe los errores como escribirías un comentario de revisión a un colega: nombra el campo, cita el valor, enuncia la regla. No declares la respuesta que esperas. «El total debe ser 500» invita al modelo a producir 500 por cualquier medio; «las partidas suman 480, `stated_total` es 500» informa la observación y deja que el documento decida.
+
+## La petición de seguimiento {#follow-up}
+
+El seguimiento de la guía tiene tres partes, y cada una cumple una función distinta:
+
+1. **El documento original**, porque una corrección debe salir de la fuente y no del recuerdo de ella.
+2. **La extracción fallida**, para que el modelo vea lo que produjo y conserve lo que estaba bien.
+3. **Los errores de validación específicos**, para que sepa qué cambiar.
+
+El Ejemplo 1 prueba cuatro clases de segundo intento sobre los mismos cuatro documentos fallidos.
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex1_followup.md >}}
+
+Los ceros son una **regla del simulador**: se escribió para corregir solo cuando las tres partes están presentes. Un modelo real bien podría recuperarse con menos. El ejemplo muestra cómo es la petición completa y te da algo que ejecutar; no mide cuánto ayuda cada parte.
+
+La petición es un mensaje de usuario nuevo y autocontenido. Eso la hace independiente de la conversación anterior: quien lea el registro ve todo lo que recibió el segundo intento. Su costo es que el documento se envía de nuevo, así que los documentos largos encarecen los reintentos.
+
+El mensaje también dice que no se inventen ni se ajusten valores. Conserva una frase así y no confíes en ella: una instrucción no es una comprobación.
+
+## Dónde se detienen los reintentos {#limits}
+
+Otro intento puede reorganizar, cambiar de formato o releer lo que la petición contiene. No puede aportar lo que la petición no contiene.
+
+| Fallo | ¿La respuesta está en lo enviado? | Otro intento |
+|---|---|---|
+| Fecha en el formato equivocado | sí | probablemente ayude |
+| Valor en el campo equivocado, o un número devuelto como texto | sí | probablemente ayude |
+| Una partida omitida | sí | probablemente ayude |
+| Un valor guardado solo en otro sistema o en un archivo no adjunto | no | no ayudará |
+| El documento se contradice | tiene las dos versiones y ningún veredicto | no ayudará |
+
+Para los dos últimos, el siguiente paso está fuera del bucle: conseguir la otra fuente y enviar una petición **nueva** que la incluya, o entregar el registro a una persona. Una vez entregado el archivo que faltaba, la misma extracción deja de ser un caso sin esperanza.
+
+El Ejemplo 2 procesa ocho facturas con una política **ciega** (reintentar ante cualquier error) y una **clasificada** (reintentar solo lo que se puede corregir).
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex2_limits.md >}}
+
+La ejecución ciega con un campo que no admite nulos termina con todos los registros aceptados, lo que parece el mejor resultado y es el peor. En `A-06` el simulador inventó un número de orden de compra con la forma correcta; en `A-07` alteró una partida para que las líneas lleguen al total declarado. Los dos pasan todas las comprobaciones. Permitir *null* (la ausencia explícita de valor) quita el primer problema y no el segundo. Esas reacciones están sembradas en el simulador; lo que se traslada a la práctica es que **una comprobación que pasa tras presionar no es evidencia de que los datos estén bien**.
+
+## Clasificar antes de reintentar {#classify}
+
+La regla didáctica de `checks.py` es pequeña:
+
+- errores de tipo, formato, ubicación y aritmética: reintentar;
+- un valor faltante cuya etiqueta **sí** está en el texto: reintentar, se pasó por alto;
+- un valor faltante sin rastro en el texto: no reintentar;
+- partidas que no suman sin conflicto informado: reintentar, puede haberse omitido una línea;
+- un conflicto informado en la fuente: no reintentar, derivarlo.
+
+Trátala como un punto de partida, no como un clasificador en el que confiar en todas partes. Buscar una etiqueta falla cuando los documentos redactan las cosas de otro modo, y una marca de conflicto es en sí salida del modelo. Cuando tu código no pueda distinguirlo, permite **un** reintento informado: si vuelve el mismo error y el documento no ofrece nada nuevo, detente. Fija en todo caso un tope de intentos y registra por qué cada registro salió del bucle.
+
+Los costos y beneficios van en los dos sentidos. Una regla estricta envía registros recuperables a las personas, que son más lentas y cuestan más. Una regla laxa gasta llamadas y arriesga datos ajustados. Cuando revisar es barato y un valor erróneo es caro, como un monto de pago, inclínate por la revisión. Cuando los valores son de bajo riesgo y el volumen es alto, un intento más es razonable.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un extractor de facturas de servicios públicos reintenta con el texto escaneado y el mensaje «lectura del medidor no válida». La segunda lectura suele ser otro número equivocado. ¿Qué cambias?
+Envía también la extracción fallida, y haz específico el error: qué campo, qué valor y qué regla, por ejemplo que la lectura actual es menor que la anterior. Sin eso el intento no tiene objetivo. Si el propio texto muestra las dos lecturas en ese orden, la fuente es inconsistente y el registro debe ir a revisión.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un contrato de arrendamiento dice «condiciones de renovación según el Anexo C». El Anexo C no está adjunto y `renewal_term` vuelve como *null*. ¿El bucle debe reintentar?
+No. La información no está en la petición. Recupera el anexo y extrae de nuevo incluyéndolo, o marca el campo como pendiente de ese anexo. Reintentar solo con el contrato únicamente puede producir otro *null* o una invención.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un colega propone subir el tope de dos intentos a diez, porque algunos registros siguen fallando. ¿Qué pides primero?
+Los errores de los registros que siguen fallando. Si son valores ausentes o contradicciones, más intentos agregan costo y presión sobre los datos. Si son un mismo error de formato que se repite, corrige el *prompt* o la descripción del esquema para que el primer intento acierte. Un tope más alto solo se justifica si se demuestra que los intentos posteriores tienen éxito y que los resultados siguen coincidiendo con la fuente.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="retry"}
+:::

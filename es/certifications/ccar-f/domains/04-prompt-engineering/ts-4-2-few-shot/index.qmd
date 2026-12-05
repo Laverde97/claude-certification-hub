@@ -1,0 +1,82 @@
+---
+title: "TS 4.2 · Few-shot prompting"
+subtitle: "Enseñar con ejemplos mediante prompts few-shot · Ejemplos de formato, razonamiento para casos ambiguos, generalización, reducción de falsos positivos y extracción de documentos variados"
+description: "Unidad de aprendizaje del task statement 4.2 de CCAR-F: por qué de dos a cuatro ejemplos resueltos vuelven consistente el formato de salida de un revisor cuando las instrucciones detalladas por sí solas no lo logran, cómo los ejemplos que muestran el razonamiento para elegir una opción entre alternativas plausibles permiten que un modelo generalice a casos que nadie enumeró, cómo los ejemplos que separan patrones aceptables de problemas genuinos reducen los falsos positivos y cómo los ejemplos de estructuras documentales variadas reducen los valores nulos e inventados en la extracción. Incluye cuatro modelos simulados, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 4 · 20 %]{.cch-pill} [Guía v1.1, pp. 16–17]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en los TS 4.1 y 3.5]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Un *prompt* que describe en palabras lo que quieres deja decisiones abiertas, y un modelo las cierra de forma distinta en cada ejecución. El [TS 4.1](../ts-4-1-explicit-criteria/index.qmd) volvió explícita la instrucción misma: nombró la condición en que se informa un hallazgo y dio un ejemplo de código por nivel de severidad. Esta unidad da el paso siguiente, de una frase a un **ejemplo resuelto**. Unos pocos ejemplos bien elegidos en el *prompt* le muestran al modelo cómo se ve la salida, por cuál de dos opciones decidir cuando ambas son plausibles, qué patrones dejar en paz y cómo se ve una extracción correcta de un documento incómodo. La unidad enseña el **criterio** que hay detrás: cuántos ejemplos, cuáles, qué no deben tener en común por accidente y cuándo no hace falta ninguno.
+
+- **El formato que se desplaza.** Las instrucciones detalladas enumeran los cuatro campos de un hallazgo y la salida sigue llegando en prosa, en tabla o con un campo faltante.
+- **La petición ambigua.** Dos herramientas parecen correctas y el *prompt* no dice cuál gana ni por qué.
+- **La lista de casos.** Los ejemplos que se leen como una tabla de consulta fallan con el primer patrón que nadie enumeró.
+- **El revisor ruidoso.** Los patrones aceptables se informan junto a los problemas genuinos.
+- **El campo vacío.** Un documento pone el valor donde el extractor no miró, y el campo vuelve nulo o, peor, inventado.
+
+La unidad usa cuatro modelos pequeños que puedes ejecutar sin conexión: un revisor simulado cuyo formato de salida depende de los ejemplos de su *prompt*, un selector de herramientas que lee los ejemplos al pie de la letra o por su razonamiento, un revisor de código que aprende qué características vuelven aceptable un patrón, y un extractor que aprende dónde se esconden los valores en documentos de formas distintas. La manera de dar ejemplos dentro de Claude Code (ejemplos de entrada y salida, casos de prueba) es el [TS 3.5](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#examples); los criterios explícitos sobre los que se apoyan los ejemplos son el [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria).
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre productos
+
+Esta es una unidad de **técnica de *prompts***. Todo lo que dice la guía (los ejemplos son la manera más eficaz de obtener una salida consistente cuando las instrucciones por sí solas no bastan, los ejemplos muestran cómo manejar casos ambiguos, permiten que el modelo generalice y reducen la alucinación en la extracción) está *respaldado por la guía*. El razonamiento, los modelos y cada cifra son una *explicación original*. La unidad no afirma nada sobre cómo se comporta ningún modelo de Claude, sobre ninguna configuración de producto ni sobre ningún parámetro de API, así que no hay entrada en el registro de discrepancias. Cada cifra de conformidad, precisión, nulos e invenciones sale de un modelo simulado que puedes leer, y es una **decisión didáctica**, no una medición.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-4.2"}
+1. Explicar por qué los ejemplos resueltos vuelven más consistente la salida que las instrucciones detalladas por sí solas, y escribir de dos a cuatro ejemplos que muestren el formato exacto de salida (ubicación, problema, severidad, arreglo sugerido).
+2. Escribir ejemplos para un caso ambiguo que muestren el razonamiento para elegir una acción entre alternativas plausibles, y explicar por qué eso permite que un modelo resuelva un caso que nadie enumeró, donde una lista de casos coincidentes no lo logra.
+3. Elegir cuántos ejemplos dar y hacerlos lo bastante variados para que el modelo aprenda la regla y no un accidente de los ejemplos, como una sola severidad repetida.
+4. Escribir ejemplos que separen un patrón de código aceptable de un problema genuino para reducir los falsos positivos sin dejar de detectar problemas genuinos nuevos, y reconocer cuándo un ejemplo generaliza de más.
+5. Escribir ejemplos que muestren una extracción correcta de estructuras documentales distintas (cita en el texto frente a bibliografía, sección de metodología frente a detalle incrustado en la narrativa, medidas informales).
+6. Reducir los valores nulos e inventados en la extracción demostrando cada formato y demostrando que *null* es la respuesta correcta para un campo ausente.
+7. Juzgar cuándo bastan las instrucciones por sí solas, reconocer los antipatrones y los síntomas de fallo de los *prompts few-shot*, y decir qué cambiar.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Que un criterio que nombra una condición supera a una cualidad vaga, y que un ejemplo concreto por nivel ancla la severidad | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) y [ejemplos de severidad](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#severity) |
+| Que los ejemplos concretos de entrada y salida resuelven lo que la prosa deja abierto | [TS 3.5](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#examples) |
+| Qué es una lista de qué informar y qué omitir | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip) |
+| Precisión (la proporción de hallazgos informados que son reales) y *recall* (la proporción de problemas reales que se informan) | Definidos en el [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) |
+| Python 3.10+ y clases de datos básicas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 4.2 (todos en la p. 17 de la guía), reformulados aquí con otras palabras. La guía da el número de ejemplos como un rango, de dos a cuatro.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Cuando unas instrucciones largas siguen sin dar un resultado estable, unos pocos ejemplos terminados fijan el formato más rápido | [Por qué los ejemplos fijan el formato](01-formats-and-ambiguity.qmd#consistency) | 1 | Básico 1, Intermedio 1 | 212 |
+| K2 | Cuando el *prompt* no dice qué acción gana entre dos plausibles, un ejemplo resuelto aporta esa decisión; vale tanto para enrutar una petición como para juzgar una rama sin probar | [Mostrar el razonamiento](01-formats-and-ambiguity.qmd#ambiguous) | 2 | Intermedio 2 | 213, 216 |
+| K3 | Unos pocos ejemplos pueden trasladar el criterio a patrones que nadie enumeró, en vez de limitarse a coincidir con los casos mostrados | [Generalizar frente a coincidir](01-formats-and-ambiguity.qmd#generalise) | 2, 3 | Intermedio 2, Intermedio 3 | 214, 221, 223 (complementaria) |
+| K4 | Explicar cómo los ejemplos resueltos frenan los valores inventados cuando los documentos dan cantidades de manera informal o tienen disposiciones distintas | [Extracción de documentos variados](02-precision-and-extraction.qmd#varied-documents) | 4 | Avanzado 1 | 215, 219 |
+| S1 | Elegir unos pocos casos difíciles, entre dos y cuatro, y decir en cada uno qué hizo mejor la acción elegida que la tentadora | [Mostrar el razonamiento](01-formats-and-ambiguity.qmd#ambiguous) | 2 | Intermedio 2, Avanzado 2 | 216, 222 |
+| S2 | Fijar la forma de cada hallazgo mostrando uno con su lugar, problema, gravedad y cambio propuesto | [Por qué los ejemplos fijan el formato](01-formats-and-ambiguity.qmd#consistency) | 1 | Básico 1, Intermedio 1 | 217 |
+| S3 | Emparejar un patrón correcto con otro parecido que es un defecto, para que el modelo aprenda dónde está la frontera y no una lista, y genere menos falsos positivos | [Aceptable frente a genuino](02-precision-and-extraction.qmd#false-positives) | 3 | Intermedio 3, Avanzado 2 | 218, 221 |
+| S4 | Dar ejemplos para documentos organizados de forma distinta, como referencias citadas en el texto o listadas al final, y métodos en una sección propia o repartidos por la prosa | [Extracción de documentos variados](02-precision-and-extraction.qmd#varied-documents) | 4 | Avanzado 1 | 219 |
+| S5 | Cuando los campos obligatorios vuelven vacíos, mostrar ejemplos que encuentren el mismo dato en documentos organizados de otro modo | [Valores nulos e inventados](02-precision-and-extraction.qmd#null-fabrication) | 4 | Avanzado 1, Avanzado 2 | 220 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.2"}
+1. [Formatos y casos ambiguos: por qué los ejemplos fijan el formato, cuántos y cuán variados, mostrar el razonamiento, generalizar frente a coincidir](01-formats-and-ambiguity.qmd)
+2. [Falsos positivos y extracción: patrones aceptables frente a genuinos, documentos variados, valores nulos e inventados, cuándo bastan las instrucciones, antipatrones y diagnóstico](02-precision-and-extraction.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance (ejemplos resueltos para un formato consistente, para casos ambiguos y para la generalización, de dos a cuatro ejemplos dirigidos, patrones aceptables frente a problemas genuinos, estructuras documentales variadas y ejemplos contra la extracción nula) procede de la guía (*respaldado por la guía*). Las explicaciones de **por qué** funciona cada cosa, los cuatro modelos simulados, los casos con su verdad de referencia, las tablas de ranuras, las tasas de lapso, las reglas para leer números y las cifras de cada salida son **decisiones didácticas**, rotuladas donde aparecen; ninguna cifra es una medición de un modelo ni de un equipo. El criterio sobre cuántos ejemplos y cuán variados, sobre cuándo bastan las instrucciones por sí solas, los antipatrones y los síntomas de fallo son una **explicación original**.

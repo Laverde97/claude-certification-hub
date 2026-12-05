@@ -1,0 +1,215 @@
+---
+title: "1 · Finding things: Grep, Glob, Bash and incremental exploration"
+subtitle: "TS 2.5 · Search by content or by path, when the shell is the right tool, the default tool set, building understanding in steps and following a function through wrappers"
+description: "How to choose between Grep and Glob, when Bash is the right tool, what the current documentation says about the default tool set on each platform, how to explore a codebase incrementally instead of reading everything, and how to trace a function through re-exports, aliases and wrapper modules."
+body-classes: cch-unit
+---
+
+## Six tools, six questions {#tools}
+
+Each built-in tool answers one kind of question. Choosing well is mostly a matter of stating the question before reaching for the tool (guide §6, TS 2.5, p. 12).
+
+| Tool | The question it answers | What comes back |
+|---|---|---|
+| **Grep** | Which lines, in which files, contain this pattern? | Depends on the output mode. The default, `files_with_matches`, returns paths only; `content` returns the matching lines with file and line number; `count` returns per-file counts plus a total. The teaching model returns the `content` form |
+| **Glob** | Which files are *called* like this, or sit at a path like this? | A list of paths; no file is opened |
+| **Read** | What is in this file? | The file's content, into the context |
+| **Write** | Save exactly this as the content of this file. | A confirmation; the file now holds what was given |
+| **Edit** | Replace this exact text with that text, in this file. | A confirmation, or a refusal if the text does not identify one place |
+| **Bash** | Run this command. | The command's output |
+
+*Label: guide-backed. Grep is built on *ripgrep* (a fast text-search program) and respects `.gitignore`; Glob does not respect it by default, orders its results by modification time and returns at most 100 files (the model sorts alphabetically so that outputs are stable): docs-backed, [Claude Code tools reference](https://code.claude.com/docs/en/tools-reference), consulted 2026-11-28.*
+
+The first two are **discovery tools**: they return locations, so they are cheap in context. The next three work on **whole files or exact text**. Bash is a general-purpose door to everything else. A good session moves from discovery to the file tools: find, then read, then change.
+
+## Grep: search by content {#grep}
+
+Use Grep when the answer depends on **what the files contain**: where a function is named, where an error message is raised, which modules import a given name (guide §6, TS 2.5, p. 12). It takes a pattern and returns matches with their locations. Its default output mode, `files_with_matches`, gives paths only; the `content` mode gives each matching line with its file and line number, and `count` gives per-file counts plus a total. The teaching model reproduces the `content` form, so it answers "where?" without loading any file.
+
+Example 1 searches the in-memory repository for an error message (shown in the model's `content` form):
+
+```text
+Grep card declined
+  billing/charge.py:7: raise ChargeDeclined('card declined')
+```
+
+One call, one location. The same call can find the *definition* of a symbol (`def charge_customer`), its importers (`import .* charge_customer`) or its users (`charge_customer\(`). A few habits make the results cleaner:
+
+- **Anchor names with `\b`** so that `pay` does not match `repay` and `payment`.
+- **Search for the shape of the thing you want.** `def name` finds a definition, `name\(` finds calls, `import` lines find dependants.
+- **Read the hits critically.** A search for a name returns every mention: the definition, the re-export, a call, a comment, a line of documentation. In Example 4, `docs/billing.md` and a comment in `legacy/old_charge.py` both match `charge_customer` and neither calls it.
+- **When the text is built at run time, search for a fragment.** A message assembled from pieces (`"payment " + "window"`) never appears whole in the source; search for a stable piece of it.
+
+When Grep is the wrong tool: when the question is about **file names** (use Glob), or when you already know the one file you need (use Read).
+
+## Glob: match by path {#glob}
+
+Use Glob when the answer depends on **what the files are called or where they sit**: every file with an extension, every file in a directory, every file with a naming convention such as `**/*.test.tsx` (guide §6, TS 2.5, p. 12). It matches a pattern against paths and returns the paths; it never looks inside a file.
+
+```text
+Glob **/*.test.tsx
+  web/Cart.test.tsx, web/Checkout.test.tsx, web/Header.test.tsx
+Glob billing/*.py
+  billing/__init__.py, billing/charge.py, billing/errors.py, billing/refunds.py
+Glob **/*charge*
+  billing/charge.py, legacy/old_charge.py, tests/test_charge.py
+```
+
+*Real output of Example 1 (alphabetical order in the model; the documented tool orders by modification time).*
+
+In the patterns, `*` matches within one path segment and `**/` matches any number of directories, including none. The third result shows both the strength and the limit: it lists every file *named* like `charge`, and it cannot tell that `billing/charge.py` is the one that raises the error, because that is a fact about contents.
+
+**The classic mistake** is to ask Glob a content question. `Glob **/*card_declined*` returns an empty list, and an agent that does not notice the mismatch may conclude that "nothing handles card declines". The empty list is not evidence about the code; it is evidence that the tool was asked about names. The documentation adds two practical limits: Glob does not respect `.gitignore` by default and caps its results at 100 files, so in a large repository a broad pattern is truncated and needs narrowing.
+
+## Choosing between them {#selecting}
+
+The decision is one question: **does the answer live inside the files, or in their names?**
+
+| Job | Where the answer lives | Tool |
+|---|---|---|
+| Find every caller of `charge_customer` | Inside files (calls) | Grep |
+| Find where the message "card declined" is raised | Inside files (a string) | Grep |
+| List every `*.test.tsx` file | In the names | Glob |
+| Find files that import a given module | Inside files (import lines) | Grep |
+| See what `billing/charge.py` contains | You know the path | Read |
+
+*Rows 1 to 3 are lines of Example 1's output; the rest follow the same question.*
+
+Two refinements keep this honest.
+
+1. **Names are a convention, not a guarantee.** Glob is cheaper than Grep when the naming convention reliably encodes the thing you want (a test file is `*.test.tsx`). When the convention is loose (a test that exercises a class may be named after a feature), the names do not tell you who mentions the class and only Grep does. *Original explanation.*
+2. **The two combine.** Use Glob to get the candidate set by name, then Grep or Read the candidates for what they contain. Glob first when the set is defined by naming, Grep first when it is defined by content.
+
+| Anti-pattern | Symptom | Fix |
+|---|---|---|
+| Glob for a content question | Empty or tiny result; the agent concludes the code does not exist | Grep for the text |
+| Grep for "all test files" | Many files that only mention the word, and test files without it missing | Glob the naming pattern |
+| Read a directory's files one by one to find a string | Many tool calls and a full context for a one-line answer | Grep, then Read the one file |
+
+(Example 1 prints the selector's reasons for eight jobs, including these.)
+
+## Bash: when the shell is the right tool {#bash}
+
+Bash runs a command and returns its output. It is the right tool when **the command is the point**: running the test suite (the project's whole set of tests) after a change, a build, a linter, `git status` or `git diff`, a script. None of those is file search or file modification, and no dedicated tool does them.
+
+It is a **detour** when a dedicated tool already answers the question. A shell substitution that edits a file (a `sed` over the whole text) changes *every* match and does not report how many there were; Edit refuses a non-unique anchor and tells you the count. A `cat` of each file replaces Read with less structure. This is an **original explanation** of the design: the dedicated tools give a defined, checkable result for one kind of job, and a shell one-liner gives that up for no gain. Question 128 asks you to tell the two apart.
+
+## Guide wording and current documentation: the default tool set {#default-tools}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** Grep for content search, Glob for path patterns. Answer in those terms.
+
+**In the current documentation (consulted 2026-11-28; discrepancy X-14):** on **macOS, Linux and WSL**, Claude Code leaves **Glob and Grep out of the default tool set**. Claude searches with `find` and `grep` through **Bash** (they run embedded *bfs*, a file finder, and *ugrep*, a text-search program). These searches reach **hooks** (scripts the session runs around tool calls) **and permission rules as `Bash` calls**, not as Grep or Glob calls. The two tools **come back** in these cases: `--tools` gives exactly the tools you list, so listing Grep gives Grep; naming **either** Glob or Grep in `--allowedTools` restores **both** (or the SDK equivalents); **a settings-file allow rule does not do this**; removing Bash restores both; and [a subagent that lists them](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#sdk-config) and omits Bash has them. **On Windows, Glob is in the default set.**
+
+The judgement is unchanged: you still ask whether the answer lives in contents or in names. What changes is which tool carries it out, and therefore **what a rule or a hook must match**. A policy that denies the Grep tool to protect a directory protects nothing on a Linux session whose searches run as Bash, and a policy written for Bash covers the search. Question 127 is built on this.
+:::
+
+Example 1 models the conditions:
+
+```text
+linux, defaults                            dedicated=[] grep via: Bash find/grep
+macos, --tools lists Grep                  dedicated=['Grep'] grep via: dedicated tool
+linux, --allowedTools names Glob           dedicated=['Glob', 'Grep'] grep via: dedicated tool
+wsl, Bash removed                          dedicated=['Glob', 'Grep'] grep via: dedicated tool
+linux, subagent lists Grep without Bash    dedicated=['Grep'] grep via: dedicated tool
+windows, defaults                          dedicated=['Glob'] grep via: Bash find/grep
+```
+
+*Real output of Example 1. The model reproduces the documented conditions only; the "Windows" line says only that Glob is present, because the registry states nothing about Grep there, and `--tools` on Windows is not modelled.*
+
+## Building understanding incrementally {#incremental}
+
+A new codebase is unfamiliar, and the temptation is to read it all before acting. The guide's skill is the opposite: **use `Grep` to find where the task enters the code and, from there, `Read` only the files the imports lead to**, instead of loading everything before starting (guide §6, TS 2.5, p. 12).
+
+An **entry point** is whatever the task gives you a handle on: an error message, a route string, a function name, a configuration key, a failing test name. The loop is:
+
+1. **Grep** for the handle. The hits say which files matter.
+2. **Read** only those files, and look at their imports and calls.
+3. **Follow** the next name that matters: Grep for it, Read what it leads to.
+4. **Stop** when you can answer the question or make the change.
+
+Example 3 does this on the repository (27 files, 19 of them code) and compares it with reading every code file first:
+
+| Strategy | Code files read | Tool calls | Characters in context |
+|---|---|---|---|
+| Incremental | 8 of 19 | 15 | 1,181 |
+| Read everything first | 19 of 19 | 19 | 4,795 |
+
+*Real output of Example 3. Both strategies found the same five callers. The character counts are the model's; the fixture is tiny, so read the **ratio** (about a quarter) and not the sizes.*
+
+The saving is not mainly in the number of calls, which is nearly the same here. It is in what lands in the **context window**: eleven files unrelated to the question are never loaded. In a real repository of thousands of files the same shape holds with a far larger difference, and the relevant files are no longer buried among irrelevant ones. (A related but separate problem, an agent holding too many *tools*, is in [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many).)
+
+**When the opposite wins.** The last block of Example 3 uses a three-file repository: incremental needs 5 calls and reads 497 characters, reading everything needs 3 calls and the same 497. When the whole relevant surface is small, or the task is a review of one small module, reading it all is simpler. Incremental exploration is a strategy for repositories where most files are irrelevant to the task. Note also that the incremental run read `legacy/old_charge.py` and found only a comment: a search hit is a lead, not a verdict, and some reads are wasted. The aim is fewer, better-aimed reads, not zero.
+
+## Tracing a function through wrapper modules {#wrappers}
+
+Finding callers is where a single search most often goes wrong. In the repository, `charge_customer` is reached like this:
+
+```text
+billing/charge.py     def charge_customer(...)
+billing/__init__.py   re-exports it
+payments/gateway.py   imports it as take_payment; pay_invoice wraps it
+checkout/flow.py      finish_checkout calls pay_invoice
+api/routes.py         post_checkout calls finish_checkout
+jobs/nightly.py       retry_failed calls billing.charge_customer
+tests/test_charge.py  test_charge_declined calls it
+```
+
+A search for the original name finds only the callers that use it:
+
+```text
+found 2 of 5: ['jobs/nightly.py::retry_failed', 'tests/test_charge.py::test_charge_declined']
+missed: ['api/routes.py::post_checkout', 'checkout/flow.py::finish_checkout', 'payments/gateway.py::pay_invoice']
+```
+
+*Real output of Example 4.*
+
+The skill is to **first identify all the names the function is exported under, then search for each name** (guide §6, TS 2.5, p. 12). In practice it is a **work list that grows**:
+
+1. List the exported names of the module that defines it and of any module that re-exports it: top-level definitions, an `__all__` list, `import ... as` aliases (Example 4 prints these for three modules).
+2. Search for each name. For each hit that is a call, find the **function it sits in**.
+3. If that function is a thin wrapper, its name joins the list, because *its* callers are callers too. An alias introduced by an import joins the list as well.
+4. Stop when a full pass adds no new name.
+
+Example 4 searches seven names in this order: `charge_customer`, `retry_failed`, `take_payment`, `test_charge_declined`, `pay_invoice`, `finish_checkout`, `post_checkout`, and finds all five callers. The extra searches for names that turn out to have no callers (`retry_failed`, `test_charge_declined`) are the price of being sure.
+
+**What this model does not handle**, and a real search must: calls built dynamically (`getattr(billing, "charge_" + "customer")` contains no complete name, so the trace misses it; Advanced 1 shows a fragment search that finds it), generated code, other languages and frameworks that register functions by string. The trace is as good as the names you can list, and it should be treated as evidence, not as a proof.
+
+## Common misconceptions {#misconceptions-search}
+
+- **"Grep is only for source code and Glob is the general one."** Both work on a repository's files; the difference is contents versus names.
+- **"If Glob returns nothing, the thing does not exist."** It means no *path* matches. Ask the content question with Grep before concluding anything.
+- **"A search hit is a call."** It may be a definition, an import, a comment or documentation. Look at the line.
+- **"Reading every file first is the careful option."** It is the expensive one, and it can be less accurate, because the relevant lines compete with everything else in the context.
+- **"My policy denies Grep, so searching is blocked."** On macOS, Linux and WSL a default session searches through Bash, so a rule on Grep never sees those calls.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An agent must list every migration file added since the last release, and the files are named `YYYYMMDD_description.sql`. Grep or Glob, and what is the limit of your answer?
+
+Glob, because the naming shape is the criterion (`migrations/2026*.sql`, for instance). The limit is the word *added since the last release*: a name pattern gives you files with certain dates, not which of them changed since a commit. If the release is identified by a date in the names, Glob is enough; if it needs history, a Bash `git` command is the right tool for that part, and the name pattern only narrows the set.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A Grep for `process_order` returns three files, all of which define or import it, and the agent reports "no callers". What is missing, and what would you check first?
+
+Hits that are only definitions and imports do not rule out callers: the function may be reached through a re-export under another name or through a wrapper. List the names the function is exported under (look at the importing lines and the package's `__init__`), search each, and add each wrapper's callers. Check the import lines first: an `import process_order as submit` gives the name to search next.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A teammate says: "On Linux our Claude Code does not even have Grep, so the unit's advice about choosing Grep is out of date." How do you answer?
+
+The advice is about the judgement, not the tool name. On macOS, Linux and WSL a default session has no Grep or Glob tool and searches with `find` and `grep` through Bash; the question "contents or names?" still decides which command to run. What changes is where policies attach: rules and hooks see Bash calls. The tools return if `--tools` lists them, `--allowedTools` names either one, Bash is removed, or a subagent lists them without Bash.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. When would you read every file of a repository first?
+
+When the repository, or the relevant module, is small enough that nearly all of it matters (the three-file case in Example 3 costs the same either way), or when the task is a review of that whole module. For a task that touches one flow in a large repository, it spends the context window on files that do not matter and buries those that do.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="search-tools"}
+:::

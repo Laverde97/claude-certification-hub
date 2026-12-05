@@ -1,0 +1,146 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 3.2 · Un registro que resuelve nombres de skills y comandos, un validador de frontmatter con sustitución de argumentos, un simulador de bifurcación y un selector con comprobación de variantes personales, todo sin conexión"
+description: "Modelo didáctico en Python de comandos y skills personalizados: un registro que resuelve nombres entre empresa, personal, proyecto y archivos de comando heredados con reglas de colisión, un analizador y validador de frontmatter con manejo de argument-hint y sustitución de $ARGUMENTS, un simulador del contexto principal con y sin context: fork, y un selector entre un skill y CLAUDE.md con una comprobación de variantes personales, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (un mundo inventado de archivos de *skills* (capacidades empaquetadas) y comandos, skills inválidos e instrucciones por ubicar), `registry.py` (ubicaciones, colisiones y qué está en el contexto), `frontmatter.py` (analizador, validador, sustitución y las dos lecturas de `allowed-tools`), `fork.py` (el simulador de contexto), `chooser.py` (skill o CLAUDE.md, y la comprobación de variantes personales) |
+| Datos | Cadenas en memoria; no se lee ni se escribe ningún archivo y no se usa shell, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts32_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_2.ex1_registry
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no es Claude Code. Los comportamientos documentados que reproduce son los nombrados en las páginas: empresa gana a personal y personal gana a proyecto para skills del mismo nombre; un skill gana a un archivo de comando del mismo nombre; los skills de *plugin* (extensión instalable) llevan espacio de nombres; `allowed-tools` preaprueba; `context: fork` ejecuta el cuerpo como *prompt* (instrucción de entrada) de un subagente sin historial y solo vuelve el resultado; las descripciones permanecen en el contexto y los cuerpos se cargan al usarse. **Decisiones didácticas que no son afirmaciones sobre el producto:** el pequeño analizador de *frontmatter* (el bloque de encabezado de un archivo) (valores simples y listas planas, no YAML), separar la entrada en palabras por espacios en blanco, separar las listas de herramientas por comas y espacios, las reglas del *lint*, negarse a ejecutar un skill al que le faltan argumentos, el informe de dos comandos con el mismo nombre como ambiguos, la heurística de palabras clave para «necesita la conversación», contar palabras en lugar de *tokens*, el presupuesto de 9.000 palabras y los conteos de palabras de las instrucciones. La lectura de `allowed-tools` de la guía se incluye junto a la documentada para poder compararlas; no es una afirmación sobre el producto (X-17).
+
+Las pruebas demuestran estructura: la clasificación de cada ubicación, incluido el directorio de comandos de usuario marcado como afirmación solo de la guía; las reglas de colisión y el informe de ambigüedad; que compartir depende de la ubicación; que solo las descripciones están siempre cargadas; el analizador, cada hallazgo del *lint* y la sustitución de marcadores; ambas lecturas de `allowed-tools` y que `disallowed-tools` y una regla de permisos deniegan; los tamaños exactos de contexto con y sin bifurcación, que el subagente hace el mismo trabajo y que un skill que necesita la conversación queda marcado; las ubicaciones y totales de palabras del selector; y los veredictos de variantes personales. **No** demuestran que Claude Code real se comporte exactamente así.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (el mundo inventado)
+
+{{< include /_generated/code/ccar_f/ts_3_2/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: frontmatter.py (analizador, validador, sustitución, allowed-tools)
+
+{{< include /_generated/code/ccar_f/ts_3_2/frontmatter.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: registry.py (ubicaciones, colisiones, contexto)
+
+{{< include /_generated/code/ccar_f/ts_3_2/registry.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fork.py (el simulador de contexto)
+
+{{< include /_generated/code/ccar_f/ts_3_2/fork.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: chooser.py (skill o CLAUDE.md, comprobación de variantes personales)
+
+{{< include /_generated/code/ccar_f/ts_3_2/chooser.md >}}
+:::
+
+## Ejemplo 1 — ubicaciones y colisiones {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex1_registry.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex1_registry.md >}}
+
+**En qué fijarse:**
+
+- Doce archivos responden a ocho nombres, porque varios nombres están tomados dos veces.
+- `fix-issue` existe como skill del proyecto y como archivo de comando más antiguo. El skill responde y el archivo de comando figura como oculto. `deploy-notes` no tiene skill, así que su archivo de comando sigue respondiendo: el formato antiguo sigue funcionando.
+- `review` existe en el proyecto y en la ubicación personal, y el **personal** responde para esta persona. No está en el repositorio del equipo, que es lo que muestra la columna «in the team repository». `security-baseline` existe a nivel de proyecto y de empresa, y responde el **empresarial**.
+- `acme-tools:lint` lleva el nombre de su plugin, así que no puede colisionar con un `lint` local.
+- `standup` es el caso honesto: un comando del proyecto y un comando personal, y ninguna regla documentada. El modelo **nombra el choque y no elige ganador**. El comando personal está marcado «guide only: not in the fetched docs».
+- El último bloque cuenta lo que está en el contexto: 43 palabras de descripciones están siempre cargadas, y 64 palabras de cuerpos se cargan solo cuando se ejecuta un skill. CLAUDE.md, como comparación, se carga completo en toda sesión que lo incluye.
+
+## Ejemplo 2 — frontmatter, argumentos y allowed-tools {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex2_frontmatter.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex2_frontmatter.md >}}
+
+**En qué fijarse:**
+
+- `fix-issue` pasa el *lint*. Su única línea `info` dice qué hace `allowed-tools` en la documentación actual, para que el ajuste nunca parezca un candado.
+- El archivo de comando `triage.md` lleva un campo `name`, que un archivo de comando no admite: su nombre es el nombre del archivo.
+- Cada uno de los seis skills inválidos tiene exactamente un hallazgo: un campo mal escrito (`allowed_tools` por `allowed-tools`), un `agent` sin bifurcación, una pista sin marcador, un marcador sin pista, ninguna descripción, y una bifurcación cuyo cuerpo señala la conversación.
+- `/fix-issue` sin argumentos **no se ejecuta** y muestra la pista `[issue-number]`. Con `4821` se rellena el marcador. `/audit-codebase packages/api extra` usa `$0`, que toma la primera palabra e ignora el resto.
+- El bloque siguiente muestra un cuerpo sin marcador: la entrada se **agrega** como `ARGUMENTS: <value>` (documentado), nunca se descarta.
+- En la tabla, la lectura de la guía y la lectura documentada **coinciden** para `Edit` y `Bash` (una regla de denegación gana en ambas), y **difieren** para `Write`: bloqueada en una, dejada a los ajustes de permisos en la otra. Con `disallowed-tools: Write` queda denegada. Esa fila es toda la discrepancia X-17.
+
+## Ejemplo 3 — el simulador de bifurcación {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex3_fork.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex3_fork.md >}}
+
+**En qué fijarse:**
+
+- Sin bifurcación la auditoría agrega 8.180 palabras (su cuerpo, las cinco salidas de herramientas y el informe) a una conversación de 2.400 palabras, y el contexto principal supera el presupuesto. Con bifurcación agrega 224: las 220 palabras del informe y una línea de 4 palabras que inicia el skill.
+- El contexto del subagente en la ejecución bifurcada es de 8.180 palabras, lo mismo que creció la conversación principal sin bifurcación. **El trabajo es el mismo; solo cambió su ubicación.**
+- La lluvia de ideas muestra la misma forma a menor escala: 1.225 palabras, o 184.
+- `explain-last-failure` lleva frases que señalan la conversación. En la conversación principal ve el historial. Bifurcado, no, y el simulador lo marca.
+- Tras tres auditorías la conversación principal tiene 26.940 palabras sin bifurcación y 3.072 con ella. La ventaja se acumula cuando el skill se ejecuta más de una vez.
+
+## Ejemplo 4 — skill o CLAUDE.md, y variantes personales {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex4_chooser.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex4_chooser.md >}}
+
+**En qué fijarse:**
+
+- Cinco instrucciones, cinco ubicaciones. Un estándar va a CLAUDE.md, un flujo compartido a un skill confirmado, un flujo privado a un skill personal, una instrucción mixta se divide y una vaga no recibe ubicación.
+- Con esta ubicación hay 56 palabras siempre en el contexto. Poner todo en CLAUDE.md pondría 506 palabras en toda sesión. Los números son inventados; la proporción es la lección.
+- Para `migrations` el procedimiento de 180 palabras pasa a un skill y solo quedan en el contexto una regla de 12 palabras y una descripción de 10 (22 palabras).
+- `review` y `standup` quedan ocultos solo para ti. El veredicto nombra si lo oculto es un skill o un comando. `security-baseline` nunca se ejecuta, porque gana el skill empresarial. `release-checklist` está libre. El nombre sugerido para una variante de `review` es `review-mine`.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un colega quiere que el registro deje que un comando personal gane a un comando del proyecto, «para que siempre gane la versión de la ingeniera». ¿Qué respondes?
+
+Eso es una **regla nueva**, no una documentada: las páginas consultadas no dicen nada sobre un comando del proyecto frente a un comando de usuario. El modelo informa una ambigüedad porque inventar un ganador enseñaría algo que el producto no enuncia. Si el equipo quiere la versión propia de una ingeniera, el diseño seguro es un nombre distinto. El mismo razonamiento vale para el directorio de comandos de usuario de la guía, que las páginas consultadas no mencionan (X-02).
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. La auditoría bifurcada muestra 224 palabras agregadas a la conversación principal. Un gerente concluye que la auditoría ahora cuesta 224 palabras. ¿Es correcto?
+
+No. La conversación principal crece 224 palabras, pero el subagente leyó 8.180. El modelo imprime ambas cifras para que no se pueda afirmar por error que «una bifurcación ahorra trabajo». Una bifurcación protege el contexto principal; no reduce lo que se lee.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. El *lint* no encuentra nada malo en un skill cuyo frontmatter dice `allowed-tools: Read`. ¿Significa eso que el skill no puede escribir archivos?
+
+No. El *lint* solo comprueba nombres, combinaciones y marcadores, e imprime la línea `info` que dice que `allowed-tools` preaprueba. Si `Write` puede ejecutarse lo deciden los ajustes de permisos, a menos que `disallowed-tools` o una regla de permisos la deniegue. La fila `Write` de la tabla de allowed-tools del Ejemplo 2 muestra justamente eso.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="implementation"}
+:::

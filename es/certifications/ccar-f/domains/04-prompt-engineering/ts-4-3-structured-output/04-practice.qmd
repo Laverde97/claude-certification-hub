@@ -1,0 +1,165 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 4.3 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, doce preguntas originales de práctica, tarjetas, glosario, lista de dominio y referencias del TS 4.3."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos que se usan abajo: una *llamada a herramienta* es un bloque `tool_use` con un `input` estructurado; un *error de esquema* rompe la forma declarada; un *error semántico* encaja en la forma y aun así está mal.
+
+### Básico 1 — ¿Texto JSON o uso de herramientas? {#ex-basic-1}
+
+En el Ejemplo 1 se analizan 8 de 12 respuestas en texto libre y 12 de 12 llamadas a herramienta son válidas según el esquema. Un colega propone conservar el texto libre y agregar al *prompt* «devuelve solo JSON válido». ¿Qué le respondes, y qué lee tu código después del cambio que recomiendas?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+La instrucción pide al modelo serializar bien, pero nada en la petición declara una forma, así que cada uno de los cuatro fallos sigue siendo posible. Define una herramienta de extracción cuyos parámetros de entrada sean el esquema JSON, usa `strict: true` (ver el recuadro de la página 1) y lee `input` del bloque `tool_use`. Revisa `stop_reason` antes de confiar en él. El 8 de 12 lo siembra el modelo didáctico, así que no es una tasa que se pueda citar.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Qué ajuste y qué campo? {#ex-basic-2}
+
+Elige `tool_choice` para: (a) un asistente de chat que puede responder con palabras o consultar un pedido; (b) un lote de archivos cargados que pueden ser facturas o recibos, donde una respuesta en texto rompe el trabajo; (c) un *pipeline* cuyo primer paso debe ser `extract_metadata`. Luego (d): los documentos tienen un tipo que suele ser uno de tres, pero a veces otra cosa. ¿Cómo declaras ese campo?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) `auto`: las palabras son una respuesta legítima. (b) `any`, con las dos herramientas de extracción y una comprobación de cuál se eligió. (c) Forzada: `{"type": "tool", "name": "extract_metadata"}` en esa petición, y luego se cambia la elección en los turnos siguientes. (d) Un *enum* obligatorio con los tres valores más `other`, con una cadena de detalle opcional que conserve la redacción original. En (b) y (c), comprueba que tu modelo acepte el ajuste (discrepancia X-08).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Leer los resultados de sintaxis y semánticos {#ex-int-1}
+
+El Ejemplo 1 informa 12 de 12 válidas según el esquema y el Ejemplo 3, sobre las mismas facturas, informa 0 errores de esquema y 3 errores semánticos. (a) Nombra los tres errores. (b) ¿Cuáles eliminaría, si alguno, una declaración de tipos más estricta? (c) ¿Qué informas en un tablero? (d) En una factura nueva, tanto la única partida como el total se leyeron de la columna del impuesto. ¿Lo atraparía una comprobación de la suma?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) `INV-03` e `INV-08` tienen partidas que no suman el total (100 frente a 90, y 190 frente a 180); `INV-11` tiene la fecha de vencimiento `4 May 2026`. (b) Ninguno de los errores de suma: ninguna declaración de tipos compara un arreglo con un número. La fecha podría restringirse con una declaración de formato si tu soporte de esquema la incluye (revisa la lista de palabras clave del modo estricto); el validador didáctico no tiene esa palabra clave. (c) Dos cifras separadas: validez según el esquema (12 de 12) y corrección semántica (9 de 12). (d) No: los dos valores equivocados concuerdan entre sí. Una comprobación de coherencia dentro de un solo documento no puede verlo; compara con una fuente independiente, como la orden de compra, o contrasta el impuesto con el total.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Dos esquemas, documento desconocido {#ex-int-2}
+
+Del Ejemplo 2: (a) ¿cuántos documentos no obtienen resultado estructurado con `auto`? (b) con `any`, ¿qué documentos reciben la herramienta equivocada? (c) un gerente pide forzar la herramienta de factura «porque nunca devuelve texto». Responde con las cifras. (d) El mes siguiente un filtro anterior deja pasar solo facturas. ¿Cambia tu respuesta a (c)?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Tres: un recibo y las dos notas. (b) Las dos notas, una enviada a la herramienta de factura y otra a la de recibo. (c) Forzar sí devuelve 12 llamadas y 12 cargas útiles válidas según el esquema, pero solo 6 usan la herramienta correcta: cada recibo y cada nota se escriben en el contrato de factura. `any` también devuelve 12 llamadas y acierta en 10; agrega una comprobación de la elección para el resto. (d) Puede cambiar: si todo documento que llega a esta etapa es de verdad una factura, forzar es correcto. La garantía sigue cubriendo solo el nombre, así que si el filtro puede dejar pasar una nota, conserva una comprobación antes de confiar en la carga útil.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — El valor que pasa el esquema y sigue estando mal {#ex-int-3}
+
+En cada caso di qué clase de problema es y qué cambias: (a) el nombre del comercio de un recibo aparece en `receipt_id`; (b) un `credit-note` se registra como `invoice` porque el enum no tiene otro miembro para él; (c) un documento podría leerse como cotización o como pedido, y la extracción elige uno con seguridad.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Un error semántico (valor en el campo equivocado): ambos son cadenas. Mejora las descripciones de los campos y comprueba en código el patrón del identificador. (b) Un error de diseño: agrega `other` más una cadena de detalle. En el Ejemplo 4 esto convierte tres valores forzados en tres valores conservados. (c) Agrega `unclear` al enum, di en la descripción cuándo usarlo y envíalo a revisión.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Diseñar el esquema para un corpus desordenado {#ex-adv-1}
+
+A veces a los documentos de proveedores les faltan la fecha de vencimiento, el importe del impuesto y el número de orden de compra; sus tipos crecen con el tiempo; las fechas llegan en cuatro formatos. Diseña los campos (obligatorios, opcionales, que admiten nulos, enum) y las reglas del *prompt*, y di cómo verificarías el diseño.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Obligatorios:** el tipo de documento, el identificador y el total, siempre que todos los documentos de una muestra los tengan de verdad. **Opcionales y que admiten nulos:** fecha de vencimiento, impuesto y número de orden de compra. **Enum:** los tipos conocidos más `other` y `unclear`, con una cadena de detalle. **Prompt:** devolver *null* cuando el documento no declara un valor; enumerar las formas de fecha aceptadas, decir que `03/04/2026` tiene el día primero para este conjunto de proveedores (o devolver null y marcarlo para revisión si eso no se sabe) y pedir salida ISO. **Verificar** en documentos apartados: valores inventados en campos ausentes, nulos en campos presentes, proporción de `other` y un análisis de las fechas. En el Ejemplo 4, los campos obligatorios dan 18 valores inventados y los que admiten nulos dan 18 nulos; tres de las 12 fechas ya son ISO y las 12 lo son después de la regla.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Reparar un pipeline de extracción {#ex-adv-2}
+
+Un *pipeline* usa `auto`, pide en el *prompt* «primero los metadatos» y luego enriquece. Síntomas: algunas ejecuciones devuelven un párrafo; algunas enriquecen antes de que existan los metadatos; los importes llegan como `$1,234.50` y como `1234.50`. Da la reparación en orden y cómo comprobarías cada paso.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. Fuerza `extract_metadata` en la primera petición y ejecuta el enriquecimiento en turnos siguientes, después de que tu código tenga el resultado: esto reemplaza una petición de orden en el *prompt* por un ajuste. Comprueba que la primera llamada de cada ejecución sea esa herramienta. 2. En los turnos siguientes usa `any` (o fuerza la herramienta del paso) donde no se acepte una respuesta en texto; busca ejecuciones sin bloque `tool_use`. 3. Declara el importe como número y agrega la regla de normalización (sin símbolo de moneda ni separador de miles, la moneda en su propio campo de código); compruébalo comparando con sumas en código. La selección forzada y `any` no las aceptan todos los modelos ni funcionan con razonamiento extendido manual (X-08): donde no se acepten, conserva `auto` y haz cumplir el orden en código.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.3" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un laboratorio de extracción {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `schema.py` y `tooluse.py`:
+
+1. Declara **al menos tres herramientas** con campos obligatorios y opcionales, un campo que admita nulos y un enum con `other` más una cadena de detalle. Muestra que cada llamada simulada es válida según el esquema.
+2. Ejecuta los mismos 12 documentos con `auto`, `any` y una elección forzada, y cuenta respuestas en texto, llamadas a herramienta y herramientas correctas.
+3. Siembra **al menos tres errores semánticos** en una salida válida según el esquema y escribe la segunda pasada que atrape cada uno.
+4. Informa los conteos de inventados y nulos para campos obligatorios frente a los que admiten nulos, resuelve tres categorías fuera del enum y normaliza doce fechas en cuatro formatos.
+5. Escribe pruebas sin conexión y declara qué resultados dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-4.3"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 4.3 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-4.3"}
+El conjunto de práctica interactivo requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.3"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.3" data-unit="ts-4.3"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Dominas el TS 4.3 cuando puedes, sin apuntes:
+
+- decir por qué una llamada a herramienta con un esquema elimina los errores de sintaxis JSON y qué deja abierto;
+- definir una herramienta de extracción y leer el `input` de `tool_use`;
+- elegir entre `auto`, `any` y una herramienta forzada, y decir qué garantiza cada uno;
+- separar errores de esquema de errores semánticos y diseñar la segunda pasada;
+- decidir campos obligatorios, opcionales y que admiten nulos, y usar `other` y `unclear`;
+- escribir reglas de normalización junto al esquema;
+- nombrar las condiciones documentadas de las garantías (X-08, X-21).
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.3, pp. 17–18 | Guía oficial del examen | Conocimiento K1–K4, habilidades S1–S6 | 2026-12-04 |
+| [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) | Documentación oficial | `strict: true` y sus límites | 2026-12-04 |
+| [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) | Documentación oficial | Definiciones de herramientas y restricciones de `tool_choice` | 2026-12-04 |
+| [TS 2.3, elección de herramienta](../../02-tool-design-mcp/ts-2-3-tool-distribution/02-tool-choice.qmd#current-docs) | Este hub | Los mismos ajustes en el diseño de agentes | 2026-12-04 |
+| [TS 4.2, extracción](../ts-4-2-few-shot/02-precision-and-extraction.qmd#null-fabrication) | Este hub | Valores nulos e inventados | 2026-12-04 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Las condiciones de las garantías están *respaldadas por la documentación* (X-08, X-21). Las herramientas simuladas, los documentos y las cifras son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="practice"}
+:::

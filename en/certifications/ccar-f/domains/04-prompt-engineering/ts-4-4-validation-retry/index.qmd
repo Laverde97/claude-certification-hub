@@ -1,0 +1,82 @@
+---
+title: "TS 4.4 · Checking extractions and retrying"
+subtitle: "Retry with error feedback, limits of retry, self-correction fields and dismissal analysis"
+description: "Learning unit for CCAR-F task statement 4.4: how to send validation errors back with the document and the failed extraction, when another attempt cannot help, how semantic errors differ from schema syntax errors, how calculated_total, stated_total and conflict_detected expose discrepancies, and how a detected_pattern field supports the analysis of dismissed findings. Includes a mock extractor, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 4 · 20 %]{.cch-pill} [Guide v1.1, p. 18]{.cch-pill} [≈ 1.5 hours]{.cch-pill} [Builds on TS 4.3]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+[TS 4.3](../ts-4-3-structured-output/index.qmd) ends where this unit starts: the output has the right shape and can still be wrong. A check in code notices that. The question is what happens next. Sending the same request again learns nothing. Sending it again until the check passes can be worse, because one easy way to satisfy a check is to change the data.
+
+This unit teaches the loop around the extraction. A **follow-up request** carries the document, the failed extraction and the specific errors, so that the model can correct itself. A **stop rule** recognises the failures that no attempt can repair, such as a value that is not in the document. **Self-correction fields** let one record show that its own numbers disagree. And a **feedback loop** records which code construct triggered each review finding, so that the dismissals of developers become evidence about the prompt.
+
+- **The blind retry.** The same request goes out three times and the same date format comes back.
+- **The hopeless retry.** The value lives in another system, and each attempt spends a call to find nothing.
+- **The obedient retry.** Told that the items must add up, the extractor adjusts an item.
+- **The silent contradiction.** The document states one total and its lines add up to another.
+- **The unexplained dismissals.** Developers reject findings and nobody can say which kind.
+
+The unit uses a small mock that you can run offline: eight invoices, a validator, a rule that decides whether to try again, and a table of review findings with the decisions developers took.
+
+::: {.callout-note}
+## What this unit claims about products
+
+The techniques and the field names `detected_pattern`, `calculated_total`, `stated_total` and `conflict_detected` are **guide-backed**. The one product condition, that the schema guarantee needs a strict tool, is *docs-backed* and has its own callout. The follow-up in this unit is written as **one new, ordinary user message**; the unit does not show or claim any message format for continuing a tool-use conversation. **Every figure is a teaching choice:** which documents fail, how the mock reacts to each kind of follow-up, every success count and every dismissal rate. None of it is API or model behaviour.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-4.4"}
+1. Assemble a second request that shows Claude the original text, the rejected result and exactly what was wrong with it.
+2. Decide, for a given validation failure, whether another attempt can correct it, and route the others to a person or to another source.
+3. Separate schema syntax errors, which tool use with a schema removes, from semantic errors, which need checks in code.
+4. Design self-correction fields: a calculated total next to the stated total, and a conflict flag for inconsistent source data.
+5. Add a `detected_pattern` field to structured findings and analyse dismissals by pattern, with the limits of that evidence.
+6. Diagnose a validation loop that spends calls without progress or that passes records which differ from their source.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| Schema errors against semantic errors | [TS 4.3, valid is not correct](../ts-4-3-structured-output/01-schema-contracts.qmd#semantic) |
+| Tool use with a JSON schema and the `tool_use` block | [TS 4.3, defining the tool](../ts-4-3-structured-output/01-schema-contracts.qmd#tool-use) |
+| Nullable fields and fabricated values | [TS 4.3, absent values](../ts-4-3-structured-output/01-schema-contracts.qmd#nullable) |
+| False positives and developer trust | [TS 4.1, trust](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#trust) |
+| Python 3.10+ functions and dictionaries | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and four skills for TS 4.4 (guide p. 18), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | A retry improves when it carries the diagnosis of the previous attempt, not just another chance | [Retry with error feedback](01-retry-with-feedback.qmd#feedback-retry) | 1 | Basic 2 | 236 |
+| K2 | Before retrying, ask whether the answer is in what was sent; if it is not, another attempt cannot supply it and may push the model to invent it | [Where retries stop](01-retry-with-feedback.qmd#limits) | 2 | Basic 1, Intermediate 2 | 238, 240 |
+| K3 | Tagging each finding with what triggered it turns scattered rejections into data that can be grouped and counted | [Recording the trigger](02-self-correction-and-feedback.qmd#detected-pattern) | 4 | Intermediate 3 | 243, 245 |
+| K4 | A tool with a schema guarantees a well-formed object, but not that its numbers reconcile or that each fact sits where it belongs | [Two kinds of error](01-retry-with-feedback.qmd#error-kinds) | 3 | Intermediate 1 | 241, 242 |
+| S1 | Write the second request with the source text, the rejected result and the exact errors | [The follow-up request](01-retry-with-feedback.qmd#follow-up) | 1 | Basic 2, Integrative | 237 |
+| S2 | Tell apart the failures another attempt can fix from those it cannot, such as data held in a file nobody supplied | [Classify before retrying](01-retry-with-feedback.qmd#classify) | 2 | Basic 1, Advanced 2 | 239 |
+| S3 | Add a field to each structured finding naming the code construct that triggered it, and use it to analyse which constructs lead to dismissed findings | [Analysing dismissals](02-self-correction-and-feedback.qmd#dismissals) | 4 | Intermediate 3 | 244 |
+| S4 | Have the extractor store what the document claims separately from what it computes, and flag when the source is not consistent with itself | [Records that check themselves](02-self-correction-and-feedback.qmd#self-correction) | 3 | Advanced 1 | 246, 247 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.4"}
+1. [Retry with feedback: two kinds of error, the follow-up request, where retries stop and how to classify failures](01-retry-with-feedback.qmd)
+2. [Self-correction and feedback: calculated and stated totals, conflict flags, detected_pattern, dismissal analysis, anti-patterns and diagnosis](02-self-correction-and-feedback.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). The callout "Guide wording and current documentation" is *docs-backed* (consulted 2026-12-04). The mock extractor, the eight invoices, the retry rule, the thresholds and the review findings are **teaching choices**, labelled where they appear. The judgement on retry budgets, routing, anti-patterns and diagnosis is an **original explanation**.

@@ -1,0 +1,114 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 1.7 · Named sessions, content hashes, a change notice, a structured summary and a strategy rule, all offline"
+description: "Python teaching model of session resumption and staleness: resuming by name, informing a resumed session about changed files, starting fresh with a structured summary and choosing a strategy, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Base | `SessionStore` from TS 1.3 (`ts_1_3/subagents.py`), extended with names and content hashes |
+| Data | Three synthetic repository snapshots (`ts_1_7/data/workspace.json`): day 1, day 2 with one change, day 2 after a refactor |
+| Tests | `uv run pytest tests/unit/test_ts17_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_7.ex1_named_resume
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+`sessions.py` is a **teaching model**, not Claude Code and not the Agent SDK. Names, hashes, the change notice and the summary are simple structures that make the ideas runnable. The tests prove structure: a name resumes the same session, an unknown name fails, a changed file is detected by its hash, a re-read removes the staleness and a fresh session carries no tool results. The 50 % threshold is a **teaching assumption**, not a rule from the guide.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: sessions.py (the shared module)
+
+{{< include /_generated/code/ccar_f/ts_1_7/sessions.md >}}
+:::
+
+## Example 1 — resume by name, and fork {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex1_named_resume.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex1_named_resume.md >}}
+
+**What to notice:**
+
+- Resuming by name returns `session-1`, the same session (`same session: True`), with all `5` messages: the first message, three file reads and the finding.
+- The files already read, `api/middleware.py`, `auth/login.py` and `auth/session.py`, are in the history: resuming restores tool results.
+- The typo `auth-tll-investigation` raises an error that lists the known names; nothing starts silently. This is the model's behaviour, not a statement about the CLI.
+- The fork, `session-2`, is an independent copy with the same `5` messages (forks are taught in TS 1.3).
+
+## Example 2 — resume and inform {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex2_inform_changes.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex2_inform_changes.md >}}
+
+**What to notice:**
+
+- Hashes give the staleness check: `auth/session.py` is `changed`; the other two files read are not.
+- Resumed as is, the session would cite `TOKEN_TTL = 3600`, the old value.
+- After the notice, the session re-reads `1` file instead of the `5` in the repository, cites `TOKEN_TTL = 900`, and nothing is stale.
+- The re-read is targeted: the files it did not read, and the unchanged ones, are not touched.
+
+## Example 3 — start fresh with a summary {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex3_fresh_with_summary.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex3_fresh_with_summary.md >}}
+
+**What to notice:**
+
+- After the refactor, `3/3` of the files read are stale, and the rule answers `start fresh with a structured summary`.
+- The new session `session-2` starts with `1` message and carries `0` stale tool results.
+- The summary keeps the finding about `TOKEN_TTL` and `refresh()` as text prefixed `Hypothesis: `, to be verified, and none of the file contents.
+- The old session would have carried `3` stale tool results.
+
+## Example 4 — choose the strategy {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex4_choose_strategy.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex4_choose_strategy.md >}}
+
+**What to notice:**
+
+- Nothing changed: `0/3` stale, `resume as is`. One file changed: `1/3`, `resume and inform about changed files`. Large refactor: `3/3`, `start fresh with a structured summary`.
+- An unrelated task is `start fresh` whatever the staleness, because the old context is noise.
+- The rule is `more than 50%` of the files read stale. It is a teaching assumption; change it and the middle case can move.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 2, why does the session re-read one file and not five?
+
+The hashes show that only `auth/session.py` differs from what the session read, and the notice names it. The session had read three files, and the repository has five.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. How would you test that no stale result remains after the notice?
+
+Re-read the named files, then assert that the stale check returns nothing, as Example 2 prints (`stale after re-read: none`).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What do these examples not tell you?
+
+How the real CLI or SDK behaves in every case, and how often a real session would act on stale results. `sessions.py` is a teaching model and the threshold is an assumption.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="implementation"}
+:::

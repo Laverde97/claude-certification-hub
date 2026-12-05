@@ -1,0 +1,213 @@
+---
+title: "2 · Organización modular: imports, archivos de reglas y /memory"
+subtitle: "TS 3.1 · Mantener CLAUDE.md pequeño con imports con @ y un directorio .claude/rules/, elegir entre ambos, dividir un monolito y diagnosticar lo que Claude cargó realmente"
+description: "Cómo funcionan los imports con @ (rutas relativas, cuatro saltos, fragmentos y bloques de código omitidos, aprobación para archivos externos), imports selectivos por paquete, el directorio .claude/rules/ como alternativa a un archivo monolítico, imports frente a archivos de reglas, un procedimiento seguro para dividir un CLAUDE.md grande, el comando /memory y una tabla de síntomas de fallo con su diagnóstico y correcciones."
+body-classes: cch-unit
+---
+
+## El import con @ {#imports}
+
+Un `CLAUDE.md` puede incorporar otro archivo con una `@` seguida de una ruta. El archivo importado se carga junto con él. Así cada archivo se mantiene corto y varios archivos `CLAUDE.md` pueden compartir una única fuente de verdad: un documento de estándares se escribe una vez y se importa donde aplica (guía §6, TS 3.1, p. 12–13).
+
+Las reglas que importan en la práctica (docs-backed, [Claude Code memory](https://code.claude.com/docs/en/memory), consultada el 2026-11-29):
+
+| Regla | Qué significa |
+|---|---|
+| **Relativa al archivo que importa** | `@../../docs/standards/api-style.md` dentro de `packages/api/CLAUDE.md` apunta a `docs/standards/api-style.md`, sin importar desde qué directorio lanzaste |
+| **Como máximo cuatro saltos** | Un archivo importa un archivo que importa un archivo, hasta cuatro niveles de profundidad. Lo más profundo no se carga |
+| **Se omite en fragmentos y bloques de código** | Una `@path` escrita entre comillas invertidas o en un bloque delimitado es texto, así que puedes documentar la sintaxis sin activarla |
+| **Los imports externos necesitan aprobación** | Un archivo fuera del proyecto abre un cuadro de aprobación antes de cargarse |
+
+El Ejemplo 2 ejecuta las cuatro reglas sobre un pequeño árbol de laboratorio:
+
+```text
+== what counts as an import in the lab's CLAUDE.md (line, reference)
+  [(2, 'docs/one.md'), (8, 'docs/not-there.md'), (9, '../shared/notes.md')]
+== expansion, at most 4 hops (external import not approved)
+  hop 0  CLAUDE.md
+  hop 1  docs/one.md
+  hop 2  docs/two.md
+  hop 3  docs/three.md
+  hop 4  docs/four.md
+  skipped @five.md (from docs/four.md): beyond 4 hops
+  skipped @docs/not-there.md (from CLAUDE.md): file not found
+  skipped @../shared/notes.md (from CLAUDE.md): outside the project: waits for approval
+```
+
+*Salida real del Ejemplo 2 (abreviada). El fragmento `` `@docs/ignored-span.md` ``, la línea delimitada y la dirección `support@example.org` del archivo del laboratorio no son imports, y un destino inexistente se informa en lugar de fallar en silencio.*
+
+*Etiqueta: las cuatro reglas son docs-backed. Los detalles del modelo son **decisiones didácticas**: una referencia necesita un `.` o un `/` para contar como ruta (así `@team` es texto), un archivo importado dos veces se carga una sola vez, un ciclo se corta donde se cierra (`import cycle: already being loaded`) y el conteo de saltos empieza en 0 para un archivo cargado directamente.*
+
+### Imports selectivos por paquete {#imports-per-package}
+
+La habilidad de la guía es importar **solo los estándares relevantes para cada paquete**, con el conocimiento del dominio que tiene quien mantiene el código. En el repositorio de la unidad los estándares viven en un solo lugar (`docs/standards/`) y cada paquete incorpora los suyos:
+
+```text
+packages/api/CLAUDE.md   ->  @../../docs/standards/api-style.md   @../../docs/standards/errors.md
+packages/web/CLAUDE.md   ->  @../../docs/standards/web-a11y.md
+```
+
+```text
+launched in packages/api: ['docs/standards/api-style.md', 'docs/standards/errors.md']
+launched in packages/web: ['docs/standards/web-a11y.md']
+```
+
+*Salida real del Ejemplo 2.* El paquete web nunca carga las reglas de asignación de errores, y el paquete de la API nunca carga las de accesibilidad. Compara las dos maneras de hacerlo mal:
+
+- **Importar todo en todas partes** (un archivo raíz que importa cada archivo de estándares). Cada sesión carga todos los estándares, y las instrucciones que importan compiten con las que no.
+- **Copiar el texto en cada archivo de paquete.** Las copias se desfasan: alguien actualiza `api-style.md` y la versión pegada en `packages/api/CLAUDE.md` queda vieja. Un import mantiene una sola fuente.
+
+Elegir qué necesita cada paquete es un **criterio que exige conocimiento del dominio**: quien mantiene el código sabe que el paquete de facturación debe seguir la asignación de errores y las reglas de idempotencia, y que el sitio de marketing no. Ninguna herramienta puede inferirlo a partir de los nombres de archivo.
+
+## El directorio .claude/rules/ {#rules-directory}
+
+Una segunda forma de evitar un monolito es un **directorio de archivos por tema**: `.claude/rules/testing.md`, `.claude/rules/api-conventions.md`, `.claude/rules/deployment.md` (guía §6, TS 3.1, p. 12–13). Comportamiento documentado (consultada el 2026-11-29; discrepancia X-05):
+
+- Las reglas se **descubren de forma recursiva**, así que funcionan subdirectorios como `.claude/rules/frontend/`.
+- Un archivo de reglas **sin campo `paths` se carga al iniciar**, como el archivo principal. No hace falta que nadie lo importe.
+- La misma estructura existe en el nivel de usuario, en `~/.claude/rules/`, para reglas personales que aplican a todos los proyectos. Se admiten enlaces simbólicos (*symlinks*), por ejemplo para reutilizar un mismo directorio de reglas en varios lugares.
+- Las reglas **con** campo `paths` se cargan solo cuando Claude trabaja con un archivo que coincide. Eso es la **carga específica por ruta, que se enseña en el TS 3.3** (véase el [mapa del dominio](../index.qmd#task-statements)); aquí basta saber que el campo existe, y el modelo informa de esos archivos como «path-scoped rule: not loaded at launch».
+
+```text
+.claude/rules/api-docs.md: path-scoped rule: not loaded at launch (TS 3.3)
+```
+
+*Salida real del Ejemplo 1 (en la lista de «waiting»).*
+
+Un directorio de reglas tiene dos beneficios prácticos frente a un archivo grande: **cada tema tiene dueño e historial** (un cambio en las reglas de despliegue aparece en un *diff* (comparación línea a línea de dos versiones) pequeño de `deployment.md`), y **una persona puede encontrar una regla por el nombre del archivo**.
+
+## ¿Imports o archivos de reglas? {#imports-vs-rules}
+
+Ambos dividen un conjunto grande de instrucciones, y resuelven problemas distintos.
+
+| Pregunta | Import con `@` | Archivo de `.claude/rules/` |
+|---|---|---|
+| ¿Hay que enumerarlo en algún lado para que se cargue? | Sí: algún `CLAUDE.md` lo nombra | No: un archivo sin `paths` lo encuentra el descubrimiento |
+| ¿Puede un documento compartirse entre varios `CLAUDE.md`? | Sí, cada uno lo importa | Una sola ubicación; el alcance depende de dónde esté el directorio |
+| ¿Está atado a un paquete? | Sí, a través del `CLAUDE.md` que lo importa | No, salvo que use `paths` (TS 3.3) |
+| Uso típico | Un documento de estándares entre los que varios paquetes eligen | Un tema que aplica a todo el repositorio: pruebas, seguridad, despliegue |
+| Riesgo | Un import olvidado hace que el archivo no se cargue en silencio | Un archivo de reglas que nadie sabe que existe; usa nombres claros |
+
+Ninguna de las dos opciones reduce el costo de contexto: un archivo importado se carga junto con el archivo que lo importa, y un archivo de reglas sin `paths` se carga al iniciar.
+
+Regla práctica: **usa un archivo de reglas para un tema que aplica a todo el proyecto, y un import cuando solo algunos `CLAUDE.md` necesitan un documento compartido.** Se combinan bien: un archivo raíz de seis líneas, un directorio de reglas para los temas de todo el repositorio y archivos de paquete que importan los estándares de ese paquete.
+
+La guía presenta el directorio de reglas como alternativa a un archivo monolítico, y ambos son válidos. Un tercer camino es simplemente mantener un `CLAUDE.md` corto sin dividir nada; en un proyecto pequeño es la mejor opción, y dividir 60 líneas en cinco archivos hace que todo sea más difícil de encontrar.
+
+## Dividir un monolito {#splitting}
+
+Cuando un archivo supera el objetivo (200 líneas), divídelo por temas. El procedimiento que sigue el Ejemplo 4 es seguro porque **comprueba que no se pierda nada**:
+
+1. **Lee el archivo y enumera sus secciones.** Los encabezados son las líneas de corte naturales.
+2. **Decide qué es cada sección.** Una persona toma esta decisión: qué secciones son temas del equipo (pasan a ser archivos bajo `.claude/rules/`), cuáles se quedan en el archivo principal (una visión general breve y los comandos que todos necesitan), cuáles son personales (van al archivo de usuario o a `CLAUDE.local.md`) y cuáles son secretos (se borran).
+3. **Mueve cada tema a su propio archivo**, con el nombre del tema.
+4. **Comprueba el resultado**: ninguna línea de contenido perdida, el archivo principal muy por debajo del objetivo y cada archivo nuevo también por debajo.
+5. **Verifica con `/memory`** que se cargan las mismas instrucciones.
+
+```text
+== the monolith: 227 lines (target: under 200; over the target: True)
+  secret-like assignments: [('CLAUDE.md', 226, 'DEPLOY_TOKEN')]
+== after the split
+  CLAUDE.md                              16 lines
+  .claude/rules/testing.md               65 lines
+  .claude/rules/api-conventions.md       64 lines
+  .claude/rules/deployment.md            41 lines
+  .claude/rules/code-style.md            31 lines
+  personal part (move to the user file or CLAUDE.local.md): 4 lines
+  original content lines lost: 0; lines added by the split: ['Topic files live in .claude/rules/: api-conventions.md, code-style.md, deployment.md, testing.md.']
+== launch sees the same instructions as before
+  every non-personal bullet still loaded: True
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Fíjate en lo que la división hace y no hace. **Las instrucciones totales que se cargan al iniciar son las mismas**, porque las reglas sin `paths` se cargan al iniciar. La ganancia es de mantenibilidad, no un contexto menor. Un contexto menor viene de las otras herramientas: archivos de nivel de directorio que se cargan bajo demanda, imports elegidos por paquete y (en el TS 3.3) reglas por ruta.
+
+*Etiqueta: el divisor es un modelo didáctico de una refactorización, no una función de Claude Code. Los tamaños de las secciones provienen de un archivo sintético.*
+
+**Cuándo dividir es la decisión equivocada:** un archivo que es largo porque se repite necesita edición, no división. Un archivo que es largo porque contiene un solo tema de 300 líneas necesita que ese tema se mueva a su propio lugar y luego se recorte. El Ejemplo 4 termina mostrando que un único archivo de tema de 210 líneas sigue señalado: dividir no justifica un archivo sin foco.
+
+## El comando /memory {#memory-command}
+
+La herramienta de la guía para comprobar qué archivos de memoria están en juego, y para diagnosticar un comportamiento que difiere entre sesiones, es el comando `/memory`. Responde la pregunta con la que empieza todo problema de configuración: *¿qué archivos de memoria tiene esta sesión?* Úsalo antes de teorizar.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** responde que `/memory` verifica qué archivos de memoria están cargados y ayuda a diagnosticar un comportamiento inconsistente entre sesiones (guía §6, TS 3.1, p. 12–13).
+
+**En la documentación actual (consultada el 2026-11-29; discrepancia X-06):** `/memory` lista las ubicaciones de `CLAUDE.md`, `CLAUDE.local.md` y otros archivos de memoria en los alcances de usuario y de proyecto, abre en tu editor el archivo que selecciones (creándolo si no existe) y activa o desactiva la memoria automática (*auto memory*). La documentación no lo describe como un informe exacto de lo que cargó la sesión actual. En la práctica, úsalo para ver qué archivos existen y dónde, y luego léelos y compáralos.
+:::
+
+El Ejemplo 3 imprime un informe que modela la idea. **Es un modelo didáctico:** su formato, su columna «why loaded» y su columna «who gets it» son de esta unidad y no son la salida del comando.
+
+```text
+Alice /memory: launch directory packages/api
+  scope    path                                 lines  why loaded -> who gets it
+  user     ~/.claude/CLAUDE.md                      4  launch -> only you, all projects, not shared
+  project  CLAUDE.md                                9  launch (parent directory) -> the team, through version control
+  project  packages/api/CLAUDE.md                   4  launch -> the team, through version control
+  project  docs/standards/api-style.md              3  import from packages/api/CLAUDE.md -> the team, through version control
+  not loaded:
+    packages/web/CLAUDE.md: its directory has not been touched yet (loads when a file there is read, written or edited)
+```
+
+*Salida real del Ejemplo 3 (abreviada).* Al leer un informe así compruebas cuatro cosas (en el comando real, los archivos y alcances que lista; lo demás lo confirmas leyéndolos): **si el archivo que esperas está en la lista**, **en qué alcance**, **quién más tiene ese alcance** y **si se omitió algo** (un import faltante, una regla por ruta, un directorio aún no tocado).
+
+## Diagnóstico de problemas de configuración {#diagnosis}
+
+La guía pide saber rastrear por qué una configuración no llega a alguien; el caso típico es una instrucción guardada en un archivo de nivel de usuario y no en el del proyecto, que quien se incorpora nunca recibe (guía §6, TS 3.1, p. 13). El método es siempre el mismo: **compara lo que está cargado para la persona que obtiene el comportamiento con lo que está cargado para la que no**, y encuentra el archivo que difiere.
+
+| Síntoma | Causa probable | Cómo comprobarlo | Corrección |
+|---|---|---|---|
+| Un compañero nuevo no sigue una regla que el resto del equipo sí sigue | La regla vive en el archivo de usuario o en el `CLAUDE.local.md` de alguien | `/memory` en ambas máquinas: el archivo con la regla está en el alcance `user` o `local` | Mueve la regla al archivo del proyecto o a un archivo de reglas y confírmala |
+| El comportamiento difiere entre dos sesiones de la misma persona | Un directorio de lanzamiento distinto, así que se cargan archivos distintos; o un archivo de subdirectorio que aún no se ha tocado | `/memory` en cada sesión: compara las listas y el directorio de lanzamiento | Pon la regla donde se cargue en ambas, o lanza desde el mismo lugar |
+| Una regla de `packages/web/CLAUDE.md` parece ignorada al trabajar en el paquete de la API | El archivo se carga solo cuando Claude trabaja en ese subárbol | `/memory` lo muestra en «not loaded» | Es lo correcto: la regla es para el paquete web. Si el paquete de la API también la necesita, súbela o impórtala |
+| Un archivo de estándares importado no tiene efecto | La ruta del import es incorrecta (es relativa al archivo que *importa*), el archivo está a más de cuatro saltos o el import está dentro de un fragmento de código | `/memory`: el archivo no aparece. Relee la ruta desde el directorio del archivo que importa | Corrige la ruta, aplana la cadena, saca la `@` de las comillas invertidas |
+| Un import a un archivo fuera del proyecto no hace nada | Está esperando aprobación | El cuadro de aprobación, o `/memory`: el archivo no aparece | Apruébalo, o copia el contenido al repositorio si el equipo lo necesita |
+| Un archivo de reglas no se carga al iniciar | Tiene un campo `paths`, o está fuera de `.claude/rules/` | Abre el encabezado del archivo; revisa el directorio | Si siempre debe aplicar, quita `paths` (el TS 3.3 explica cuándo conservarlo) |
+| Claude «a veces» ignora una línea | Dos archivos dicen cosas opuestas, o la línea es vaga, o el archivo es tan largo que la línea se pierde | `/memory` para contradicciones y tamaño; lee las líneas lado a lado | Quita un lado de la contradicción, haz la línea específica, acorta el archivo |
+| La misma instrucción aparece dos veces | Un import y una copia pegada, o dos archivos de reglas | `/memory` muestra ambas fuentes | Conserva una fuente e impórtala |
+
+La segunda mitad del Ejemplo 3 aplica la primera fila de principio a fin: mueve la regla al archivo de estándares del proyecto y muestra que ahora ambas personas la reciben, con el archivo del proyecto como fuente.
+
+## Concepciones erróneas frecuentes {#misconceptions-modular}
+
+- **«Dividir en archivos de reglas reduce el contexto.»** Las reglas sin `paths` se cargan al iniciar, así que el contexto es el mismo. La ganancia es de mantenimiento.
+- **«Un import es un enlace que Claude sigue cuando quiere.»** Se expande cuando el archivo se carga, hasta cuatro saltos, fuera de fragmentos y bloques de código.
+- **«Las rutas de un import son relativas a donde lanzo Claude.»** Son relativas al archivo que contiene el import.
+- **«`/memory` arregla los problemas.»** Muestra lo que está cargado y abre los archivos. La corrección es un cambio en un archivo, hecho por una persona.
+- **«Más archivos significa mejor organización.»** En un proyecto pequeño, un único archivo corto es más fácil de leer y mantener.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Tu `packages/billing/CLAUDE.md` contiene `@docs/standards/idempotency.md`, pero el archivo de estándares no se carga cuando trabajas en el paquete de facturación. El archivo existe en `docs/standards/idempotency.md`. ¿Qué compruebas primero?
+
+La ruta se resuelve respecto al archivo que *importa*, así que `@docs/...` apunta a `packages/billing/docs/standards/idempotency.md`. La ruta debería ser `@../../docs/standards/idempotency.md`. Confirma con `/memory`, donde el archivo de estándares ya debería aparecer.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un CLAUDE.md de 260 líneas se divide en cinco archivos de reglas sin `paths`. Un colega espera que cada sesión empiece con un contexto menor. ¿Tiene razón?
+
+No. Las reglas sin `paths` se cargan al iniciar, así que se cargan las mismas instrucciones; lo que mejoró es que cada tema tiene su propio archivo e historial. Para reducir lo que se carga en las sesiones que no necesitan un tema, usa archivos de nivel de directorio (se cargan cuando Claude trabaja en ese subárbol), imports por paquete o reglas por ruta (TS 3.3).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Los paquetes web y de la API necesitan la misma lista de seguridad de 15 líneas. ¿Import o archivo de reglas?
+
+Un archivo de reglas si la lista aplica a todo el repositorio (se carga al iniciar sin ningún import). Un import si solo algunos `CLAUDE.md` deben llevarla, porque cada uno nombra el documento compartido una vez y el texto vive en un solo lugar. Pegar la lista en ambos archivos de paquete es la opción que hay que rechazar: las copias se desfasan.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Dos ingenieros informan comportamientos distintos con el mismo *prompt* (la misma instrucción al modelo) en el mismo repositorio. Recorre el diagnóstico.
+
+Ejecuta `/memory` en ambas sesiones y compara: el directorio de lanzamiento, los alcances y las listas de «not loaded». Un archivo presente en una y ausente en la otra es la causa. Los culpables habituales son una regla en un archivo de usuario o local, un directorio de lanzamiento distinto o un archivo de nivel de directorio que una sesión ha tocado y la otra no. Luego arregla el archivo, no la sesión: mueve la regla compartida al nivel de proyecto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 5. Un repositorio tiene `.claude/rules/security.md` (sin `paths`), `packages/ui/CLAUDE.md` que importa `@../../docs/a11y.md`, y una líder cuyo archivo de usuario dice «Always run the linter». Una persona recién llegada lanza Claude dentro de `packages/ui`. ¿Qué se carga, qué falta y cómo lo confirmas?
+
+La persona recién llegada recibe el `CLAUDE.md` raíz (un directorio padre), las reglas de seguridad (se cargan al iniciar), `packages/ui/CLAUDE.md` y el `a11y.md` importado. Falta la regla del *linter*, porque vive en el archivo de usuario de la líder. Confírmalo con `/memory` en ambas máquinas y compara los archivos que lista cada una; la corrección es mover la regla al archivo del proyecto o a un archivo de reglas. Nota que dividir entre reglas e imports no cambió lo que se carga: ambos se cargan sin ahorro de contexto adicional.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="modular"}
+:::

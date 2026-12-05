@@ -1,0 +1,145 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 3.3 · A glob matcher, a rule loader that reports what is in context, a comparison of a path-scoped rule with per-directory CLAUDE.md files, and a diagnosis tool, all offline"
+description: "Python teaching model of path-scoped rules: a glob matcher with ** , * and braces, a rule parser and loader that reports the active rules and their tokens against an always-loaded monolith, a comparison of one glob rule with per-directory CLAUDE.md files, and a diagnosis of rules that never fire, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (made-up repositories and broken rules), `globmatch.py` (the matcher), `rules.py` (parser, lint, loader, token estimate), `compare.py` (one rule against per-directory files), `diagnose.py` (zero-match diagnosis and suggested rewrites) |
+| Data | Strings held in memory; no file is read or written, and no shell, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts33_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_3.ex1_glob
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code. Terms used below: a *glob* is a path pattern with wildcards, a *path-scoped rule* is a rule file whose `paths` field lists globs, and a *token* is the unit in which a model's context is measured. The documented behaviours it reproduces are the ones named on the pages: `paths` is the only field read from a rule and takes a YAML list or a comma-separated string of globs, any other field is ignored without an error, and frontmatter that does not parse leaves the rule unscoped; patterns are relative to the rule's base directory, `*.md` matches anywhere under it, `/*.md` only directly in it, and `src/components/*.tsx` only directly in that folder; brace expansion has a budget of 1,000 expanded patterns, past which braces are literal; rule files are discovered recursively; rules without `paths` load at launch; path-scoped rules load when Claude reads, writes or edits a matching file, or reads it through Bash (`cat`, `head`); a subdirectory `CLAUDE.md` loads when a file in its directory is touched. **Teaching choices that are not statements about the product:** what `*`, `**` and `?` mean exactly, that a single `*` never crosses a `/` and that `**` may match zero directories (the `src/components/*.tsx` row is the only evidence), that the base is the project root, that `./src/**` is not normalised, that an unbalanced brace is literal text, that a loaded file stays loaded, the small frontmatter parser (scalars, flat lists and what it counts as unparseable; not YAML), the lint rules, the token estimate (characters divided by four), every size in the fixtures, and the rewrites the diagnosis tries.
+
+The tests prove structure: the tricky glob cases, including the cases that the exercise solutions rely on; that only `paths` is read and a different key leaves the rule unconditional; the loader's output after each touch and its totals; the counts of the comparison, including the gap in a new directory, the loading on unrelated files and the effect of a rename; and each diagnosis with its suggested repair. They do **not** prove that real Claude Code matches globs exactly this way.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (made-up repositories)
+
+{{< include /_generated/code/ccar_f/ts_3_3/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: globmatch.py (the matcher)
+
+{{< include /_generated/code/ccar_f/ts_3_3/globmatch.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: rules.py (parser, lint, loader)
+
+{{< include /_generated/code/ccar_f/ts_3_3/rules.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: compare.py (a rule against directory files)
+
+{{< include /_generated/code/ccar_f/ts_3_3/compare.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: diagnose.py (diagnosis and suggested rewrites)
+
+{{< include /_generated/code/ccar_f/ts_3_3/diagnose.md >}}
+:::
+
+## Example 1 — a glob matcher {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex1_glob.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex1_glob.md >}}
+
+**What to notice:**
+
+- `src/**/*.{ts,tsx}` expands to two patterns, nested braces expand to six, and an opening brace with no closing one is kept as it is.
+- `**/*.test.tsx` matches a test at the root and a test at any depth, and rejects `Cart.test.ts` and `Cart.tsx`. The same file-name pattern with `src/*.` instead of `**/` matches only tests directly in `src`.
+- A pattern with a slash is anchored at the base: `terraform/**/*` does not match `infra/terraform/main.tf` or the directory `terraform` itself. `src/components/*.tsx` matches `Button.tsx` and not a file in a subfolder.
+- `*.md` matches `README.md` and `docs/guide.md`: a pattern with no slash matches anywhere under the base (documented). `/*.md` matches only `README.md`, because a leading `/` anchors it to the base (documented).
+- Two patterns match nothing: an unbalanced brace and a leading `./`. Both are mistakes the lint reports. The last entry, `/src/**/*.ts`, does match: a leading `/` is documented and anchors the pattern to the base.
+
+## Example 2 — which rules are in context {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex2_loader.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex2_loader.md >}}
+
+**What to notice:**
+
+- Eight files in the made-up repository carry instructions: one main file, one unconditional rule, five path-scoped rules, and a `CLAUDE.md` in `packages/billing`. At launch only the main file and the unconditional rule load: 78 tokens, against 483 for the same instructions held in one file.
+- `src/cart/Cart.tsx` is **read**, and the components rule loads. `Cart.test.tsx` is **edited**, and the tests rule loads. The components rule had already loaded at the first read, so only the tests rule is new, although the components glob `src/**/*.{ts,tsx}` matches this file too. Overlap is normal.
+- `terraform/network/main.tf` is **written**, and the Terraform rule loads on a write as well as on an edit.
+- `README.md` is edited and nothing loads. The last line shows a session that edits only a README: 78 tokens.
+- `packages/billing/ledger.py` loads the package's `CLAUDE.md` through the directory mechanism, not through a glob.
+- Touching a file whose rules are already loaded changes nothing. At the end the session is at 431 tokens, 89 % of the monolith: the saving depends on how much of the repository the session touches.
+
+## Example 3 — a rule against per-directory files {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex3_compare.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex3_compare.md >}}
+
+**What to notice:**
+
+- Both designs cover all six existing test files. What differs is **cost**: one file or six, and 0 or 378 tokens loaded by edits of components that are not tests.
+- A seventh directory appears. The rule covers its test with no change. The per-directory design needs a new file, and until someone adds it the test has no conventions in context: a **gap**, and nothing reports it.
+- For conventions about one package, both designs maintain one file and have no gaps. Renaming the package leaves the rule with three gaps and the directory file with none, because the file moved with its directory.
+
+## Example 4 — a rule that never fires {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex4_diagnosis.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex4_diagnosis.md >}}
+
+**What to notice:**
+
+- A glob with a single `*` reaches none of the three nested tests, and the tool suggests the `**` form.
+- The misspelled key reaches **every** file: the rule has no scope, so the report says it loads at launch. This is the one case where "matches too much" is the symptom.
+- A pattern written from the parent directory (`shop/src/...`) and one with a leading `./` each reach nothing; the first rewrite that reaches every intended file is suggested. The reason is printed with it, because a rewrite you do not understand is a guess.
+- An unbalanced brace reaches nothing, and the suggestion closes it.
+- Frontmatter with an unclosed bracket does not parse, so it is ignored: the rule has no `paths` and loads at launch, like the misspelled key.
+- The control rule reaches exactly the three tests and gets no suggestion.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. The loader reports that a session which touches every area ends at 431 tokens, against 483 for the monolith. A manager concludes that path-scoped rules save only 11 %. Is that right?
+
+No. 431 is the **worst realistic case**, a session that touches every area. A session that edits only a README stays at 78. The saving is a distribution over sessions, and most sessions touch one or two areas. It also ignores attention: instructions that are in context but irrelevant still compete with the ones that matter.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Example 3 shows 0 gaps for both designs before the seventh directory appears. A colleague says this proves the two designs are equivalent. What do you answer?
+
+It proves they are equivalent **today**. The comparison counts what it costs to keep them true: six files instead of one, a gap in every new directory, and test conventions loaded on component edits. Equivalent coverage with unequal upkeep is not equivalent design.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The diagnosis suggests `src/**/*.tsx` for a rule that was meant to cover every component. Do you accept it?
+
+Only after checking what it reaches. The suggestion is the first rewrite that matches all the files the author **intended**, and it can also match files the author did not intend, such as `Button.test.tsx`. Run the matcher over the whole repository, as the tool does, and read the count.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="implementation"}
+:::

@@ -1,0 +1,98 @@
+---
+title: "1 · Named sessions, resumption and forks"
+subtitle: "TS 1.7 · Find the right conversation again, know what comes back, and branch from a shared analysis"
+description: "Naming sessions, resuming them by name or ID in the CLI and the SDK, what resumption restores and what it does not, and forking a session to compare two approaches."
+body-classes: cch-unit
+---
+
+## Named sessions {#named-sessions}
+
+A **session** is a saved conversation: the messages, the tool calls and their results. Give an investigation a name when you start it, so that you can come back to that conversation and not to "the one from last week".
+
+In the Claude Code CLI:
+
+| Task | How |
+|---|---|
+| Name a session when you start it | `claude -n auth-ttl-investigation` (or `--name`) |
+| Name or rename a session already running | `/rename` |
+| Resume a specific session | `claude --resume auth-ttl-investigation`, by name or by session ID |
+| Continue the most recent conversation in the current directory | `claude --continue` (or `-c`) |
+
+Two details matter. `--continue` picks the **most recent** conversation in the directory, whichever it was; if you worked on something else yesterday afternoon, it is the wrong one. A name is deliberate: `--resume <name>` goes to the investigation you meant. And if a name is ambiguous, the CLI opens a picker instead of guessing.
+
+::: {.callout-warning}
+## In the SDK, resume takes an ID, not a name
+
+Resuming **by name** is a CLI feature; it is not documented for the Agent SDK. In the SDK, `resume` takes a session **ID**, which you read from `session_id` on the result message of the earlier run. An application that wants named investigations therefore keeps its own table from name to ID (as application state) and passes the ID to `resume`. `continue_conversation` is the SDK counterpart of `--continue`.
+:::
+
+The teaching model of this unit does exactly that: `NamedSessionStore` keeps a `names` dictionary over the TS 1.3 session store. A known name resumes the same session; an unknown name raises an error that lists the known names, so a typo fails loudly and never starts an unrelated session. Example 1 runs it; the code is in [Implementation in Python](03-implementation.qmd#ex1).
+
+## What resuming restores {#what-resume-restores}
+
+Resuming loads the **conversation history**: the messages, the tool calls and the tool results. After compaction it loads the summary plus the messages that came later. The model therefore continues with what it had learned: the files it read, the findings it noted.
+
+What does **not** come back:
+
+- **Launch flags.** Options such as `--mcp-config`, `--add-dir` and `--allowedTools` are not restored from the session; pass them again when you resume.
+- **The filesystem.** Sessions persist the conversation, not the filesystem. The files are whatever they are today, and the history says what they were when the session read them.
+
+The second point is the subject of the next page: the history is a record of the past, and the code may have moved on. The session that resumes knows what it read, not what it would read now.
+
+::: {.callout-note}
+## The code in this unit is a teaching model
+
+`sessions.py` is a small offline model whose shapes echo the ideas of this unit; it is **not Claude Code and not the Agent SDK**. It extends the TS 1.3 `SessionStore` with names, content hashes and the three continuation strategies. It shows structure, not how a real session behaves.
+:::
+
+## Forking: a session-level use {#forking}
+
+A **fork** creates a new session from an existing one, with the same history up to that point and an independent future. The mechanics (what a fork copies, how it differs from a fresh subagent) are explained in [TS 1.3, Forks](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#forks) and [Fork, fresh subagent or same session](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#fork-or-fresh); they are not repeated here.
+
+At session level the fork is a tool for **divergent approaches from a shared baseline**. The typical case: you spent an hour analysing a service, and now you want to compare two testing strategies, say contract tests against a mock of the payment provider, and integration tests against a sandbox. Resuming the same session twice would mix the two lines of work in one history. A fork per approach does not:
+
+- the analysis is done once, and both branches start from it;
+- each branch accumulates only its own reasoning and results, so they do not contaminate each other;
+- you compare the outcomes at the end.
+
+How to fork: in the CLI, `--fork-session` together with `--resume` or `--continue` creates a new session ID, and `/branch` branches from inside a conversation and leaves the original intact. In the SDK, `fork_session` with `resume` forks to a new session ID instead of continuing the original. Example 1 shows the teaching-model equivalent: the fork has its own identifier and the same five messages.
+
+::: {.callout-note}
+## Beyond the guide
+
+The documentation states that the original is left intact explicitly for `/branch`. For `--fork-session` alone, treat the new session ID as the signal that you are on a branch and keep working there, rather than relying on how the original behaves.
+:::
+
+## Common misconceptions {#misconceptions}
+
+- **"Resuming restores my flags and permissions."** It restores the conversation. Pass `--mcp-config`, `--add-dir` and `--allowedTools` again.
+- **"Resuming gives the session the current state of the code."** It gives the history. Tool results in it describe the files as they were.
+- **"`--continue` resumes my investigation."** It resumes the most recent conversation in the directory, which may be another one. Use a name.
+- **"The SDK can resume by name."** Not as documented: it takes a session ID.
+- **"To compare two approaches, resume twice."** Both lines would share one history. Fork once per approach.
+- **"A fork is a backup of the code."** It copies the conversation, not the files.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. What is the difference between `claude --resume auth-ttl-investigation` and `claude --continue`?
+
+The first goes to the named session you chose. `--continue` loads the most recent conversation in the current directory, which may be a different one.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. After resuming, the MCP server you used yesterday is missing. Why?
+
+Resuming restores the messages, tool calls and results, not launch flags such as `--mcp-config`. Pass the flag again.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. You want to compare two testing strategies from one long analysis. What do you do, and why?
+
+Fork the analysed session once per strategy (`--fork-session` with `--resume`, or `fork_session` in the SDK). Both branches start with the same baseline and keep independent histories; resuming the same session twice would mix them.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="sessions"}
+:::

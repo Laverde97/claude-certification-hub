@@ -1,0 +1,116 @@
+---
+title: "2 · Decomposition, delegation and refinement"
+subtitle: "TS 1.2 · Dynamic selection, partitioning, narrow decomposition and iterative refinement"
+description: "How a coordinator decomposes a question, selects subagents dynamically, partitions scope without duplication, avoids narrow decomposition, and refines results iteratively."
+body-classes: cch-unit
+---
+
+## Dynamic selection {#dynamic-selection}
+
+A coordinator should **analyse what the query requires** and invoke only the subagents it needs. It should not push every request through the full pipeline.
+
+| Query | Full pipeline every time | Dynamic selection |
+|---|---|---|
+| "Which source covers AI for scheduling harvest crews?" | 4 searches + synthesis (5 subagent runs) | 1 targeted search (1 run) |
+| "How is AI changing agriculture?" | 4 searches + synthesis | 4 searches + synthesis: the question genuinely needs them |
+
+[Example 2](03-implementation.qmd#ex2) measures this. Running every subagent for a narrow question multiplies cost and latency, and it adds material the answer does not need.
+
+Dynamic selection depends on **clear subagent descriptions**. The coordinator chooses from what each description says the subagent does and returns, just as an agent chooses tools from their descriptions (TS 2.1).
+
+## Partitioning the scope {#partitioning}
+
+When several subagents work in parallel, give each one a **distinct slice** so their work does not overlap. You can slice by subtopic (crops, livestock, supply chain, farm labour), by source type (academic, industry reports, news), or by time period.
+
+- **Write the boundaries into the task.** For example: "livestock only; do not cover feed delivery logistics, which another agent handles".
+- **Check coverage as well as overlap.** The slices together must cover the whole question.
+- **Duplicated work is a symptom.** If two subagents return mostly the same sources, the partition is ambiguous.
+
+## Risk: overly narrow decomposition {#narrow-decomposition}
+
+The most damaging decomposition error is invisible in the logs, because every subagent succeeds. The coordinator splits a broad topic into subtasks that cover only **part** of it. "AI in agriculture" becomes crop-yield prediction, drone imaging and soil sensors, all within crop farming. Livestock, supply chain and farm labour are never assigned.
+
+```{mermaid}
+%%| fig-cap: "Every subagent succeeds, yet the answer is incomplete: the gap was created at decomposition."
+flowchart LR
+  Q["Broad question: AI in agriculture"] --> D{"Decomposition"}
+  D --> A["crop-yield prediction"]
+  D --> B["drone imaging"]
+  D --> C["soil sensors"]
+  D -.-x M["livestock: never assigned"]
+  D -.-x W["supply chain: never assigned"]
+  D -.-x F["farm labour: never assigned"]
+```
+
+**Diagnosis.** If whole areas are missing and no subagent reports an error, the defect is rarely in execution: compare the coordinator's subtask list with the dimensions of the question. A search nobody commissioned cannot show up in the report.
+
+**Prevention:**
+
+- state the expected breadth in the coordinator's prompt ("cover all major sectors");
+- check the plan against that breadth before delegating;
+- have synthesis report **coverage gaps** explicitly, which feeds iterative refinement.
+
+## Iterative refinement {#iterative-refinement}
+
+The coordinator does not accept the first synthesis blindly. It runs a loop:
+
+1. Delegate the initial searches and analysis.
+2. Ask the synthesis subagent for a report **plus explicit coverage gaps**.
+3. If there are gaps, **re-delegate targeted queries** for exactly those gaps.
+4. Re-invoke synthesis with the enlarged findings.
+5. Stop when coverage is sufficient. A round limit remains a **safeguard**: if it is reached, the answer states the remaining gaps or escalates; it never pretends to be complete.
+
+```{mermaid}
+%%| fig-cap: "Iterative refinement driven by reported coverage gaps."
+flowchart TD
+  P["Plan and delegate"] --> S["Synthesis with coverage gaps"]
+  S --> G{"Gaps?"}
+  G -- "yes" --> R["Targeted re-delegation for the gaps"]
+  R --> S
+  G -- "no" --> A["Answer"]
+  G -- "round limit reached" --> E["Answer with stated gaps / escalate"]
+```
+
+[Example 3](03-implementation.qmd#ex3) runs this loop; the scripted coordinator's decisions are computed from the gaps it receives. The first round misses supply chain and farm labour, and the synthesis reports 2 gaps. The coordinator re-delegates exactly those two topics, and the second synthesis reports 0 gaps.
+
+## Errors and observability through the hub {#errors-observability}
+
+Because every result passes through the coordinator, subagent failures follow one consistent policy:
+
+- A subagent handles transient failures **locally** where it can. It reports only failures it cannot resolve, with **structured context**: the failure type, what was attempted, any partial results, and possible alternatives.
+- The coordinator decides what to do next. It can retry, try an alternative, or continue with partial results and **state the coverage gap** in the answer.
+- Two anti-patterns sit at opposite extremes: suppressing a failure as an empty success, and aborting the whole run because one subagent failed. TS 5.3 develops error propagation in depth.
+- A **trace** of every plan and every delegation (agent, status, number of findings and gaps) makes runs debuggable ([Example 4](03-implementation.qmd#ex4)).
+
+## Trade-offs {#trade-offs}
+
+| Decision | Option A | Option B | Guidance |
+|---|---|---|---|
+| Topology | Hub-and-spoke | Peer-to-peer mesh | Hub-and-spoke for observability, error handling and controlled flow; a mesh hides data flow |
+| Delegation | Dynamic selection | Fixed full pipeline | Dynamic for varied queries; fixed only when every query genuinely needs every step |
+| Granularity | Few broad subagents | Many narrow subagents | Narrow subagents specialise better but cost more coordination; check that the slices cover the whole scope |
+| Handoff format | Structured data | Free prose | Structured findings keep sources and dates, and let the coordinator detect gaps |
+| Refinement | Iterate on gaps | Single pass | Iterate when coverage matters; bound the rounds with a safeguard |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. All subagents succeed but the report misses half the topic. Where do you look first?
+
+In the coordinator's plan: compare the subtasks it created with the dimensions of the question. What was never commissioned cannot appear, however well each search runs.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Two search subagents keep returning the same sources. What do you change?
+
+The partition. Give each subagent an explicit, distinct boundary (a subtopic or a source type), and state what the others cover.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Why must synthesis report coverage gaps explicitly?
+
+Because the coordinator's refinement loop needs a concrete signal of what is missing. Without it, the coordinator either accepts an incomplete answer or re-runs everything blindly.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="orchestration"}
+:::

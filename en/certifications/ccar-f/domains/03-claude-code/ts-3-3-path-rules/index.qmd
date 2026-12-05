@@ -1,0 +1,80 @@
+---
+title: "TS 3.3 · Path-specific rules"
+subtitle: "Rules that load by file path · The paths field, glob patterns, when a rule loads, and when a rule beats a CLAUDE.md in each directory"
+description: "Learning unit for CCAR-F task statement 3.3: rule files in .claude/rules/ with a paths list, glob patterns with ** and braces, when scoped and unscoped rules load, the token saving, choosing a glob rule over subdirectory CLAUDE.md files for conventions that span directories, the opposite case for one package, anti-patterns, failure symptoms, code, exercises and eleven practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 3 · 20 %]{.cch-pill} [Guide v1.1, pp. 13–14]{.cch-pill} [≈ 1.8 hours]{.cch-pill} [Builds on TS 3.1]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Every instruction that is always loaded costs context in every session, including the sessions where it has nothing to say. Conventions are very uneven in that respect: Terraform tagging matters for a dozen files, test style for every `*.test.tsx`, and neither matters while someone edits a README. *Path-scoped rules* (rule files whose `paths` field lists *globs*, path patterns with wildcards; the guide calls them path-specific rules) load a convention only when the work reaches the files it is about.
+
+- **The monolith nobody reads.** A 3,000-word `CLAUDE.md` where two thirds of the lines concern code the current task never touches.
+- **The glob that matches nothing.** A rule is written for the tests, tests live in nested directories, and the rule never appears.
+- **The key that is quietly ignored.** A rule is given `globs:` instead of `paths:`. It does not fail. It loads in every session.
+- **Six copies of one paragraph.** The same testing conventions pasted into six directories, and a seventh directory that nobody remembered.
+- **The rule that goes stale after a rename.** A glob names a package path, the package moves, and the rule silently matches nothing.
+- **The convention needed too early.** A rule that only loads when a matching file is touched cannot shape a plan written before any file is open.
+
+This unit teaches the **judgement** behind those choices, with a glob matcher, a rule loader, a comparison of designs and a diagnosis tool that you can run. Which memory files exist and who receives them is the subject of [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading), and the rules directory itself is introduced in [TS 3.1, modular organisation](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory).
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+The guide and the current documentation (consulted 2026-11-29; X-05 and D-12) agree on the mechanism and differ in one phrase. Both are taught, and the exam answer is the guide's.
+
+- **When a path-scoped rule loads (X-18).** The guide says a path-scoped rule loads when Claude is **editing** a matching file. The documentation says it loads when Claude uses **Read, Write or Edit** on a matching file, and also when it reads the file through Bash (`cat`, `head`). For the exam, answer "when editing matching files"; in practice, knowing the wider trigger explains why a rule can appear when Claude only reads a file. See [page 1](01-path-rules.qmd#loading).
+- **What the documentation does state, and the one inference.** Patterns are relative to the rule's base directory; `*.md` matches anywhere under it and `/*.md` only directly in it; `src/components/*.tsx` matches only directly in that folder (verbatim, 2026-11-29). The only remaining inference is that a single `*` never crosses a `/`, drawn from that last row, and that `**` matches zero directories; both are teaching choices, labelled where they appear. Check them in a scratch project before relying on them.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-3.3"}
+1. Create a rule file in `.claude/rules/` with a `paths` list, and say that `paths` is the only field read from a rule and that rule files are discovered recursively.
+2. Write glob patterns with `**`, `*` and braces, and predict which files they match, including the cases that surprise people.
+3. Explain when rules with and without `paths` enter the context, give the guide's wording and the wider documented trigger, and estimate the context a session saves.
+4. Choose between a path-scoped rule and subdirectory `CLAUDE.md` files by coverage, maintenance and locality, and say when the directory file wins.
+5. Recognise the anti-patterns and failure symptoms of path-scoped rules, including a rule that never fires and one that always loads, and give the fix and the check for each.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| Which memory files exist, that they are concatenated, and that a subdirectory file loads when a file there is touched | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading) |
+| That `.claude/rules/` is discovered recursively and that a rule without `paths` loads at launch | [TS 3.1](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory) |
+| Instructions are context, not enforcement | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading) |
+| Python 3.10+ and basic string handling | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists three knowledge items and three skills for TS 3.3 (guide p. 13–14), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Rule files under `.claude/rules/` can start with a header block whose `paths` field lists glob patterns, and that list decides when the rule becomes active | [The paths field](01-path-rules.qmd#frontmatter) | 1, 2 | Basic 1 | 153, 159, 163 |
+| K2 | A rule scoped to `paths` enters the context only once Claude works with a matching file, which keeps unrelated instructions and their token cost out of the session | [When a rule loads](01-path-rules.qmd#loading) | 2 | Intermediate 1, Advanced 1 | 154, 155, 160, 162 |
+| K3 | For a convention that cuts across directories, such as tests beside their source everywhere, a glob rule works better than a `CLAUDE.md` in each directory | [Rule or directory file](02-judgement.qmd#rule-or-claude-md) | 3 | Intermediate 3, Advanced 1 | 157, 158, 162, 163 |
+| S1 | Write a rule file with a path-scoping header, for example a list holding `terraform/**/*`, so that it applies only while infrastructure files are in play | [Creating a rule](01-path-rules.qmd#creating) | 1, 2 | Basic 2 | 153 |
+| S2 | Write globs that select files by kind wherever they sit, for example every test file of one type, instead of by location | [Glob patterns](01-path-rules.qmd#globs) | 1, 4 | Intermediate 2 | 156, 160, 161 |
+| S3 | Prefer a rule matched by glob when the files that share a convention sit in many folders and a CLAUDE.md per folder would repeat it | [Rule or directory file](02-judgement.qmd#rule-or-claude-md) | 3 | Intermediate 3, Advanced 1 | 155, 157, 158, 163 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.3"}
+1. [Path-scoped rules: the paths field, globs and when a rule loads](01-path-rules.qmd)
+2. [Rules or subdirectory CLAUDE.md, anti-patterns and diagnosis](02-judgement.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). That `paths` is the only field read from a rule and takes a YAML list of globs or a comma-separated string (any other field is ignored without an error, and unparseable frontmatter leaves the rule unscoped), that patterns are relative to the rule's base directory with `*.md` matching anywhere and `/*.md` only directly in it, that brace expansion is supported (budget of 1,000 expanded patterns), that rule files are discovered recursively (also under `~/.claude/rules/`, with symlinks), that rules without `paths` load at launch with the priority of `.claude/CLAUDE.md`, that path-scoped rules load on read, write or edit of a matching file or on a Bash read (`cat`, `head`), and that subdirectory `CLAUDE.md` files load when a file in the directory is touched come from the current Claude Code memory documentation (*docs-backed*, consulted 2026-11-29). The meaning of `*` (one segment), `**` (zero or more directories) and `?`, the anchoring of patterns that contain a slash, the token estimate and every size in the code are **teaching choices** and are labelled as such. The judgement on rules versus directory files, the anti-patterns and the failure symptoms are an **original explanation**.

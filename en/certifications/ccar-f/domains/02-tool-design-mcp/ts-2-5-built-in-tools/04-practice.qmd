@@ -1,0 +1,222 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 2.5 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, eleven original practice questions, flashcards, glossary, mastery checklist and references for TS 2.5."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Pick the tool {#ex-basic-1}
+
+For each job, name the built-in tool you would use first, and say whether the answer lives in contents or in names.
+
+1. List every file whose name ends in `.stories.tsx`.
+2. Find every file that imports a module called `legacy_auth`.
+3. See what `config/settings.py` contains, when you know the path.
+4. Find the place that writes the log line "ledger out of balance".
+5. Run the *linter* (a tool that flags style problems and likely mistakes) after a change.
+6. Create a new file `docs/changelog.md`.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Glob** (`**/*.stories.tsx`). The criterion is the name.
+2. **Grep** for the import lines. The criterion is contents.
+3. **Read.** You have the path and need the content.
+4. **Grep** for the log text. If the line is assembled from pieces, search for a stable fragment.
+5. **Bash.** The command is the point.
+6. **Write.** A new file has nothing to anchor an Edit to.
+
+Example 1 prints this classification for eight similar jobs. The common test: *does the answer live inside the files, or in their names, or is it a command?*
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Edit or Write? {#ex-basic-2}
+
+Choose Edit or Write for each change and say why.
+
+1. Change one constant, which occurs once, in a 900-line module.
+2. Generate a new module from a description.
+3. Replace almost the whole content of a 30-line configuration file.
+4. Rename a variable that occurs seven times in one file, all of them to be renamed.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Edit.** A unique anchor pins the place, and nothing else in 900 lines is touched.
+2. **Write.** The file is new.
+3. **Write**, after a full Read if the file exists (and the model requires it). Most of the content changes, so reproducing it costs little extra and an anchor would be contrived.
+4. **Edit with `replace_all`** is the documented way to change every occurrence. The guide's route (Read, then Write the changed file) also works and costs the whole file in and out, so it is the heavier choice here. On an exam question about non-unique text where *only one* place should change, `replace_all` is wrong.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Repeated anchors {#ex-int-1}
+
+The settings file of Example 2 has three sections (`[primary]`, `[replica]`, `[cache]`), each with `timeout = 30` and `retries = 3`. You must change the cache section's `retries` from 3 to 5, and nothing else. Give two ways, the checks you run after each, and which you would pick.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Way 1, a longer anchor:** Edit with the text `[cache]`, the `timeout = 30` line and `retries = 3` as one multi-line string, replaced by the same text with `retries = 5`. That string occurs once. (The plain `retries = 3` occurs three times and is refused with `matches: 3`.)
+
+**Way 2, the fallback:** Read the whole file, change the third section in memory, Write the whole file.
+
+**Checks after each:** a *diff* (a line-by-line comparison of two versions) that shows one removed and one added line, and a Read or `git diff` to confirm the other two sections still say `retries = 3`. After Way 2, also confirm the line count is unchanged: a shorter file means the Write came from partial content.
+
+**Pick Way 1.** It is smaller, cannot touch other lines and is documented for the current tools. Keep Way 2 for the case where no neighbouring text makes the anchor unique, and it is the answer the guide expects when the question says Edit has failed on non-unique text.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Plan an exploration {#ex-int-2}
+
+Your task: "Find out who handles the `ChargeDeclined` error in the shop repository of the unit's code, and add logging where it is raised." Plan the exploration as a short sequence of tool calls, saying what each is for, and state what you expect to find.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Grep `ChargeDeclined`** (entry point). The model returns `billing/errors.py:1` (the class), and `billing/charge.py:1` (the import) and `billing/charge.py:7` (the `raise`).
+2. **Read `billing/charge.py`** to see the raise in context and where to add the logging.
+3. **Grep `except ChargeDeclined`** to find handlers.
+
+Expected: **no handler exists**: the third search returns nothing. That is a finding worth reporting before adding logging, because it means the error propagates to callers, so the next question is who calls `charge_customer` (Example 4's trace), and that part of the system decides what is shown to the customer.
+
+What you did **not** do: read the other eighteen code files. Everything the plan needed came from three small steps. If step 3 had returned a hit, you would Read that file next.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Diagnose the symptom {#ex-int-3}
+
+For each symptom, name the likely cause and the fix.
+
+1. An agent runs `Glob **/*card_declined*`, gets an empty list and reports that nothing handles card declines.
+2. An agent asked for "all test files" runs Grep for the word `test` and lists forty files, including `latest_news.py`.
+3. After a fallback edit, the test suite fails with "function not defined", and `git diff` shows most of the file deleted.
+4. An Edit is refused with `matches: 3`, and the agent retries the identical call twice.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **A content question asked to Glob.** The empty list says no *path* matches. Grep for the message text (Example 1 finds it in `billing/charge.py:7`).
+2. **A path question asked to Grep.** The word `test` appears inside many names and lines (`latest`). Glob the naming pattern (`**/test_*.py`, `**/*.test.tsx`).
+3. **A Write from a partial read.** Restore the file from version control; redo it from a **full** Read; check the diff.
+4. **A repeated ambiguous anchor.** The retry cannot succeed. Lengthen the anchor, use `replace_all` if all three are meant, or use the Read + Write fallback.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-3"}
+:::
+
+### Intermediate 4 — Predict the tool set {#ex-int-4}
+
+For each session, say which of Grep and Glob are dedicated tools, and how a search for callers would run. Then say what a rule that denies the Grep tool would do in each.
+
+1. macOS, default tool set.
+2. Windows, default tool set.
+3. macOS, `--tools` lists Grep.
+4. Linux, `--allowedTools` names Glob.
+5. Linux, a subagent whose tool list is Glob and Read, with Bash omitted.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Neither.** The search runs as `find`/`grep` through Bash. A deny rule on Grep matches nothing; the control must be written for Bash.
+2. **Glob** (the documentation says Glob is in the default set on Windows and says nothing about Grep there, so check your own session instead of assuming). In the model a content search then runs through Bash, and a deny rule on the Grep tool would not see it.
+3. **Grep only**: `--tools` gives exactly the tools you list. A deny rule on Grep now applies to the searches.
+4. **Both.** Naming either Glob or Grep in `--allowedTools` restores both, so Grep is present as well and a deny rule on it applies.
+5. **Glob** is present because the subagent lists it and omits Bash. There is no Grep, so a content search cannot run in that subagent: it cannot use Bash either.
+
+A settings-file *allow rule* does **not** bring a tool back, and removing Bash brings back both. Example 1 prints cases like these (its subagent line lists Grep rather than Glob).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-int-4"}
+:::
+
+### Advanced 1 — Trace through wrappers {#ex-adv-1}
+
+(a) Using the repository of the unit's code, find the callers of `pay_invoice`, saying which names you searched. (b) A new file `jobs/legacy_batch.py` contains `send = getattr(billing, 'charge_' + 'customer')`. Will the trace of `charge_customer` find it? What do you do?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) Search `pay_invoice`: it appears in `payments/gateway.py` (the definition) and `checkout/flow.py` (a call inside `finish_checkout`). Add `finish_checkout` to the list and search it: `api/routes.py` calls it from `post_checkout`. Search `post_checkout`: no callers. The callers are `checkout/flow.py::finish_checkout` and `api/routes.py::post_checkout`.
+
+(b) **No.** The complete name `charge_customer` never appears in that line, so no name search reaches it (the unit's tests check this). Grep for what the code *must* contain: `getattr(` finds `jobs/legacy_batch.py` on line 4, and a Grep for the fragment `charge_` finds it as well. Then Read the file to confirm. The general lesson: a trace built from names is evidence, and code that builds names at run time needs searches for the fragments, plus a human look at any `getattr` or registry-by-string in the area.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.5" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a small tool model and a repository detective {#integrative}
+
+Build a small module, reusing the ideas of `repo.py`, `selector.py` and `explorer.py`:
+
+1. Create a **synthetic repository** as a dictionary of path to text (about twenty files, a few of them related to one function, the rest noise). Include one function re-exported, one imported under another name and one wrapped.
+2. Implement **Grep** (regular expression over lines, returning path, line number and text) and **Glob** (`*`, `**/` and `?`). Show that a content question asked to Glob fails.
+3. Write a **selector** that classifies a described job as Grep, Glob, Read, Edit, Read + Write, Write or Bash, with a reason, and test it on cases that look alike.
+4. Implement **Edit** with the unique-anchor rule (refuse with the match count, support `replace_all`) and a **read rule** you label as a model setting, plus **Write** that replaces the file.
+5. Show the **three ways out** of a repeated anchor on one file, with the changed lines, and show that a **partial read followed by Write loses lines**.
+6. Implement an **explorer** that finds callers incrementally, counts files read and characters read, and compare it with a read-everything baseline. Show a case where incremental does not win.
+7. Show that **one search for the original name misses callers** and that a **work list of names** finds them all. Include a noise hit that is not a caller.
+8. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-2.5"}
+:::
+
+## Practice questions {#practice-questions}
+
+Eleven original questions on TS 2.5 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-2.5"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.5"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.5" data-unit="ts-2.5"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 2.5 when you can, without notes:
+
+- decide between Grep and Glob by asking whether the answer lives in contents or in names, and recognise a content question asked to Glob from its empty result;
+- say when Bash is the right tool and when it is a detour around a dedicated tool;
+- explain why Edit refuses a repeated anchor, and list the three ways forward (a longer unique string, `replace_all`, Read + Write) with what each changes;
+- apply the Read + Write fallback with a full read, check the diff, and diagnose a Write from a partial read;
+- state the exam answer on Grep and Glob and the documented default tool set of discrepancy X-14, including what brings the tools back and what it means for rules and *hooks* (scripts the session runs around tool calls);
+- state the read-before-edit conditions of discrepancy X-15 and that a search result is not a read;
+- explore incrementally from an entry point, and say when reading everything is the better choice;
+- trace a function through re-exports, aliases and wrappers with a growing list of names, and name what such a trace cannot see.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.5, p. 12 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-28 |
+| [Claude Code: tools reference](https://code.claude.com/docs/en/tools-reference) | Official documentation | The built-in tools, Grep on *ripgrep* (a fast text-search program) and Glob's limits, unique `old_string` and `replace_all`, read-before-edit by model, default tool set by platform and what restores Grep and Glob (X-14, X-15) | 2026-11-28 |
+| [TS 2.1 unit](../ts-2-1-tool-interfaces/index.qmd) | This hub | How descriptions steer tool choice | 2026-11-28 |
+| [TS 2.4 unit](../ts-2-4-mcp-integration/index.qmd) | This hub | How an MCP tool competes with a built-in one | 2026-11-28 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The default tool set by platform and the read-before-edit conditions are **docs-backed** and are labelled as differences from the guide's wording. The judgement on Bash as a detour is an original explanation; the repository, the selector, the read-rule setting, the explorer and every count in the code are teaching models.
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="practice"}
+:::

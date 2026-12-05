@@ -1,0 +1,114 @@
+---
+title: "2 · Solicitudes con varios asuntos y traspasos"
+subtitle: "TS 1.4 · Descomponer, investigar en paralelo, resolver una sola vez y escalar con un resumen"
+description: "Descomposición de solicitudes de clientes con varios asuntos mediante contexto compartido e investigación en paralelo, protocolos de escalamiento a mitad de proceso, resúmenes de traspaso estructurados, diagnóstico y compromisos de diseño."
+body-classes: cch-unit
+---
+
+## Solicitudes con varios asuntos {#multi-concern}
+
+Un cliente escribe: «El pedido BR-5001 llegó dañado, me mudé de casa y nunca recibí los puntos de BR-5001». Son tres elementos en un solo mensaje. Responderlos uno tras otro, cada uno en su propia respuesta, produce tres respuestas parciales y repite las mismas consultas.
+
+El patrón tiene cuatro pasos:
+
+1. **Descomponer** el mensaje en elementos distintos (artículo dañado, cambio de dirección, puntos faltantes).
+2. **Obtener el contexto compartido una sola vez.** El registro del cliente es el mismo para los tres, así que se recupera una sola vez y se pasa a cada elemento.
+3. **Investigar los elementos en paralelo.** Son independientes, así que pueden ejecutarse de forma concurrente (consulta el [TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning) para la creación en paralelo y el [TS 1.2](../ts-1-2-coordinator-subagent/01-architecture.qmd#coordinator-role) para la descomposición y delegación por un coordinador).
+4. **Sintetizar una resolución.** El cliente recibe una sola respuesta que cubre todos los elementos.
+
+```{mermaid}
+%%| fig-cap: "Una solicitud con varios asuntos: el contexto compartido se obtiene una vez, los elementos se ejecutan en paralelo y se produce una resolución unificada; un elemento que supera la política pasa al escalamiento."
+flowchart TB
+  Q["Mensaje del cliente"] --> D["Descomponer en elementos"]
+  D --> C["Obtener el registro del cliente una vez"]
+  C --> I1["Elemento 1: artículo dañado"]
+  C --> I2["Elemento 2: cambio de dirección"]
+  C --> I3["Elemento 3: puntos faltantes"]
+  I1 --> S["Sintetizar una resolución"]
+  I2 --> S
+  I3 --> S
+  I1 -. "por encima del límite de reembolso" .-> H["Escalar con resumen de traspaso"]
+```
+
+Los umbrales de política pueden sacar un elemento del camino normal. En el Ejemplo 3, el pedido BR-5003 (950,00) supera el límite de 500, así que su elemento se resuelve como «escalar: por encima del límite de reembolso» en lugar de un reembolso.
+
+## Protocolos de traspaso {#handoff-protocols}
+
+Un **traspaso** transfiere un caso del agente a una persona a mitad de proceso. Se escala cuando:
+
+- se supera un **límite de política** (el reembolso excede lo que el agente puede aprobar);
+- el cliente **pide explícitamente** hablar con una persona;
+- el problema **no se puede resolver** con las herramientas o la información disponibles.
+
+Cuándo escalar se desarrolla en el TS 5.2; esta unidad se ocupa de lo que debe contener el traspaso.
+
+El protocolo debe llevar lo suficiente para que el agente humano actúe sin empezar de cero: quién es el cliente, cuál es el problema, por qué ocurrió (análisis de causa raíz), qué se ha hecho ya y qué recomienda el agente. El escalamiento en sí es una decisión de la aplicación, por eso el umbral de reembolso pertenece al código y lo impone la compuerta (Ejemplo 2) ([imposición](01-enforcement.qmd#deterministic-compliance)).
+
+## Resúmenes de traspaso {#handoff-summaries}
+
+El agente humano **no tiene la transcripción**. El resumen es su único contexto, así que su forma importa.
+
+| Campo | Propósito |
+|---|---|
+| `customer_id` | Encontrar al cliente sin volver a preguntar |
+| `issue` | Lo que quiere el cliente, en una frase |
+| `root_cause` | Lo que encontró la investigación |
+| `actions_taken` | Lo que se verificó o se hizo, para no repetir nada |
+| `refund_amount` | El dinero en juego. Obligatorio cuando el problema involucra un reembolso; en otro caso, null. |
+| `recommended_action` | Lo que el agente sugiere que haga el agente humano |
+| `open_questions` | Lo que aún se desconoce |
+
+Valida el resumen **en código** antes de enviarlo. En el Ejemplo 4 los campos obligatorios son `customer_id`, `issue`, `root_cause` y `recommended_action`, más `refund_amount` siempre que el problema involucre un reembolso; una nota de una línea («el cliente quiere un reembolso, ver el chat») falla con `missing customer_id, missing root_cause, missing recommended_action, missing refund_amount`, y el resumen estructurado pasa. (Decidir que hay dinero de por medio buscando la palabra «refund» en `issue` es una simplificación de este código didáctico; un sistema real llevaría un campo explícito).
+
+Dos antipatrones:
+
+- **Volcado de la transcripción.** El agente humano debe leerlo todo y reconstruir la conclusión.
+- **Nota de una línea.** «El cliente quiere un reembolso, ver el chat» no le da al agente humano nada sobre lo que actuar, así que debe volver a preguntar al cliente. Compárala con el resumen estructurado de arriba, donde la identidad, la causa, el monto y el siguiente paso ya están completos.
+
+## Diagnóstico de fallos {#diagnose}
+
+| Síntoma | Causa probable | Primer paso de diagnóstico |
+|---|---|---|
+| Se ejecutó un reembolso sin verificación | La regla estaba solo en el prompt, o la compuerta se basaba en una afirmación del modelo | Revisa la traza: ¿se registró `get_customer` antes de `process_refund`? ¿Hay una compuerta en el ejecutor? |
+| La compuerta se repite hasta el límite de turnos | El error no le dice al modelo cómo desbloquear | Lee el resultado bloqueado: ¿nombra el prerrequisito faltante y el siguiente paso? |
+| El agente humano vuelve a preguntarle todo al cliente | El traspaso fue una transcripción o una sola línea | Valida el resumen: ¿qué campos obligatorios estaban vacíos? |
+| El cliente recibe tres respuestas parciales | Los elementos se respondieron uno a uno, sin paso de síntesis | Comprueba si se compone una única respuesta final cuando terminan todos los elementos |
+| Un reembolso fue al pedido de otra persona | La compuerta comprobó la existencia, no la pertenencia | Compara a quién pertenece el pedido con el ID de cliente verificado en el estado registrado |
+
+## Compromisos de diseño {#trade-offs}
+
+| Dimensión | Imposición en código | Guía del prompt |
+|---|---|---|
+| Garantía | Una llamada bloqueada nunca se ejecuta | Probable, nunca segura |
+| Flexibilidad | Rígida: los casos nuevos requieren cambios de código | Flexible: el modelo se adapta |
+| Mantenimiento | Reglas en un solo lugar, comprobables con pruebas | Redacción que hay que reajustar cuando cambia el modelo |
+| Experiencia de usuario | Un bloqueo cuesta un turno si el prompt no lo evitó | Fluida cuando se sigue |
+
+| Dimensión | Investigación en paralelo | Investigación secuencial |
+|---|---|---|
+| Latencia | Aproximadamente la del elemento más lento | La suma de todos los elementos |
+| Dependencias | Solo para elementos independientes | Necesaria cuando el elemento 2 depende del 1 |
+| Complejidad | Requiere contexto compartido y un paso de unión | Fácil de razonar |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué obtener el registro del cliente una sola vez?
+
+Lo comparten todos los elementos. Obtenerlo por elemento repite trabajo y podría producir copias inconsistentes; una sola consulta se pasa a todos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Nombra tres desencadenantes de un traspaso a mitad de proceso.
+
+Un límite de política superado, una solicitud explícita del cliente de hablar con una persona y un problema que el agente no puede resolver.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Por qué validar el resumen de traspaso en código?
+
+Porque el agente humano no tiene otro contexto. Una causa raíz o una acción recomendada faltante no se puede recuperar después, así que la aplicación rechaza los resúmenes incompletos antes de enviarlos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="handoffs"}
+:::

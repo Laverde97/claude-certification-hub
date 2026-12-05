@@ -1,0 +1,210 @@
+---
+title: "2 · Forking, personal variants and choosing between a skill and CLAUDE.md"
+subtitle: "TS 3.2 · What context: fork isolates and what it does not save, when it hurts, team versus personal placement, variants under a different name, anti-patterns and failure symptoms"
+description: "How context: fork runs a skill in a separate subagent context, when to use it for verbose or exploratory output, when it hurts because the skill needs the conversation, why isolation is not a saving, choosing between a skill and CLAUDE.md, team versus personal placement, personal variants under a different name, anti-patterns with their fixes and failure symptoms."
+body-classes: cch-unit
+---
+
+## context: fork {#fork}
+
+A skill normally runs **in your conversation**: the skill's text, every file it reads and every tool result join the context you keep working in. `context: fork` changes where it runs.
+
+- The skill's body becomes **the prompt of a new subagent**.
+- The subagent **does not receive the conversation history**.
+- `agent` picks the subagent type; the default is general-purpose.
+- **Only the subagent's result returns** to your conversation.
+- With a fork, `background` defaults to true. The **conversation is not forked**: the name refers to the subagent, whose prompt is the skill body, without the conversation history. With `agent: Explore` the fork takes the behaviour of [the Explore subagent](../ts-3-4-plan-mode/02-explore-judgement.qmd#explore), which starts without CLAUDE.md.
+
+*Label: docs-backed (Claude Code skills, consulted 2026-11-29; X-02; some details come from a summary of the page).* The guide reserves forking for skills whose work produces a lot of text or a lot of trial and error that the main session should not carry (guide §6, TS 3.2, p. 13); its own illustrations are a codebase analysis and brainstorming, which Example 3 models.
+
+Example 3 measures it with made-up numbers: words stand in for tokens, and the budget of 9,000 words is not a product figure.
+
+```text
+== main conversation before: 2400 words; made-up budget 9000
+-- audit-codebase
+  without context: fork main 10580 (+8180)  subagent context     0  turns left in main: 0
+  with context: fork    main  2624 (+ 224)  subagent context  8180  turns left in main: 18
+-- brainstorm-alternatives
+  without context: fork main  3625 (+1225)  subagent context     0  turns left in main: 15
+  with context: fork    main  2584 (+ 184)  subagent context  1225  turns left in main: 18
+```
+
+*Real output of Example 3 (abridged).* The audit without a fork adds 8,180 words to the main conversation and overshoots the budget; with a fork it adds 224, the short report plus the line that started it. The brainstorm is smaller but shows the same pattern.
+
+**Isolation is not a saving.** The last lines of the example make the point:
+
+```text
+== the fork keeps 7956 words out of the main context; the work done is the same (8180 words read by the subagent)
+```
+
+The subagent still reads everything, so the total work is the same. What changes is **where it lands**, and therefore how long your main conversation stays usable and how clean it is for the next question. If the cost of the analysis is the problem, a fork does not help; narrowing the analysis does.
+
+Use `context: fork` when **all** of these hold:
+
+1. the skill produces a lot of output, or explores and discards;
+2. you need the **conclusion** back, not the trail;
+3. the skill's body, together with its arguments, contains everything the work needs.
+
+### When fork hurts {#fork-hurts}
+
+Condition 3 is where forks fail. **The forked subagent has no conversation history**, so a skill that depends on the conversation breaks.
+
+```text
+== when fork hurts: the skill needs the conversation
+  fork=False the skill runs in the main conversation; it sees the history: True  warnings: none
+  fork=True  the skill runs in a forked subagent; it sees the history: False  warnings: ['the body refers to the conversation, but the forked subagent starts without it: the result will be about nothing']
+```
+
+*Real output of Example 3.* The skill `explain-last-failure` says "the failure we discussed earlier in this conversation". In the main conversation that works. Forked, the subagent receives those words and nothing they point to, and it will answer about something, anything, with confidence. The model detects this with a keyword heuristic (a **teaching choice**); the documentation does not describe such a warning in the product.
+
+Fork also hurts in these cases:
+
+- **You want to steer the work.** The trail the subagent hid is also the part you would have corrected. If you will want to say "not that file, this one" halfway through, keep the skill in the main conversation.
+- **The result is too lossy.** A short report discards detail. If the next step needs the details, ask the report to include them or do not fork.
+- **The skill is short.** A skill that adds forty words does not justify a second context.
+
+The fix when a skill needs a little context is usually to **pass it explicitly**: as arguments, or written into the body. Example 3's last block shows three audits in a row: 26,940 words in the main conversation without a fork and 3,072 with one. Forks matter most when the same verbose skill runs repeatedly.
+
+## Skill or CLAUDE.md {#skill-or-claude-md}
+
+Both hold instructions. They differ in **when they are in the context**:
+
+| | CLAUDE.md | Skill |
+|---|---|---|
+| In context | **Always**, in every session that includes the file ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading)) | The **description** always; the **body** only when the skill is used |
+| Started by | Nobody: it is just there | A developer typing the command |
+| Suits | **Universal standards** | **Task-specific workflows** invoked on demand |
+
+*Label: guide-backed for the split (guide §6, TS 3.2, p. 13); docs-backed for descriptions in context and bodies on use (consulted 2026-11-29).*
+
+The question to ask is: **"does every session need this, whether or not anyone thinks of it?"** If yes, it is a standard and goes in `CLAUDE.md`. If it is a procedure someone runs when they need it, it is a skill. Example 4 judges five instructions:
+
+```text
+  naming      -> CLAUDE.md (project)
+  release     -> skill in .claude/skills/ (committed)
+  my-notes    -> personal skill in ~/.claude/skills/
+  migrations  -> both: a short rule in CLAUDE.md, the procedure as a skill
+  mood        -> nowhere
+  total always in context with this placement: 56 words
+  if everything went into CLAUDE.md: 506 words in every session
+```
+
+*Real output of Example 4 (abridged; the word counts are made up).* `migrations` is the interesting case: "always write reversible migrations" is a standard, while the full procedure for a risky migration is a workflow. **Split it:** the one-line rule in CLAUDE.md, the procedure as a skill. `mood` ("Be nice") is neither universal in a checkable way nor a workflow: it is too vague to act on and still costs context.
+
+A rule that must hold every time should not depend on someone invoking a skill, because the sessions where nobody thought of it will lack it. **Equally, a procedure in CLAUDE.md is paid for in every session.** And if something must be *enforced*, neither is enough: use permission rules or hooks (TS 3.1 and [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd)).
+
+## Team or personal {#team-or-personal}
+
+Placement follows the same question as in TS 3.1: who must have it, and where.
+
+| Workflow | Place | Why |
+|---|---|---|
+| Review checklist, release procedure, issue-fixing recipe | Project: `.claude/skills/` (or `.claude/commands/`), committed | Everyone needs the same behaviour; review it like code |
+| Your standup notes, your own review style | Personal: `~/.claude/skills/` | Yours only; nobody asked the team to adopt it |
+| An organisation's mandatory baseline | Enterprise location | Applies to everyone, and outranks personal and project skills of the same name |
+| A skill shipped for many repositories | Plugin | Namespaced, so it does not collide |
+
+Two principles settle most cases. **Anything a teammate must have is in the repository.** And **a committed skill is a team decision**: changing it changes everyone's behaviour, so changes go through review.
+
+## Personal variants {#personal-variants}
+
+Your team's `/review` is close to what you want, but you want a stricter version. The guide's advice is to create a **personal variant in `~/.claude/skills/` with a different name**, so that you do not affect teammates (guide §6, TS 3.2, p. 13).
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** a personal variant has a **different name**.
+
+**What the documented precedence adds** (consulted 2026-11-29; X-02): when skills of the same name exist at several levels, **enterprise beats personal beats project**. So a personal skill called `review` **shadows the team's `review` for you only**. Teammates are not affected, because your personal directory is not in the repository. But you stop running the team's version, you stop receiving its updates, and your results drift from your colleagues'. And a personal skill named like an enterprise skill **never runs**. The different name avoids both.
+:::
+
+Example 4 checks four names against the registry:
+
+```text
+== personal variants
+  ~/.claude/skills/review/: shadows the team skill for you only: you silently stop getting the team's version and updates, and your results drift from your teammates'
+  ~/.claude/skills/security-baseline/: never runs: an enterprise skill with this name wins over a personal one
+  ~/.claude/skills/standup/: shadows the team command for you only: you silently stop getting the team's version and updates, and your results drift from your teammates'
+  ~/.claude/skills/release-checklist/: free: nothing else uses this name
+  suggested name for a personal variant of review: review-mine
+```
+
+*Real output of Example 4 (abridged).* A name such as `review-strict` gives you both skills side by side. If your variant is better, **propose the change to the team's skill** through a pull request instead of keeping it private.
+
+::: {.callout-tip}
+## When the opposite choice wins
+
+A same-named personal skill is deliberate when you **want** to replace the team's for yourself, for example while testing a change before proposing it. Then do it knowingly and remove it after. What fails is the accidental shadow, not the intentional one.
+:::
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | Why it hurts | Fix |
+|---|---|---|
+| **A team workflow only in your home directory** | Works for you; every clone lacks it | Move it into `.claude/skills/` or `.claude/commands/` and commit it |
+| **A same-named personal skill by accident** | Silently hides the team's version for you | Rename it (`review-mine`), or delete it |
+| **A universal rule written as a skill** | Missing in the sessions where nobody invoked the skill | Move it to CLAUDE.md or `.claude/rules/` |
+| **A long procedure in CLAUDE.md** | Loaded in every session | Move it to a skill and leave a one-line rule behind |
+| **Forking a skill that needs the conversation** | The subagent never sees what the body points to | Do not fork it, or pass the details as arguments |
+| **A verbose analysis in the main conversation** | The context fills with output you no longer need | `context: fork`, asking for a short report |
+| **`allowed-tools` as a lock** | Unlisted tools may still run under the permission settings | `disallowed-tools` or a permission rule for what must not run |
+| **A hint with no placeholder, or arguments with no hint** | The input is appended unplaced at the end, or the developer is never told what to type | Make the two agree; handle an empty argument in the body |
+| **An old command file left beside the skill that replaced it** | Dead text that misleads the next reader | Delete it; the skill wins anyway |
+
+## Failure symptoms and diagnosis {#symptoms}
+
+| Symptom | Likely cause | First check |
+|---|---|---|
+| `/review` behaves differently for you and a teammate | A personal or enterprise skill with that name shadows the project one | The registry: winner and shadowed files |
+| An edit to an old command file changes nothing | A skill of the same name wins over the command file | Look for `.claude/skills/<name>/` |
+| A teammate says the command does not exist | It lives in a personal location | Is the file in the repository and committed? |
+| A forked skill answers generically or about nothing | The body refers to the conversation, which the subagent never received | Search the body for "above", "we discussed" and similar |
+| The context is full after one analysis | The verbose skill ran in the main conversation | Add `context: fork` and ask for a short report |
+| A tool you did not list still runs | `allowed-tools` pre-approves and does not block the others | Permission settings, `disallowed-tools` |
+| A skill seems to ignore what the developer typed | The input arrives unplaced (appended as `ARGUMENTS: <value>`) or out of context, because the body has no `$ARGUMENTS` or `$0` | Lint: a hint with no placeholder |
+| `/standup` is ambiguous | A project command and a personal command share the name | Rename one |
+
+Always start with **where the winning file is**; most of these symptoms are location and name, not wording.
+
+## Common misconceptions {#misconceptions-fork}
+
+- **"A fork makes the analysis cheaper."** The subagent does the same reading. You save the main context, not the work.
+- **"A fork inherits what we have discussed."** The documentation says the subagent starts without the history.
+- **"Skills are for long text and CLAUDE.md for short text."** The criterion is when the content must be in context, not its length.
+- **"A personal skill with the same name is a private copy."** It replaces the team's version for you.
+- **"A skill's instructions are enforced."** Like CLAUDE.md lines, they are context. Enforcement comes from permission rules and hooks.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A `/dependency-audit` skill reads three hundred lockfile entries and prints findings. Engineers complain that after running it twice their session loses track of the task they were on. What do you change, and what do you ask of the skill?
+
+Add `context: fork` so that the reading and the findings live in a subagent, and ask the body for a **short, structured report**: that is all that returns. The analysis costs the same; the main conversation stops growing with it. If the engineers need to question the findings afterwards, ask the report to carry the evidence they will need, because the trail is not kept.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A teammate forked `/explain-bug` and now it produces generic advice. The body says "explain the bug from the stack trace I pasted above". Fix it.
+
+The stack trace was in the conversation, which a forked subagent does not receive. Either remove the fork (this skill is about the conversation) or change the skill so the trace is **passed in**: for example `/explain-bug <path-to-trace>` with `$ARGUMENTS` in the body and an `argument-hint`. The first option is simpler; the second is right if the output is long.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Put each in its place: "Never use `any` in TypeScript", "how to cut a release", "my own weekly review", "the organisation's mandatory security baseline".
+
+`any` is a universal standard: **CLAUDE.md** (project). The release procedure is a team workflow: a **project skill**, committed. Your weekly review is yours: a **personal skill**. The mandatory baseline belongs in the **enterprise** location, where it outranks personal and project skills of the same name.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. You copy the team's `/review` to `~/.claude/skills/review/` and tighten it. Two weeks later the team improves its version. What do you get, and what should you have done?
+
+You get **your** copy, not the improvement: the personal skill shadows the team's for you. You should have named it differently, for example `review-mine`, so that both exist and the team's keeps updating. Better still, propose your tightening as a pull request against the team skill if it helps everyone.
+:::
+
+::: {.callout-tip collapse="true"}
+## 5. A security lead says "this skill must never run `Bash`" and the author wrote `allowed-tools: Read, Grep, Edit`. What do you answer, for the exam and for a real deployment?
+
+**Exam:** the guide teaches `allowed-tools` as the field that limits tools during the skill's run, so listing the permitted tools is the expected answer. **Real deployment:** in the current documentation the field pre-approves the listed tools and does not block `Bash`; add `disallowed-tools: Bash` or a permission rule. The documentation wording is confirmed verbatim (X-17); and `disallowed-tools` is turn-scoped, so a restriction that must hold in every turn is a permission rule.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="fork"}
+:::

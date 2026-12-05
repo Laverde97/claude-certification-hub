@@ -1,0 +1,80 @@
+---
+title: "TS 3.3 · Reglas con alcance por ruta"
+subtitle: "Reglas que se cargan según la ruta · El campo paths, los patrones glob, cuándo se carga una regla y cuándo una regla supera a un CLAUDE.md en cada directorio"
+description: "Unidad de aprendizaje del task statement 3.3 de CCAR-F: archivos de reglas en .claude/rules/ con una lista paths, patrones glob con ** y llaves, cuándo se cargan las reglas con y sin alcance, el ahorro de tokens, elegir una regla con glob frente a archivos CLAUDE.md de subdirectorio para convenciones que atraviesan directorios, el caso contrario de un solo paquete, antipatrones, síntomas de fallo, código, ejercicios y once preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 3 · 20 %]{.cch-pill} [Guía v1.1, pp. 13–14]{.cch-pill} [≈ 1,8 horas]{.cch-pill} [Se apoya en el TS 3.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Toda instrucción que se carga siempre cuesta contexto en cada sesión, incluidas las sesiones en las que no tiene nada que decir. Las convenciones son muy desiguales en ese aspecto: el etiquetado de Terraform importa para una docena de archivos, el estilo de las pruebas para cada `*.test.tsx`, y ninguno importa mientras alguien edita un README. Las *reglas con alcance por ruta* (archivos de reglas cuyo campo `paths` lista *globs*, patrones de ruta con comodines; la guía las llama *path-specific rules*) cargan una convención solo cuando el trabajo llega a los archivos de los que trata.
+
+- **El monolito que nadie lee.** Un `CLAUDE.md` de 3.000 palabras en el que dos tercios de las líneas se refieren a código que la tarea actual nunca toca.
+- **El glob que no coincide con nada.** Se escribe una regla para las pruebas, las pruebas viven en directorios anidados y la regla nunca aparece.
+- **La clave que se ignora en silencio.** A una regla se le da `globs:` en lugar de `paths:`. No falla. Se carga en toda sesión.
+- **Seis copias de un párrafo.** Las mismas convenciones de pruebas pegadas en seis directorios, y un séptimo directorio que nadie recordó.
+- **La regla que queda obsoleta tras un cambio de nombre.** Un glob nombra la ruta de un paquete, el paquete se mueve y la regla deja de coincidir con nada, sin avisar.
+- **La convención que se necesita demasiado pronto.** Una regla que solo se carga cuando se toca un archivo que coincide no puede dar forma a un plan escrito antes de abrir ningún archivo.
+
+Esta unidad enseña el **criterio** detrás de esas elecciones, con un comparador de *globs* (patrones de ruta con comodines), un cargador de reglas, una comparación de diseños y una herramienta de diagnóstico que puedes ejecutar. Qué archivos de memoria existen y quién los recibe es el tema del [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading), y el propio directorio de reglas se presenta en el [TS 3.1, organización modular](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+La guía y la documentación actual (consultada el 2026-11-29; X-05 y D-12) coinciden en el mecanismo y difieren en una frase. Se enseñan ambas, y la respuesta para el examen es la de la guía.
+
+- **Cuándo se carga una regla con alcance por ruta (X-18).** La guía dice que una regla con alcance por ruta se carga cuando Claude está **editando** un archivo que coincide. La documentación dice que se carga cuando Claude usa **Read, Write o Edit** sobre un archivo que coincide, y también cuando lo lee mediante Bash (`cat`, `head`). Para el examen, responde «al editar archivos que coinciden»; en la práctica, conocer el disparador más amplio explica por qué una regla puede aparecer cuando Claude solo lee un archivo. Véase la [página 1](01-path-rules.qmd#loading).
+- **Lo que la documentación sí dice y la única inferencia.** Los patrones son relativos al directorio base de la regla; `*.md` coincide en cualquier lugar bajo él y `/*.md` solo directamente en él; `src/components/*.tsx` coincide solo directamente en esa carpeta (textual, 2026-11-29). La única inferencia que queda es que un solo `*` nunca cruza una `/`, extraída de esa última fila, y que `**` coincide con cero directorios; ambas son decisiones didácticas, rotuladas donde aparecen. Compruébalas en un proyecto de prueba antes de fiarte de ellas.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-3.3"}
+1. Crear un archivo de reglas en `.claude/rules/` con una lista `paths`, y decir que `paths` es el único campo que se lee de una regla y que los archivos de reglas se descubren de forma recursiva.
+2. Escribir patrones glob con `**`, `*` y llaves, y predecir qué archivos seleccionan, incluidos los casos que sorprenden.
+3. Explicar cuándo entran en el contexto las reglas con y sin `paths`, dar la redacción de la guía y el disparador documentado más amplio, y estimar el contexto que ahorra una sesión.
+4. Elegir entre una regla con alcance por ruta y archivos `CLAUDE.md` de subdirectorio según cobertura, mantenimiento y localidad, y decir cuándo gana el archivo de directorio.
+5. Reconocer los antipatrones y los síntomas de fallo de las reglas con alcance por ruta, incluidas una regla que nunca se activa y una que siempre se carga, y dar el arreglo y la comprobación de cada uno.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Debes saber | Dónde |
+|---|---|
+| Qué archivos de memoria existen, que se concatenan y que un archivo de subdirectorio se carga cuando se toca un archivo de ese directorio | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading) |
+| Que `.claude/rules/` se descubre de forma recursiva y que una regla sin `paths` se carga al iniciar | [TS 3.1](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory) |
+| Las instrucciones son contexto, no aplicación forzosa | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading) |
+| Python 3.10+ y manejo básico de cadenas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera tres elementos de conocimiento y tres habilidades para el TS 3.3 (guía p. 13–14), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Los archivos de reglas bajo `.claude/rules/` pueden empezar con un bloque de encabezado cuyo campo `paths` lista patrones glob, y esa lista decide cuándo se activa la regla | [El campo paths](01-path-rules.qmd#frontmatter) | 1, 2 | Básico 1 | 153, 159, 163 |
+| K2 | Una regla limitada a `paths` entra en el contexto solo cuando Claude trabaja con un archivo que coincide, lo que deja fuera de la sesión las instrucciones ajenas y su costo en tokens | [Cuándo se carga una regla](01-path-rules.qmd#loading) | 2 | Intermedio 1, Avanzado 1 | 154, 155, 160, 162 |
+| K3 | Para una convención que atraviesa directorios, como las pruebas junto a su código en todas partes, una regla con glob funciona mejor que un `CLAUDE.md` en cada directorio | [Regla o archivo de directorio](02-judgement.qmd#rule-or-claude-md) | 3 | Intermedio 3, Avanzado 1 | 157, 158, 162, 163 |
+| S1 | Escribir un archivo de reglas con un encabezado que limita por ruta, por ejemplo una lista con `terraform/**/*`, para que se aplique solo mientras se trabaja con archivos de infraestructura | [Crear una regla](01-path-rules.qmd#creating) | 1, 2 | Básico 2 | 153 |
+| S2 | Escribir globs que seleccionan archivos por su clase dondequiera que estén, por ejemplo todo archivo de prueba de un tipo, en lugar de por ubicación | [Patrones glob](01-path-rules.qmd#globs) | 1, 4 | Intermedio 2 | 156, 160, 161 |
+| S3 | Preferir una regla activada por glob cuando los archivos que comparten una convención están en muchas carpetas y un CLAUDE.md por carpeta la repetiría | [Regla o archivo de directorio](02-judgement.qmd#rule-or-claude-md) | 3 | Intermedio 3, Avanzado 1 | 155, 157, 158, 163 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.3"}
+1. [Reglas con alcance por ruta: el campo paths, los globs y cuándo se carga una regla](01-path-rules.qmd)
+2. [Reglas o CLAUDE.md de subdirectorio, antipatrones y diagnóstico](02-judgement.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance proviene de la guía (*guide-backed*). Que `paths` es el único campo que se lee de una regla y que recibe una lista YAML de globs o una cadena separada por comas (cualquier otro campo se ignora sin error, y un frontmatter que no se analiza deja la regla sin alcance), que los patrones son relativos al directorio base de la regla con `*.md` coincidiendo en cualquier lugar y `/*.md` solo directamente en él, que se admite la expansión de llaves (presupuesto de 1.000 patrones expandidos), que los archivos de reglas se descubren de forma recursiva (también en `~/.claude/rules/`, con enlaces simbólicos), que las reglas sin `paths` se cargan al iniciar con la prioridad de `.claude/CLAUDE.md`, que las reglas con alcance por ruta se cargan al leer, escribir o editar un archivo que coincide o al leerlo mediante Bash (`cat`, `head`), y que los archivos `CLAUDE.md` de subdirectorio se cargan cuando se toca un archivo del directorio, proviene de la documentación actual de memoria de Claude Code (*docs-backed*, consultada el 2026-11-29). El significado de `*` (un segmento), `**` (cero o más directorios) y `?`, el anclaje de los patrones que contienen una barra, la estimación de tokens y todos los tamaños del código son **decisiones didácticas** y se rotulan como tales. El criterio sobre reglas frente a archivos de directorio, los antipatrones y los síntomas de fallo son una **explicación original**.

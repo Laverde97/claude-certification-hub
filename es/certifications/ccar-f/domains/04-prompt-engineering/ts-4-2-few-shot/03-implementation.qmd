@@ -1,0 +1,132 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 4.2 · Un formateador, un lector de casos ambiguos, un filtro de falsos positivos y un extractor, cada uno guiado por los ejemplos de su prompt y todo sin conexión"
+description: "Modelo didáctico en Python del few-shot prompting: un revisor simulado cuyo formato de salida sigue a sus ejemplos, un selector de herramientas que lee los ejemplos al pie de la letra o por su razonamiento, un revisor de código que aprende qué características vuelven aceptable un patrón y un extractor que aprende formatos de las demostraciones, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `formatting.py` (12 problemas, 5 estilos, conformidad), `ambiguity.py` (tres herramientas, cuatro señales, tres lectores), `patterns.py` (15 fragmentos, características, tres lectores), `extraction.py` (12 documentos, tres campos, estrategias aprendidas de las demostraciones) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa *shell*, procesos, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts42_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_2.ex1_format
+```
+
+::: {.callout-note}
+## Qué es este código y qué prueban las pruebas
+
+El código es un **modelo didáctico**, no Claude y no un modelo de cómo Claude lee un *prompt*. Términos usados abajo: una *demostración* (o *ejemplo few-shot*) es una entrada mostrada con su salida correcta; un hallazgo *cumple* cuando tiene la forma objetivo; una *señal* es una característica de una petición o de un fragmento que decide el veredicto; un *valor inventado* es un valor no nulo para un campo que el documento no tiene. **Todo lo cuantitativo es una decisión didáctica:** la tabla de ranuras que decide el estilo cuando no hay ejemplos, las tablas de lapso para uno y dos ejemplos, la regla de que una severidad solitaria se copia, las tres herramientas y las cuatro señales, la regla de precedencia y el umbral de superposición de 0,50 del lector literal, los 15 fragmentos y su verdad de referencia, las características que cuentan como distintivas, los 12 documentos, las estrategias y los valores por defecto que se rellenan en los campos obligatorios.
+
+Las pruebas demuestran la estructura: los conteos de cada cifra de las páginas, que el lector por razonamiento no comete ninguna elección equivocada donde el literal comete cinco, que el quinto ejemplo de fragmento elimina una pérdida, que un ejemplo de *null* es lo que elimina los valores inventados, las reglas declaradas de cada modelo y las afirmaciones de las soluciones de los ejercicios. **No** demuestran que Claude real se comporte así, que de dos a cuatro ejemplos sea el número correcto para cualquier tarea real, ni que un modelo real aprenda una regla de una razón.
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: formatting.py (el modelo del formato)
+
+{{< include /_generated/code/ccar_f/ts_4_2/formatting.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: ambiguity.py (selección de herramienta con tres lectores)
+
+{{< include /_generated/code/ccar_f/ts_4_2/ambiguity.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: patterns.py (patrones aceptables frente a problemas genuinos)
+
+{{< include /_generated/code/ccar_f/ts_4_2/patterns.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: extraction.py (extracción aprendida de demostraciones)
+
+{{< include /_generated/code/ccar_f/ts_4_2/extraction.md >}}
+:::
+
+## Ejemplo 1 — instrucciones solas frente a ejemplos de formato {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex1_format.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex1_format.md >}}
+
+**Qué observar:**
+
+- Las instrucciones por sí solas cumplen en el 40 % de los 60 hallazgos; el resto es prosa, un arreglo faltante, una ubicación faltante o una severidad fuera de los cuatro valores permitidos.
+- Un ejemplo sube la conformidad a 0,80 y arruina la severidad (0,13): la severidad solitaria se copia. Dos ejemplos con severidades distintas dan una severidad correcta en cada hallazgo y 0,85 de conformidad; tres dan 1,00.
+- Los ejemplos que no coinciden dan una salida que no coincide (0,67), y los ejemplos que dicen todos `high` dan una forma perfecta y una severidad correcta en un tercio de los hallazgos.
+
+## Ejemplo 2 — selección de herramienta ambigua {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex2_ambiguous.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex2_ambiguous.md >}}
+
+**Qué observar:**
+
+- De tres ejemplos salen tres precedencias, y la tercera (política gana a cuenta) está declarada directamente y no solo derivada: con tres ejemplos el cierre no agrega nada, y la transitividad solo hace trabajo real con el cuarto.
+- El lector literal acierta en las dos peticiones que casi copian un ejemplo (superposición 0,78 y 0,67) y, por suerte, en tres de las otras ocho, donde el valor por defecto acierta: 5 de 10.
+- El lector por razonamiento no tiene ninguna respuesta equivocada con tres ejemplos; hace cuatro preguntas aclaratorias, tres de las cuales no son la respuesta correcta (la cuarta es la petición sin señal, donde preguntar es lo correcto). Esas tres peticiones contienen una señal de estado que ningún ejemplo clasificó, y el cuarto ejemplo (que la clasifica) elimina las tres en estas diez peticiones (un ajuste: el ejemplo se eligió a partir de ellas).
+- La petición sin ninguna señal es una pregunta en todos los lectores, y sigue siendo una pregunta con cuatro ejemplos: ningún ejemplo puede clasificar señales que no están.
+
+## Ejemplo 3 — patrones aceptables frente a problemas genuinos {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex3_false_positives.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex3_false_positives.md >}}
+
+**Qué observar:**
+
+- Leer los ejemplos como una lista de excepciones quita un falso positivo de siete (la copia exacta). Leer sus señales quita seis.
+- Con cuatro ejemplos, dos veredictos están equivocados en direcciones opuestas: el `print` en un script (ninguna familia mostrada) sigue marcado, y la escritura de la factura (`c13`) se pierde porque comparte la señal de la limpieza del archivo.
+- El quinto ejemplo se diferencia del primero solo en lo que se hace con el archivo (`io:write` frente a `io:cleanup`), y esa única característica era la que el revisor necesitaba.
+
+## Ejemplo 4 — extracción de documentos variados {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex4_extraction.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex4_extraction.md >}}
+
+**Qué observar:**
+
+- Con campos que admiten nulos y sin ejemplos: 14 de los 30 campos presentes vuelven nulos y no se inventa nada. Con campos obligatorios y sin ejemplos: sin nulos, 14 valores equivocados y 6 de 6 campos ausentes inventados.
+- Dos ejemplos del mismo formato no cambian nada (16 de 36). Reemplazar uno por un ejemplo de formato variado corrige todos los valores equivocados (30 de 36) y deja los seis inventados.
+- El ejemplo en el que la respuesta es nula elimina las seis invenciones (36 de 36). El modelo simulado es ordenado porque cada documento de prueba usa un formato demostrado; no leas 36 de 36 como un pronóstico.
+
+## Comprueba lo que entendiste {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1 la conformidad con un ejemplo es 0,80 y con dos es 0,85. ¿Vale mucho el segundo ejemplo?
+
+Para la forma, poco. Para el contenido, mucho: la severidad pasa de acertar en el 13 % de los hallazgos a acertar en todos, porque los dos ejemplos muestran un valor que varía. Las tasas de lapso del modelo simulado son una decisión didáctica, así que el tamaño del efecto sobre la forma no significa nada; lo que se traslada es que el segundo ejemplo debe diferir del primero en lo que debe variar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 2 el lector literal obtiene 5 bien y el lector por razonamiento 7 bien y 3 preguntas. ¿Es peor preguntar que adivinar?
+
+En este modelo no: las otras cinco respuestas del lector literal son equivocadas, y las tres del lector por razonamiento son preguntas. Si una pregunta aclaratoria es aceptable depende del producto; en un agente de soporte, una llamada a la herramienta equivocada puede costar más que una pregunta. Mide ambos casos con tus propias peticiones.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. En el Ejemplo 4, 36 de 36 con tres ejemplos. ¿Eso muestra que tres ejemplos bastan para la extracción?
+
+No. Se sigue de que cada documento de prueba usa un formato que un ejemplo demostró, que es el diseño del modelo simulado. Lo que se traslada son los tipos de ejemplo: el caso formal, el caso variado y el caso ausente. El número para un corpus real hay que encontrarlo midiendo en documentos de los que no se tomaron los ejemplos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="implementation"}
+:::

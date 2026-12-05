@@ -1,0 +1,185 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 3.6 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 3.6."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: *print mode* is `claude -p`, which runs without a person; *`structured_output`* is the field that carries schema-validated output; an *independent review instance* is a separate session that did not write the code; *prior findings* are the earlier review's findings passed into a later run.
+
+### Basic 1 — Hang, deny or run? {#ex-basic-1}
+
+For the three-step job of Example 1 (read a file, run the tests, post the findings), say for each configuration whether the run hangs, completes or fails, how many calls are denied, and the exit code: (a) interactive, nobody at the terminal; (b) `-p`, Manual mode, nothing approves; (c) `-p`, Manual mode, a hook approves the test run and the comment tool; (d) `-p` with `dontAsk`.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Hangs** at the test run, with no exit code, until the pipeline's timeout kills it; nothing is denied. (b) **Completes**, with **2** calls denied and exit code 0 in the model. (c) **Completes** with **0** denied and exit code 0, and the job did what it was for. (d) **Completes** with **2** denied. The lesson is that `-p` removes the hang and not the question: the approvals have to be decided in the pipeline, and the result has to be read, because (b) and (d) look healthy from the exit code.
+
+The unit's tests assert the four outcomes. The exit code for a run with denials is a teaching choice.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — What does the pipeline do? {#ex-basic-2}
+
+A review run prints JSON in three situations: (1) valid findings, three on changed lines and one on line 2 of a file whose changed lines are 5, 6, 7 and 30; (2) findings with `"severity": "critical"` and one finding without a line; (3) a paragraph of prose. For each, say whether `structured_output` is present and what the pipeline does.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(1) **Present.** Three inline payloads (`path`, `line`, `side`, `body`) and **one summary line** for the finding on line 2. (2) **Absent**: `critical` is not in the enum and the second finding lacks a required field, so the output is not valid; the pipeline **stops and fails** and posts nothing. (3) **Absent**: prose is not structured output; the pipeline stops and fails, and does not read the prose for findings. In (2) and (3) the right next step is to look at why the output did not validate, not to add a fallback parser.
+
+The unit's tests assert the three cases, the two schema errors of (2) and that the pipeline raises on both.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Count the duplicates {#ex-int-1}
+
+Example 3 has three strategies over three commits. (a) How many inline comments and how many duplicates does each post? (b) Which duplicate does strategy B leave, and why? (c) If `export-null` had stayed on line 6 in commit 2, what would B's duplicates be? (d) What does strategy C do with an issue that is still open?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **A:** 9 comments, 4 duplicates. **B:** 6 comments, 1 duplicate. **C:** 5 comments, 0 duplicates and 4 still-unaddressed reminders. (b) `export-null`, which moved from line 6 to line 9 when lines were added above it: B compares path and line, so it sees a new place. (c) **0**: the line would match, so B would skip it. That is why B looks adequate until a push moves code. (d) It reports it as **unaddressed**, and the policy puts it in one summary line instead of a new inline comment, so the author learns it is open without a repeated comment.
+
+The unit's tests assert the three rows, and the (c) case by changing the line in commit 2.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Who reviews? {#ex-int-2}
+
+In Example 4 the change has seven defects. (a) How many does the self-review find, and which does it miss? (b) How many does an independent instance with only the diff find, and which does it miss? (c) What do you add to the prompt to find the rest? (d) In which case would you not bother with an independent instance?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **3 of 7**; it misses `negative-refund`, `untrusted-import`, `local-time` and `two-decimals`, each justified by an assumption the author holds. (b) **6 of 7**; it misses `notify-missing`, which is visible only in the ticket. (c) The **ticket** (the requirement), plus the review criteria; then it finds 7 of 7. (d) For a trivial change such as a version bump or a message typo, where a second run adds cost and no information. All counts are consequences of an illustrative assumption, not rates of any real reviewer.
+
+The unit's tests assert the three counts and the missed defects.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Context for test generation {#ex-int-3}
+
+Example 4 has twelve candidate scenarios. (a) How many are proposed, how many duplicate the suite, and how many are low-value with no context, with the existing tests, and with the tests and the standards? (b) The team's CLAUDE.md holds the standards but the job runs with `--bare`. What do you get? (c) What do you change?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **No context:** 12 proposed, 4 duplicates, 3 low-value. **Existing tests:** 8 proposed, 0 duplicates, 3 low-value. **Tests and standards:** 5 proposed, 0 duplicates, 0 low-value, and all five new and valuable. (b) The standards do not reach the run, so you get the second row: 8 proposed, 3 low-value, setups built by hand. (c) Pass the standards in the prompt or with `--append-system-prompt`, or drop `--bare` for this job. Then check that the proposals use the fixture.
+
+The unit's tests assert the three rows and that `--bare` without pasted standards leaves the standards out.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Design the review job {#ex-adv-1}
+
+A repository gets about forty pull requests a week. It has a CLAUDE.md with testing standards and a hook that blocks writes to protected paths. The team wants a review comment on every pull request, and suggested tests on pull requests that change business logic. Decide first whether the job may use `--bare`, and why. Then describe the job: how Claude is called, what it prints, which calls are allowed, what context it receives, how repeats are avoided, and how you control noise and cost.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**The point: no `--bare`.** The repository relies on a hook to block writes to protected paths, and `--bare` skips hooks (and CLAUDE.md), so with it the protection would silently not run and the standards would not arrive. This job must not use `--bare`; if `--bare` were needed for another reason, the job must not rely on the hook (restrict the tools instead) and must pass the standards in the prompt. **Call.** `claude -p` (no `--bare`) with `--output-format json` and `--json-schema`, so the job never waits and prints `structured_output`. **Schema.** `id`, `path`, `line`, `severity`, `body`, with an enum for severity. **Approvals.** Only the inline-comment tool in `--allowedTools` for the review; anything else is denied; no broad grant. **Independence.** The review runs as a separate instance from whatever generated the change, with the diff, the review criteria and the ticket passed in the prompt. **Repeats.** On later commits, pass the previous findings with their ids and ask for new or still-unaddressed issues only; post new ones inline and open ones in one summary line. **Tests.** Pass the existing test files; keep the standards, valuable-test criteria and fixtures in CLAUDE.md, which loads because the job does not use `--bare`. **Noise and cost.** Filter by severity, cap the comments per run, watch `total_cost_usd` as an estimate, and compare resolved with dismissed comments after a month; a person merges. If `structured_output` is absent, the job fails.
+
+The unit's tests assert the claims that stand behind this design: the schema rejects a finding without a severity or a line, and the pipeline stops without `structured_output`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Repair a team's pipeline {#ex-adv-2}
+
+A team reports five symptoms: (1) the nightly review job runs for an hour and is killed; (2) after a fix for that, the job is green and no comments appear; (3) the same comments return after every push; (4) the reviewer approves changes written by the same session; (5) generated tests restate what the suite already has. Give the diagnosis, the order of the fixes and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) An interactive run in a job: no `-p`, so it waits at its first approval. (2) A `-p` run in Manual mode in which the calls that needed approval were denied, or no valid `structured_output` arrived. (3) No prior findings in context, or matching on line numbers. (4) Self-review: the author's assumptions excuse its defects. (5) The suite is not in context.
+
+**Order.** (1) first, since nothing else can be observed while the job hangs. Then (2), because a green job that posts nothing hides everything after it: name the narrow tool in `--allowedTools` or approve it with a hook, and fail the job when no valid `structured_output` arrives. Then (3), since repeated comments are what makes people stop reading. Then (4), with a separate instance given the diff, standards and ticket. Last (5), by passing the existing tests.
+
+**Verification.** The job ends by itself; the result shows posted comments; across three commits the duplicates are zero and a moved issue is still recognised; the independent review finds a defect that the self-review did not; the generated proposals match no existing scenario.
+
+The unit's tests assert the claims behind it: the run without `-p` hangs, Manual mode denies and finishes, strategy A repeats four comments, and the self-review misses four of seven.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a pipeline lab {#integrative}
+
+Build a small module, reusing the ideas of `runner.py`, `findings.py`, `dedupe.py` and `isolation.py`:
+
+1. Write a **mock runner** for a job of your own with at least one step that needs approval. Show an interactive run that hangs, a print-mode run that denies, one that is approved by a hook or an allow list, and one that fails, with exit codes. State which rules are documented and which are your choices.
+2. Write a **findings pipeline**: a schema with at least five fields, a validator, a CLI-output function that omits `structured_output` when the output is invalid, and a poster that makes inline payloads and a summary for lines outside the diff. Include the missing-output case and show that the pipeline stops.
+3. Write a **de-duplication simulation** over at least three commits with a moved issue and a fixed issue. Compare no memory, a path-and-line check and prior findings with stable ids, counting duplicates.
+4. Write a **review comparison** with assumptions that excuse some defects, one plain defect and one that needs the requirement. Compare self-review, an independent instance with the diff, and one with the requirement. Label the model an illustrative assumption.
+5. Write a **test-generation comparison** with candidate scenarios, some duplicate and some low-value, with no context, with the existing tests, and with tests and standards, and a `--bare` case in which standards do not arrive.
+6. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-3.6"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 3.6 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-3.6"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.6"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.6" data-unit="ts-3.6"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 3.6 when you can, without notes:
+
+- run Claude Code in a pipeline with `-p`, say what happens to a call that needs approval, and read the result and not only the exit code;
+- get schema-checked findings with `--output-format json` and `--json-schema`, turn `structured_output` into inline payloads, and stop the job when it is missing;
+- say what CLAUDE.md gives a CI run, what `--bare` skips, and how to pass the standards when it is used;
+- explain why an independent instance reviews better than the session that wrote the code, and what you must give it;
+- re-run a review with prior findings in context and report only new or still-unaddressed issues, and generate tests with the existing tests and the standards in context;
+- say what is guide-backed (isolation, prior findings, existing tests) and what the documentation adds (approvals, exit codes, `structured_output`, `--bare`, the review workflow);
+- judge whether automation is worth its cost and noise, and name the anti-patterns and failure symptoms with the first check and the fix for each.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.6, pp. 15–16 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-29 |
+| [Claude Code headless mode](https://code.claude.com/docs/en/headless) and [CLI reference](https://code.claude.com/docs/en/cli-reference) | Official documentation | `-p`/`--print`; exit codes; Manual-mode denials and `dontAsk`; `--output-format`; `--json-schema` and `structured_output`; `--bare` and CLAUDE.md (D-26, D-11, X-04, X-20) | 2026-11-29 |
+| [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions) | Official documentation | CLAUDE.md guidelines; inline comments through an MCP tool named in `--allowedTools`; pull requests that already have a Claude comment are skipped (complementary) | 2026-11-29 |
+| [TS 3.1, how files are loaded together](../ts-3-1-claude-md/01-hierarchy.qmd#loading) | This hub | What a session loads, and from where | 2026-11-29 |
+| [TS 1.2, context isolation](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) | This hub | Why isolated contexts differ | 2026-11-29 |
+| [TS 2.4, project configuration](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config) | This hub | `claude -p` loads project MCP servers without asking | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope: `-p`, `--output-format json` with `--json-schema`, CLAUDE.md as CI project context, session context isolation, prior findings in context, existing tests in context and testing standards in CLAUDE.md. The print-mode, approval, exit-code, output-format, `structured_output` and `--bare` facts, and the GitHub Actions review workflow, are **docs-backed**; session isolation, prior findings and existing tests are stated by the guide and **not by the documentation**. Every job step, exit code choice, schema, commit, fingerprint, candidate scenario and count in the code is a teaching model, and the shared-assumption model of review is an illustrative assumption. The judgement on when automation pays, the anti-patterns and the failure symptoms are an original explanation.
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="practice"}
+:::

@@ -1,0 +1,115 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 1.6 · Chains, split reviews and adaptive plans, all runnable offline"
+description: "Python teaching models of a prompt chain, a split code review, an adaptive test plan and a pattern selector, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Models | Deterministic teaching models: **no model calls**. They show the structure of each pattern, not how any model behaves |
+| Data | Synthetic codebase with six files and a legacy module table (`ts_1_6/data/codebase.json`) |
+| Tests | `uv run pytest tests/unit/test_ts16_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_6.ex1_prompt_chain
+```
+
+::: {.callout-note}
+## The attention budget is an assumption
+
+Example 2 limits a pass to 1,200 lines examined in depth. That number is a simplifying **assumption**, not a measurement of any model. The structural lesson holds regardless of the number: local and cross-file issues need different passes.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: decomposition.py (the shared module)
+
+{{< include /_generated/code/ccar_f/ts_1_6/decomposition.md >}}
+:::
+
+## Example 1 — a prompt chain {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex1_prompt_chain.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex1_prompt_chain.md >}}
+
+**What to notice:**
+
+- `prompt_chain` feeds each step's output to the next, and a step can carry a gate.
+- Step 1 analyses 6 files and finds 8 local issues. It builds 6 per-file summaries and 6 interface listings (exports and imports with arity; no code, no issues).
+- Step 2, the integration pass, receives **only the interface listings**. It adds 2 cross-file issues (calls whose argument count does not match the definition). Step 3 reports both kinds: 8 local and 2 cross-file.
+- The gate after step 1 ("all files analysed") passes in the full run. In the last output line one file is left out, so the gate fails, the chain stops and the log shows `not analysed: jobs/nightly.py`.
+
+## Example 2 — attention dilution {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex2_attention_dilution.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex2_attention_dilution.md >}}
+
+**What to notice:**
+
+- With the assumed budget, the single pass over 2,200 lines finds 5 of 8 local issues. Per-file passes plus an integration pass find 8 of 8 and 2 of 2.
+- The single pass's cross-file count is 0 because a single pass has no interface step: the code sets that flag, and the count is derived from it, so nothing compares imports with exports.
+- The three missed local issues are the ones that sit beyond the assumed budget. The cut-off by position is a modelling simplification, and the budget is an assumption.
+
+## Example 3 — an adaptive plan {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex3_adaptive_plan.md >}}
+
+::: {.callout-tip}
+## Predict before you read on
+
+The initial plan does not contain `clock`. Where in the run will it appear, and why?
+:::
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex3_adaptive_plan.md >}}
+
+The impact score is `(churn / 10 + incidents * 2) * (1 - coverage)`, so `payments` ranks first at 15.96. The initial plan puts `ledger` first because `payments` depends on it. After `ledger`, the next module is `payments`, and testing it reveals `clock`. The `replan` event records the reason and the new order, and `clock` is tested before `payments`. The budget of 4 modules stops the run.
+
+## Example 4 — choosing the pattern {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex4_choose_pattern.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex4_choose_pattern.md >}}
+
+| Case | What happened | Lesson |
+|---|---|---|
+| A — fixed plan, open-ended task | The pre-written plan tests `ledger`, `payments`, `auth`, `reporting`; `clock` is not covered | A chain cannot follow a discovery |
+| Adaptive plan, same task | `clock` is covered | Adaptivity covers the unexpected |
+| B — adaptive on a predictable review | An adaptive planner runs on the review and generates exactly the chain's steps, plus 1 planning event | Adaptivity here adds a planning step and no new coverage |
+| C — selection rule | `choose()` uses both criteria (aspects known up front; next step depends on findings): chain, adaptive, or "map the task first, then decide" when neither applies | The selector is a few lines; the judgement is the criterion |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1, why does the chain report 2 cross-file issues that step 1 did not?
+
+Step 2 compares interfaces across files (imports against exports). Each file is consistent on its own, so a per-file step cannot see the mismatch.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. How would you test the adaptive planner without a model?
+
+Use a scenario with a known discovery, as the tests do: assert that `clock` appears in the plan, that it comes before `payments`, and that a `replan` event with the reason exists.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What do these examples not tell you?
+
+How a real model behaves. They are deterministic teaching models, so they show structure (which pass sees what, when a plan changes), not measured model performance.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="implementation"}
+:::

@@ -1,0 +1,195 @@
+---
+title: "1 · Examples and tests: why prose fails, how many examples, tests first and edge cases"
+subtitle: "TS 3.5 · Input/output examples against prose, how many and which, test-driven iteration, edge cases as specific tests, the pass-or-fail check and when tests first is overkill"
+description: "Why a prose description of a transformation is read inconsistently, how two or three input/output examples remove the ambiguity and when more examples mislead, writing a test suite with expected behaviour, edge cases and a performance budget before implementing, iterating on the failing-test report, specific edge-case tests, and when tests first is overkill."
+body-classes: cch-unit
+---
+
+## Why prose fails and examples work {#examples}
+
+A sentence that describes a transformation leaves decisions open that the writer does not notice, because the writer already knows the answer. Two readers (or one model on two runs) close those decisions in different ways, and each result satisfies the sentence. That is why, when prose gives results that change from run to run, the guide ranks showing concrete input/output pairs above any other way of stating the transformation: an example closes a decision without anyone having to notice it was open (guide p. 15).
+
+*Label: guide-backed (guide p. 15). The documentation states that specific prompts, which say what "fixed" looks like, save a round of corrections, and that you should hand Claude what it needs instead of describing it (D-25, consulted 2026-11-29, docs-backed); it does not present input/output examples as a general technique, so the claim that they are the *most effective* one is the guide's.*
+
+Example 1 makes the ambiguity countable. The request is "Rewrite each name in the form 'Surname, Given names'." The model holds twelve plausible readings of it, from three small decisions the sentence leaves open: whether a title such as "Dr." stays, what counts as the surname (the last word, the last word with the particles before it, or the last two words), and whether the case is kept or normalised. The twelve readings are a **teaching choice**; a real model does not list its readings. What is measured is real: how many readings reproduce the examples, and what the survivors do on names nobody showed.
+
+```text
+== prose only: Rewrite each name in the form 'Surname, Given names'.
+  readings that satisfy the prose: 12 of 12
+  held-out inputs on which the readings disagree: 4 of 5
+    'Ms. Rosa del Río': 4 different outputs
+    'jorge luis von stein': 4 different outputs
+```
+
+*Real output of Example 1 (abridged).* Every reading satisfies the prose, since every one produces "Surname, Given". Yet on four of five unseen names they disagree, with up to four different outputs for one name. **Nobody made a mistake:** each reading is a fair reading of the sentence, and the prose cannot choose among them. Asking again, or asking more firmly, changes nothing, because the information that would settle it is not in the request.
+
+## How many examples, and which {#how-many}
+
+The guide's skill is to supply two or three concrete examples. The number matters less than **what each example decides**. Example 1 adds examples one at a time and counts the readings that still fit:
+
+```text
+== examples chosen to cover the open decisions
+  with no example                          consistent readings 12, mean held-out accuracy 0.57
+  after 'Ana Pérez'                        consistent readings 12, mean held-out accuracy 0.57
+  after 'Dr. Juan de la Cruz'              consistent readings  2, mean held-out accuracy 0.90
+  after 'maría ortiz'                      consistent readings  1, mean held-out accuracy 1.00
+  after 'Luis Alberto Gómez'               consistent readings  1, mean held-out accuracy 1.00
+== examples that all look alike (plain two-word names)
+  after 'Pablo Neruda'                     consistent readings 12, mean held-out accuracy 0.57
+```
+
+*Real output of Example 1 (abridged).* Four readings:
+
+1. **The first example is plain and removes nothing.** "Ana Pérez" comes out the same under all twelve readings. An example that every reading handles tells you nothing.
+2. **The second example carries two decisions at once.** A title and a particle ("Dr. Juan de la Cruz" becomes "de la Cruz, Juan") cut twelve readings to two.
+3. **The third settles the last decision, and the fourth adds nothing.** Lower-case input fixes the case rule, which leaves one reading. A fourth example costs reading time and removes nothing.
+4. **Four look-alike examples are worth less than one good one.** Plain two-word names leave all twelve readings alive, and the accuracy on unseen names stays at 0.57.
+
+So the rule is: **choose examples that sit on the open decisions** (the title, the particle, the odd case), not the typical case that any reading handles. Two or three well-chosen examples is the guide's range because that is usually enough to close the decisions that a sentence leaves open.
+
+**When more examples mislead.** Examples are also instructions, and a pile of them carries incidental detail. Example 1 adds a record copied from a legacy export, in which one particle is capitalised for a reason nobody remembers:
+
+```text
+== too many examples: a legacy record that follows no reading is added
+  after 'Ms. Elena del Valle': 0 consistent readings
+  fallback that copies the examples gets 0 of 5 held-out inputs right
+  the clean examples, with the legacy record left out, get 5 of 5 right
+```
+
+*Real output of Example 1 (abridged).* No reading explains the exception, so in this model the implementer falls back to copying its examples, and the result is worse than with three clean ones. The model's fallback is a teaching choice (a real model may ask, or may follow the majority), but the lesson holds: an example that contradicts the rule, or an exception presented as if it were the rule, teaches the wrong thing. **State an exception as an exception** ("leave records from the legacy export as they are"), or leave it out.
+
+::: {.callout-tip}
+## When the opposite choice wins
+
+Examples are not always the right tool. When the rule is a single plain sentence with no open decision ("convert every date to the ISO format"), the prose is already enough and examples only add reading. When the transformation has a long list of independent rules, examples cannot cover it; write the rules and use a few examples to check them. And when the request does not say *what to do* when something is missing, examples will not help; that is a question about intent, which the [interview](02-interview-and-batching.qmd#interview) is for.
+:::
+
+## Tests first, then iterate on the failures {#test-first}
+
+The second knowledge item is *test-driven iteration*: write the test suite first, then improve the implementation step by step, each time handing Claude the failures. The guide asks for tests that cover three things: **expected behaviour**, **edge cases** and **performance requirements** (guide p. 15).
+
+*Label: guide-backed (guide p. 15). The documentation does not describe writing a full test suite first as a general procedure; it states the pass-or-fail check described [below](#pass-fail) and shows a failing-test-first prompt for a bug fix ("write a failing test that reproduces it, then fix it").*
+
+Example 2 uses a migration script that moves legacy customer rows to a new schema. The suite is written first and has eight tests; the first implementation handles the happy path only. Run against the first attempt, it says:
+
+```text
+== the suite, written before the code: 8 tests
+  expected    trims-and-title-cases-the-name
+  ...
+  edge        missing-phone-becomes-null
+  edge        missing-balance-becomes-zero
+  edge        blank-balance-becomes-zero
+  expected    duplicates-ignore-login-case
+  performance dedupe-within-budget
+== test-first loop: every revision receives the failing-test report
+-- first attempt: 4 of 8 tests failing
+     edge/missing-phone-becomes-null: given phone None; expected None; actual raises TypeError
+     edge/missing-balance-becomes-zero: given balance None; expected 0; actual raises TypeError
+     edge/blank-balance-becomes-zero: given balance ''; expected 0; actual raises ValueError
+     performance/dedupe-within-budget: given 600 rows, 550 distinct logins; expected '550 rows kept, at most 6,000 comparisons'; actual 550 rows kept, 152,250 comparisons (over the budget of 6,000)
+-- revision 1: 1 of 8 tests failing
+     expected/duplicates-ignore-login-case: given logins differing only in case; expected 1; actual 2 rows kept
+-- revision 2: 0 of 8 tests failing
+```
+
+*Real output of Example 2 (abridged).* The performance budget counts comparisons, not seconds, so the figure is the same on every machine. Four readings:
+
+1. **The report carries what a person would have to guess.** Each failure names the input, the expected value and what happened. "Expected None" is the information that prose omits.
+2. **All the gaps appear at once.** The three edge cases and the budget are visible before anything reaches production.
+3. **Revision 1 passes the four tests and breaks a fifth.** The faster deduplication keys on the login as written, so logins that differ only in case are no longer merged. The test that passed before now fails, and the report says so. A suite is a memory of what already worked.
+4. **Two revisions reach green.** The loop ends when the suite says so, not when someone feels satisfied.
+
+Now the same script, improved the other way: one symptom described in prose per message, with no suite. The model's implementer applies a small catalogue of patches, and a patch needs the *expected value* to be right. When the message does not state it, the patch guesses.
+
+```text
+== prose loop: one symptom is described per message
+-- message 1: The script crashes on customers without a phone.
+     the suite would report 4 failing: missing-phone-becomes-null, missing-balance-becomes-zero, ...
+-- message 2: Customers without a phone now get an empty string; the new schema wants null.
+     the suite would report 3 failing: missing-balance-becomes-zero, blank-balance-becomes-zero, dedupe-within-budget
+...
+-- message 5: The full export of 600 rows takes forever.
+     the suite would report 1 failing: duplicates-ignore-login-case
+-- message 6: Customers whose logins differ only in case are no longer merged.
+     the suite would report 0 failing: none
+== comparison
+  test-first: 1 message with the suite, then 2 revisions until all 8 tests pass
+  prose: 6 messages until all 8 tests pass
+```
+
+*Real output of Example 2 (abridged).* Message 1 does not fix the phone case: without the expected value the patch returns an empty string, and message 2 has to say "null". The slowness is mentioned only in message 5, because nobody saw it on a small sample. And the regression that the suite caught in revision 1 appears here after message 5 and is **noticed only in message 6**, because nothing re-ran the earlier checks.
+
+*Label: the technique is guide-backed; the iteration counts (two against six) belong to this model's patch catalogue and are a teaching choice, not a measurement of Claude. What carries over is the mechanism: the report names every failure at once, carries the expected value, and is re-run after each change.*
+
+## Edge cases: give the input and the answer {#edge-cases}
+
+The fourth skill is narrower: when edge cases are mishandled, give **specific test cases, each with an example input and the expected output**. The guide's example is null values in a migration script. The reason this works is the same as for examples: "handle nulls properly" leaves open what a null becomes (zero, an empty string, null, a rejected row), and the migration cannot guess what the new schema needs.
+
+| Request | What stays open | The specific case that closes it |
+|---|---|---|
+| "Handle missing phones" | Crash, skip the row, empty string or null | `phone: None` becomes `phone: None` |
+| "Handle missing balances" | Zero, null or reject | `balance: None` becomes `balance_cents: 0` |
+| "Handle blank balances" | The same, for `""` | `balance: ""` becomes `balance_cents: 0` |
+
+*Label: guide-backed (guide p. 15); the table is an original explanation.*
+
+Two habits make this efficient. **Report the case, not the symptom:** "this row crashes" gives Claude something to find, while "given `balance: None`, expected `0`" gives it something to check. And **add each reported case to the suite**, so that it cannot come back. In the model's report above, the three null cases are written as tests *before* the first implementation; had they been missed, the first time one crashed in the real data would be the moment to add it, with the exact row that failed.
+
+## The pass-or-fail check, and asking for evidence {#pass-fail}
+
+The documentation puts the idea in a form that does not depend on who wrote the tests first: give Claude **something it can run that comes back pass or fail**, for instance asking it to run the authentication tests after the change and keep going until they pass, and **ask for evidence**, meaning the command that was run and its output (D-25, consulted 2026-11-29).
+
+*Label: docs-backed. That a suite written first is the best form of that check is the guide's position; the documentation does not say it.*
+
+Two cautions follow from the unit's models rather than from the documentation (*original explanation*):
+
+- **A check is only as good as its coverage.** The first attempt in Example 2 passes four of eight tests, and "all tests pass" would have been true of a suite without the edge cases. Ask what the suite does *not* cover before taking green as done.
+- **Evidence is the thing to read.** "Tests pass" is a claim; the command and its output are the evidence. Without them, the report cannot be told apart from an optimistic summary.
+
+## When tests first is overkill {#overkill}
+
+A suite costs time to write and keep. It pays when the same code will be changed again, when a regression is expensive, or when the requirements have edge cases that are easy to miss. It does not pay in every case:
+
+| Situation | Why a suite first does not pay |
+|---|---|
+| A throwaway script run once and read by eye | The output is the check, and nothing will change it again |
+| A one-line fix with a clear stack trace | The cause is known; the existing tests and the diff are the check (see [TS 3.4](../ts-3-4-plan-mode/01-choosing.qmd#overkill)) |
+| Exploration, where the goal is to find out what is possible | The requirements do not exist yet, so the tests would encode guesses |
+| An area where the existing suite already covers the behaviour | Add the one new case, not a new suite |
+
+**The opposite choice wins when** a mistake is expensive to find late: a migration over real data, anything with a performance budget, anything several people will change. A suite is also the only thing that still works when nobody remembers why a rule exists.
+
+::: {.callout-tip}
+## What the exam asks
+
+The guide's skills here are to **provide two or three concrete input/output examples** when prose results are inconsistent, to **write tests for expected behaviour, edge cases and performance before implementing** and then **iterate by sharing the failures**, and to **fix an edge case by giving a specific test case with an input and the expected output**. When a question describes inconsistent results from a prose description, the answer is examples; when it describes a requirement set with edge cases and performance, the answer is a suite first, with the failures shared in each round.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate asks Claude, four times in a row, to "tidy up the invoice descriptions". Each run does something different, and the teammate rewrites the request with more adjectives. What is wrong, and what would you do?
+
+The request leaves open decisions (what to remove, what to capitalise, what to do with product codes) that more adjectives do not close. Give two or three examples of real descriptions with the exact output wanted, choosing ones that sit on the open decisions: a description with a product code, one in capitals, one with a trailing note. If the output is still inconsistent, either the examples contradict each other or a decision has not been made yet (that is a question for the developer, not a gap in the prompt).
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A suite for a rewrite of a report generator passes on the first run, and the developer says "great, the tests are green". What do you check before agreeing?
+
+What the suite covers. Green on a suite with only happy-path cases is not evidence that edge cases or performance are fine. Ask whether it has the guide's three kinds of test (expected behaviour, edge cases, a performance budget), and ask for evidence: the command and its output. A first run that passes everything is also a reason to look for a test that cannot fail.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Example 2's revision 1 fixes four failures and introduces a fifth. A colleague says the loop "wasted a round". Answer.
+
+The round is what found the regression: the report listed it, with the input and expected value, and the next revision fixed it. In the prose loop the same regression exists too, and nothing flags it until a person happens to see the symptom (message 6). The loop did not create the regression; it made it visible one step after the change instead of one release later.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. You have written eight examples for a transformation, and the output is still inconsistent. Should you add more?
+
+First check whether the examples agree with each other and with a single rule. A contradiction, or an exception that looks like the rule, makes more examples worse (the model's fallback copies them). Remove or label the exception, then check that each example sits on an open decision. Adding a ninth near-copy of the first eight would not change the outcome.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.5" data-section="examples-tests"}
+:::

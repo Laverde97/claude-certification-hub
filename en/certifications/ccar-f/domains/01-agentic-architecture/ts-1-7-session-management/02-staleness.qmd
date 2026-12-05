@@ -1,0 +1,152 @@
+---
+title: "2 · Stale context: inform, or start fresh"
+subtitle: "TS 1.7 · Tool results describe the past; say what changed, or start from a structured summary"
+description: "Why tool results in a resumed session go stale, how to name the changed files for targeted re-reads, when to start fresh with a structured summary, a decision rule, trade-offs and a diagnosis table."
+body-classes: cch-unit
+---
+
+## Why resumed results go stale {#stale-results}
+
+When a session reads a file, the content enters the history as a `tool_result` ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)). That result is a **photograph of the file at that moment**. Resume the session the next day and the photograph is still there, looking just as current as the day it was taken.
+
+In Example 2, a teammate changes `auth/session.py` overnight: `TOKEN_TTL` goes from `3600` to `900`. The resumed session read that file on day 1. Asked about the token lifetime, it answers from its history: `TOKEN_TTL = 3600`. The answer is confident, plausible and wrong, and nothing in the session signals the problem. The session cannot tell the file changed: only your application, or you, can compare the history with today's repository.
+
+The code is in [Implementation in Python](03-implementation.qmd#ex2). It records each read **with a hash of the content**, so staleness is detectable: a file whose current hash differs from the recorded one is `changed`, and a file that no longer exists is `deleted`.
+
+## Inform the session about changes {#inform-changes}
+
+When only a few of the files the session read have changed, most of the history is still valid. Re-exploring everything would waste the earlier work. The better move is a **change notice**: a message that names exactly which files changed, so the session re-reads those and only those (targeted re-analysis).
+
+A good notice:
+
+- **names the files and the kind of change** (changed, deleted, new), taken from a reliable source such as `git diff --stat` or the content hashes;
+- **tells the session to re-read those files before answering**, and not to rely on its earlier results for them;
+- **does not paraphrase the change.** "The TTL was reduced" invites the session to update from the notice and skip the file; the file itself is the evidence. Attaching the raw diff is fine;
+- **mentions new files** the session has not seen, so it knows they exist.
+
+Example 2 prints the notice itself and what the notice-based flow does: one file stale, one re-read instead of five, and afterwards the session cites `TOKEN_TTL = 900` and nothing in its history is stale.
+
+::: {.callout-note}
+## Beyond the guide
+
+Explicit documentation guidance on telling a resumed session which files changed was not found; this is the guide's position. The pattern is sound for a practical reason: the SDK documentation states that sessions persist the conversation and not the filesystem, so the history cannot know what happened to the files after it was written. A notice is a way to carry that missing fact into the conversation.
+:::
+
+One more caution: a change notice covers the files you name. If a changed signature breaks a caller the session read but you did not list, that history is stale in a way the notice does not show. Look at the callers of what changed before deciding that only a few files matter.
+
+## Start fresh with a structured summary {#fresh-with-summary}
+
+When most of the files the session read have changed, a change notice is a long list that asks the session to redo nearly everything, while the rest of its history keeps misleading it. At that point resuming costs more than it gives. The alternative is a **new session** whose first message is a **structured summary** written from the old one.
+
+In Example 3, a refactor moved `auth/` to `identity/`. All three files the session read are changed or deleted. The new session starts with one message and **zero** stale tool results; the old session would have carried three.
+
+What the summary carries, and what it leaves out:
+
+| Include | Leave out |
+|---|---|
+| The goal of the investigation | Raw file contents and tool results |
+| Findings so far, **marked as hypotheses to verify** | Findings written as settled facts |
+| Which files changed since (a list, not their old contents) | Paths and line numbers from the old layout, presented as current |
+| Open questions and what you were about to do | Dead ends, unless they save work |
+
+A summary in this shape looks like this (Example 3 produces the same fields):
+
+```json
+{
+  "goal": "Why do users get logged out after an hour?",
+  "findings_from_previous_session": [
+    "Hypothesis: TOKEN_TTL is 3600 s in auth/session.py; refresh() is never called by the middleware."
+  ],
+  "files_changed_since": ["api/middleware.py", "auth/login.py", "auth/session.py"],
+  "instruction": "Treat earlier findings as hypotheses; verify them against the current code."
+}
+```
+
+The word **hypotheses** is what makes it safe. A conclusion carried as a fact becomes the stale result again, only shorter. The SDK documentation recommends the same shape of approach: capture the results you need as application state and pass them into a fresh session's prompt, which "is often more robust" than shipping transcript files around.
+
+## Choosing how to continue {#choosing}
+
+Four situations and three strategies, driven by how much of the prior context is still valid:
+
+| Situation | Strategy | Why |
+|---|---|---|
+| Nothing changed | Resume as is | The history is current; resuming is the fastest option |
+| A few of the files read changed | Resume and inform about the changed files | Most of the work stands; re-read only what changed |
+| Most results stale, or the code was restructured | Start fresh with a structured summary | A history of stale results costs more than it saves |
+| The new task is unrelated | Start fresh | The old context is noise |
+
+```{mermaid}
+%%| fig-cap: "Choosing how to continue a session."
+flowchart TD
+  S["Next work session"] --> Q0{"Is the prior context relevant to the new task?"}
+  Q0 -- "no" --> F0["Start fresh"]
+  Q0 -- "yes" --> Q1{"Did any file the session read change?"}
+  Q1 -- "no" --> R["Resume as is"]
+  Q1 -- "yes" --> Q2{"Are most of the results stale?"}
+  Q2 -- "no" --> RI["Resume and inform: name the changed files"]
+  Q2 -- "yes" --> FS["Start fresh with a structured summary"]
+```
+
+Example 4 applies this rule with a threshold: more than **50 %** of the files read stale means a fresh start. That figure is a **teaching assumption** of the model, not a rule from the guide. The guide says "mostly valid" versus "stale"; where the line falls depends on how much each file matters. Three of five files changed can be a fresh start when they are the three that carry the investigation, and a small change in a central file can justify one too.
+
+Example 4 prints it for three states of the same repository: nothing changed (`resume as is`), one of three files changed (`resume and inform about changed files`), a large refactor (`start fresh with a structured summary`), plus an unrelated task (`start fresh`).
+
+## Trade-offs {#trade-offs}
+
+| | Resume as is | Resume and inform | Fresh with summary |
+|---|---|---|---|
+| Speed to start | Fastest | Fast; a few re-reads | Slowest: someone writes the summary |
+| Risk of stale answers | High if anything changed | Low for named files; unnamed dependencies can remain | Low: no stale results enter |
+| What is preserved | Everything, right or wrong | Everything, plus fresh reads | Conclusions, as hypotheses |
+| What is lost | Nothing | Nothing | The exact reasoning and results of the old session |
+| Needs from you | Nothing | A reliable list of changes | A good summary |
+
+Resuming as is, with changes in the code, is the only option with no safeguard at all. The others both rest on a **fact about what changed**, which is why recording hashes at read time is worth the effort.
+
+## Common misconceptions {#misconceptions-stale}
+
+- **"A summary of the change is enough."** No: a paraphrase invites the session to skip the file. Name the changed file and ask for a re-read.
+- **"Resuming is always cheaper."** Not when most results are stale: a history of stale results costs more than it saves.
+- **"The agent will notice changed files on its own."** It will not: the session cannot see the filesystem, so only a notice, a re-read or a hash check reveals the change.
+
+## Diagnosing a stale-context problem {#diagnose}
+
+| Symptom | Likely cause | First diagnostic step |
+|---|---|---|
+| A resumed session cites an old value with confidence | The answer came from a tool result in the history, and the file has changed | Compare the recorded hash of the read with the current file |
+| The session re-explores the whole codebase after a small change | No change notice, or a notice too vague to target | Check that the notice names files and says to re-read them |
+| The session ignores the notice and keeps the old value | The notice paraphrased the change and the file was never re-read | Look for a re-read of the named file after the notice |
+| Behaviour is wrong in a file nobody listed | A caller of a changed file was not named | Check the callers of the changed files |
+| A fresh session repeats an old wrong conclusion | The summary carried findings as facts | Check that findings are marked as hypotheses |
+| The resumed session lacks tools it had yesterday | Launch flags are not restored on resume | Pass `--mcp-config`, `--add-dir` and `--allowedTools` again |
+
+The runnable versions of these cases are in [Implementation in Python](03-implementation.qmd#ex2).
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why does a resumed session answer with a value that changed overnight?
+
+The old tool result is in its history and describes the file as it was. The session cannot tell the file changed; it needs a notice, a re-read or a fresh start.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. What should a change notice contain, and why not just summarise the change?
+
+The names of the changed files (and new or deleted ones), and the instruction to re-read them before answering. A paraphrase invites the session to skip the file; the file is the evidence.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Why should a fresh session's summary call earlier findings hypotheses?
+
+Because they were drawn from files that have since changed. As hypotheses they are checked against the current code; as facts they become the stale result again.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Is the 50 % threshold in the examples a rule?
+
+No. It is a teaching assumption of the model. The guide contrasts "mostly valid" with "stale"; the right line depends on how much each changed file matters to the investigation.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="staleness"}
+:::

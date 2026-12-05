@@ -1,0 +1,149 @@
+---
+title: "2 · Local recovery, partial results and empty results"
+subtitle: "TS 2.2 · What a subagent resolves itself, what it hands up, and how a valid empty result differs from an access failure"
+description: "Local error recovery within a subagent, propagating unresolved errors with partial results and what was attempted, two anti-patterns, valid empty results versus access failures, how to design both, trade-offs and a self-check."
+body-classes: cch-unit
+---
+
+## Local recovery in a subagent {#local-recovery}
+
+Most transient failures should never reach the coordinator. A subagent that calls a tool, sees a timeout and repeats the call after a short wait has solved the problem; reporting it upward would add noise and make the coordinator spend a turn on something that already resolved.
+
+The skill the guide asks for (guide §6, TS 2.2, p. 10) has two halves:
+
+1. **Resolve locally what can be resolved locally.** In practice this means the transient category, within a retry budget, and validation errors that the subagent can correct itself (for example by normalising an identifier). The error's category and `isRetryable` flag make this decision mechanical.
+2. **Propagate only what cannot be resolved, with partial results and what was attempted.** The coordinator needs enough to decide whether to retry elsewhere, use an alternative, continue with a gap, or stop.
+
+Who makes which decision is the topic of [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability), which describes the hub-and-spoke policy; propagation across a whole multi-agent system is TS 5.3 (in preparation). This page is about the **response shape** that makes those decisions possible.
+
+Example 3 runs one subagent over a batch of five order lookups against the mock server. The result of local recovery:
+
+| Input | What happened | Resolved locally? | Reaches the coordinator? |
+|---|---|---|---|
+| `ORD-1001` | Succeeded on the first attempt | Yes | As a completed result |
+| `ORD-1002` | Timed out once, succeeded on the second attempt | Yes | As a completed result (the retry is invisible) |
+| `ORD-1009` | Timed out on all three attempts (the budget) | No | As an unresolved failure, with the three attempts |
+| `ORD-2001` | Permission refusal on the first attempt; not retried | No | As an unresolved failure |
+| `my last order` | Validation error (not an order number, so nothing to normalise); not retried | No | As an unresolved failure |
+
+The subagent made `8` calls for five inputs, and the coordinator receives this shape (abbreviated):
+
+```json
+{"status": "partial", "coverage": "2 of 5",
+ "completed": [{"input": "ORD-1001", "attempts": 1}, {"input": "ORD-1002", "attempts": 2}],
+ "unresolved": [{"input": "ORD-1009", "errorCategory": "transient", "isRetryable": true,
+                 "description": "the order service did not answer in time",
+                 "attempted": [{"attempt": 1, "outcome": "transient"}, ...]}, ...]}
+```
+
+Why each part is there:
+
+- **`status` and `coverage`** let the coordinator see at once that the work is partial and by how much. A coordinator that must infer completeness from the length of a list will sometimes get it wrong.
+- **Partial results** are real work. Throwing them away because one input failed makes the whole batch fail for one record.
+- **The failure's category and `isRetryable`**, carried unchanged from the tool, tell the coordinator whether the same call is worth trying again elsewhere (the transient one, perhaps later or through another route) or not (the permission and validation ones).
+- **`attempted`** says what has already been tried, so the coordinator does not repeat three attempts that failed, and so that a person reading the trace can see what happened. The transient failure above is flagged retryable even though the subagent gave up: the budget ran out, the category did not change. The coordinator can decide to try again later or use an alternative.
+
+Note that `isRetryable: true` and "the subagent already retried three times" are consistent: retryable describes the *kind* of failure; the budget is a property of the caller. Do not flip the flag to `false` to say "stop"; report the attempts instead.
+
+### Two anti-patterns {#anti-patterns}
+
+Example 3 also runs the same batch through the two opposite mistakes:
+
+| Strategy | Status reported | Coverage shown | What went wrong |
+|---|---|---|---|
+| Local recovery (above) | `partial` | `2 of 5` | Nothing: the gap and its causes are explicit |
+| **Abort on the first error** | `failed` | `0 of 5` | `ORD-1001` was already fetched, and a single timed-out record discarded the whole batch; the first error wins over everything |
+| **Swallow failures** | `complete` | `1 of 5` | The status says complete while four inputs are missing, and the transient one was not even retried; the coordinator cannot tell a clean result from a hollow one |
+
+The second anti-pattern is the more dangerous because it looks like success. A report built from "complete" results with missing parts will contain confident statements about data that was never read. [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) names the same two extremes (suppressing a failure as an empty success, and aborting the run for one failure); TS 5.3 develops them.
+
+## Empty results versus access failures {#empty-vs-failure}
+
+The last skill in the task statement is about two outcomes that look alike on the surface and mean opposite things:
+
+- A **valid empty result** is a *successful* query that matched nothing. The customer has no orders; the repository has no usages of that symbol. The agent can rely on it.
+- An **access failure** means the tool could not look: the service timed out, the index is down, the caller may not search there. The agent knows nothing about whether matches exist, and has a retry or a handover decision to make.
+
+If both come back as an empty list, the agent will treat an unknown as a "no". Example 4 runs `search_orders` for four situations, against a server that **swallows** failures into an empty success and against the structured server:
+
+| Situation | Real outcome | Server that swallows failures: agent says | Structured server: agent does |
+|---|---|---|---|
+| Customer with orders | Matches | Uses them | Uses them |
+| Customer with no orders | Valid empty | "I found no orders." (correct) | "I found no orders." (correct) |
+| Order index down | Transient failure | "I found no orders." (**wrong**) | `3` attempts, then escalates and says the system is not answering |
+| Another customer's orders | Permission failure | Hands over | Hands over |
+
+The mock server swallows only the timeout, so the permission failure is reported in both modes.
+
+The wrong row has the worst property: it is wrong and nobody notices. The customer who has orders is told they have none; the agent made no mistake, since it read an empty success exactly as it should. The defect is in the tool, which turned "could not look" into "nothing there".
+
+How to design it:
+
+1. **Reserve the empty success for a completed search.** An empty list with `isError: false` must mean the search ran to the end and found nothing.
+2. **Return every inability to search as an error with a category.** A timeout is transient; a missing scope is permission; a malformed query is validation.
+3. **Make an empty result say what was searched.** The mock server returns the customer, a count and the list: `{"count": 0, "customer_id": "C-200", "orders": []}`. A reader (or a check in your code) can see that the query was about that customer.
+4. **Distinguish a search from a lookup by identifier.** A search that matches nothing is a valid empty result. A lookup by an identifier that does not exist is a validation error: the caller named something that is not there, and the input has to change. Make that choice deliberately and document it in the tool's description ([TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#anatomy) listed "edge cases" among the parts of a description).
+5. **Check for the opposite bug too.** Returning an error for a legitimate empty result sends the agent into retries and escalations for something that is a perfectly good answer.
+
+What this implies for the agent: an `isError: false` result with a count of zero is information to use ("you have no orders"); an error result is a decision to make (retry, correct, explain, hand over). Mixing them up in either direction is a defect of the tool's design, and a policy cannot repair it afterwards.
+
+```{mermaid}
+%%| fig-cap: "From a search call to the right agent behaviour."
+flowchart TD
+  S["search call"] --> Q{"Did the search run to the end?"}
+  Q -- "yes" --> M{"Any matches?"}
+  M -- "yes" --> U["Success: use them"]
+  M -- "no" --> E["Success, count 0: a valid empty result"]
+  Q -- "no" --> X["isError: true with a category"]
+  X --> R["transient: retry; permission: hand over; validation: correct input"]
+```
+
+## Trade-offs {#trade-offs-recovery}
+
+| Decision | Option A | Option B | Guidance |
+|---|---|---|---|
+| Where to retry | In the subagent | In the coordinator | Locally for transient failures: it is cheaper, and the coordinator does not need to see them. Escalate when the budget is gone |
+| What to propagate | Only unresolved failures | Every failure, including recovered ones | Only unresolved ones to the coordinator; keep the attempt counts in a trace for debugging |
+| Partial results | Return what succeeded, flagged `partial` | Fail the whole batch | Return the partial work with its gaps, unless a partial answer is unsafe for the task (then say so explicitly) |
+| Empty result | Success with a count of 0 | An error such as "not found" | Success for a search; an error for a lookup by a missing identifier |
+| Retry budget | Small and fixed | Unbounded | Always bounded; an unbounded loop turns an outage into a stall |
+| Retry hint | Honour `retryAfterSeconds` | Retry at once | Honour it when present; hammering a failing service makes recovery slower |
+
+## Common misconceptions {#misconceptions-recovery}
+
+- **"Propagate every error so nothing is hidden."** The coordinator drowns in recovered noise. Report what is unresolved, and keep the rest in the trace.
+- **"If one input fails, the batch failed."** The partial results are real. Return them with their gaps.
+- **"An empty list is always safe."** It is safe only when it means the search completed. Otherwise it converts failures into false facts.
+- **"`isRetryable: true` means the agent should retry forever."** It describes the kind of failure. The budget belongs to the caller.
+- **"Local recovery means the subagent can fix anything."** It can resolve transient failures and corrections within its own scope. Permission, business rules and exhausted budgets are not its to resolve.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A subagent's retry on `ORD-1002` succeeded. Should the coordinator be told that it was retried? Why or why not?
+
+No. The failure was resolved locally, so there is no decision left for the coordinator; telling it would only add noise. Keep the attempt count in the trace, where a person debugging a slow run can find it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A subagent returns `status: complete` after skipping three failed records. What is wrong?
+
+The status says the work is whole while three records are missing, so the coordinator cannot tell this result from a clean one. It should report `partial`, the coverage and the unresolved failures with what was attempted.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A code-search tool returns an empty list when the repository directory cannot be read. How should it behave?
+
+It should return an error with a category (permission, or transient if the failure may pass), not an empty success. An empty list must mean that the search completed and found nothing, or the agent will conclude that the symbol is unused.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Why does the unit treat a lookup of a missing order ID as an error and a search with no matches as a success?
+
+A lookup names a specific thing that should exist, so a missing ID means the input must change (validation). A search asks "what matches?", and no matches is a complete, valid answer.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex3).
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="recovery-and-empty"}
+:::

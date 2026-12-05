@@ -1,0 +1,224 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 3.3 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, eleven original practice questions, flashcards, glossary, mastery checklist and references for TS 3.3."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: a *glob* is a path pattern with wildcards, and a *path-scoped rule* is a rule file whose `paths` field lists globs, so that it loads only for matching files.
+
+### Basic 1 — Read the rule files {#ex-basic-1}
+
+Three rule files are in `.claude/rules/`. Say which load at launch, which wait, and what is wrong with any of them.
+
+```text
+A.  ---                      B.  # Style                    C.  ---
+    paths:                       - Prefer small functions.      globs:
+      - "terraform/**/*"                                          - "**/*.sql"
+    ---                                                         ---
+    # Infrastructure                                            # SQL
+    - Tag every resource.                                       - Use lower-case keywords.
+```
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- **A** has a `paths` list, so it is path-scoped and **waits** for a file that matches `terraform/**/*`.
+- **B** has no frontmatter, so it **loads at launch**, like a section of the main file.
+- **C** looks scoped but uses the key `globs`. Only `paths` is read, so C has no `paths` and **loads at launch** in every session. The saving the author wanted is gone, and nothing reported an error. The fix is to rename the key to `paths`.
+
+The unit's tests parse these three files and assert each result, and Example 4 shows the lint finding for the misspelled key.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Write the rule {#ex-basic-2}
+
+Write the rule files for two conventions, and say what each glob does and does not match.
+
+1. "Every Terraform resource carries the owner tag", for everything under `terraform/`.
+2. "A migration is reversible", for the SQL files placed **directly** in `db/migrations/`.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```text
+.claude/rules/terraform.md           .claude/rules/migrations.md
+---                                  ---
+paths:                               paths:
+  - "terraform/**/*"                   - "db/migrations/*.sql"
+---                                  ---
+# Infrastructure                     # Migrations
+- Every resource carries the         - A migration is reversible, or says
+  owner tag.                           why it cannot be.
+```
+
+- `terraform/**/*` matches `terraform/main.tf` and `terraform/modules/net/vpc.tf`. It does **not** match a directory named `terraform` elsewhere (`infra/terraform/main.tf`), because the pattern is anchored.
+- `db/migrations/*.sql` matches `db/migrations/2024_add_index.sql`. A single `*` stays in one segment, so it does **not** match a migration in a subdirectory such as `db/migrations/archive/old.sql`. If subdirectories should be covered, write `db/migrations/**/*.sql`.
+
+The unit's tests assert the matches and the non-matches listed here.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Predict what is in context {#ex-int-1}
+
+Use the made-up repository of Example 2. For each file Claude touches, in order, say what newly loads and how many tokens are in context afterwards: read `src/cart/Cart.tsx`; edit `src/cart/Cart.test.tsx`; write `terraform/network/main.tf`; edit `packages/api/orders/handler.py`; edit `README.md`; edit `packages/billing/ledger.py`; read `src/cart/Cart.test.tsx` again. Start from the launch (78 tokens). Why does the README add nothing?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+| Touch | Newly loaded | In context |
+|---|---|---|
+| launch | main file, unconditional security rule | 78 |
+| read `Cart.tsx` | components rule | 156 |
+| edit `Cart.test.tsx` | tests rule (the components rule is already in) | 231 |
+| write `main.tf` | Terraform rule | 291 |
+| edit `handler.py` | API rule | 360 |
+| edit `README.md` | nothing | 360 |
+| edit `ledger.py` | `packages/billing/CLAUDE.md` (a directory file) | 431 |
+| read `Cart.test.tsx` | nothing | 431 |
+
+The README matches no glob and sits in no directory with its own `CLAUDE.md`. The last read adds nothing because both rules that match were loaded earlier. The monolith holds 483 tokens in every session, so the end of this session is at 89 %; a README-only session would stay at 78.
+
+The unit's tests assert this table.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Write the glob {#ex-int-2}
+
+Write one `paths` entry for each, and name one path it must match and one it must not.
+
+1. Every `Dockerfile`, at the root and in any directory.
+2. Every `.ts` and `.tsx` file under `src`, at any depth, and no other extension.
+3. Every Go test file, which ends in `_test.go`, anywhere.
+4. The YAML files directly inside `.github/workflows/`, with either extension.
+5. Every file inside any directory named `fixtures`, however deep.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. `**/Dockerfile`. Matches `Dockerfile` and `services/api/Dockerfile`; not `Dockerfile.dev`.
+2. `src/**/*.{ts,tsx}`. Matches `src/index.ts` and `src/ui/forms/Field.tsx`; not `src/ui/forms/Field.css` or `tests/src/Field.tsx`.
+3. `**/*_test.go`. Matches `server_test.go` and `pkg/store/store_test.go`; not `pkg/store/store.go`.
+4. `.github/workflows/*.{yml,yaml}`. Matches `.github/workflows/ci.yml`; not `.github/workflows/old/ci.yml`.
+5. `**/fixtures/**`. Matches `fixtures/a.json` and `src/cart/fixtures/deep/b.json`; not `src/cart/fixtures` itself.
+
+The brace entries in 2 and 4 are documented, and so is a pattern with no slash matching anywhere under the base. A single `*` staying in one segment follows from the documented `src/components/*.tsx` example, and `**/` matching zero directories is a teaching choice of the unit's matcher; check them in a scratch project. The unit's tests assert each match and non-match above.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Rule or subdirectory CLAUDE.md? {#ex-int-3}
+
+Choose a placement for each, and say what you give up.
+
+1. Conventions for React tests, in `*.test.tsx` files beside components in many directories.
+2. Conventions for every file in `packages/billing/`, owned by the billing team, which may be extracted into its own repository.
+3. SQL migration style, for `.sql` files in `db/migrations/` and in `services/*/migrations/`.
+4. "To run the tests, use `make test`", useful from the first message of a session.
+5. Conventions for one directory, `terraform/`, that only the platform team touches.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Path-scoped rule** `**/*.test.tsx`. Files spread across directories, selected by kind. A directory file would need a copy in each directory and would load on component edits too.
+2. **Subdirectory `CLAUDE.md`** in `packages/billing/`. The conventions are about a place and everything in it, and they should travel with it. A rule with `packages/billing/**` works until the package is renamed or extracted, and then silently matches nothing.
+3. **Path-scoped rule** `**/migrations/*.sql`, which matches both places (`db/migrations/2024_add_index.sql` and `services/orders/migrations/0001_init.sql`). Two directory files would repeat the text. You give up nothing; just check that the glob does not also catch an unrelated `migrations` directory.
+4. **Unconditional**: the root `CLAUDE.md`, or a rule without `paths`. A path-scoped rule loads only after a matching file is touched, so it is absent from the first message.
+5. **Either works.** `terraform/**/*` as a rule, or a `terraform/CLAUDE.md`. Prefer the directory file if the platform team owns and reviews it with the code and the directory might move; prefer the rule if you keep all conventions in `.claude/rules/`. This is a taste decision with no wrong answer, and it is honest to say so.
+
+The unit's tests assert the match in 3.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Repair a team's setup {#ex-adv-1}
+
+A team reports five symptoms: (1) the rule for React tests, written `src/*.test.tsx`, never appears; (2) the SQL rule, with `globs:` in its header, appears in every session; (3) the billing rule `packages/billing/**` stopped working after the package became `packages/payments`; (4) the team keeps six copies of the testing conventions in six directories, and the new `src/wishlist` directory has none; (5) "never edit `generated/`" sits in a path-scoped rule, and Claude edited a generated file. Give the diagnosis, the order of the fixes and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) `*` stays in one segment, so nested tests are missed. (2) The key is not `paths`; the rule has no scope and loads at launch. (3) The glob names a path that no longer exists. (4) Per-directory copies drift and leave a gap in each new directory. (5) A rule is context, not enforcement.
+
+**Order.** Start with **(5)**, the only symptom about something that must *not* happen: add a permission rule or a hook that denies edits under `generated/`, and keep the rule as an explanation. Then **(2)**, which costs tokens in every session: rename the key. Then **(1)**: `**/*.test.tsx`. Then **(4)**: replace the six copies with that one rule, which also covers `src/wishlist`. Last, **(3)**: since the conventions are about the package as a whole, move them into `packages/payments/CLAUDE.md`, so the next rename carries them.
+
+**Verification.** The lint no longer reports a misread key and the launch list has only unconditional rules; the matcher reaches every nested test; a session that edits only a README loads only the unconditional files; a test in a new directory is covered with no new file; the glob check finds no rule that matches zero files; an attempted edit of `generated/` is denied.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.3" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a rules loader and a rules doctor {#integrative}
+
+Build a small module, reusing the ideas of `globmatch.py`, `rules.py`, `compare.py` and `diagnose.py`:
+
+1. Write a *glob* matcher for `**`, `*`, `?` and braces. Write down which behaviours are documented (lists of globs, braces) and which are your choices (what `*` crosses, whether `**` matches zero directories, what a pattern with no slash means, what the base is).
+2. Write tests for the tricky cases: zero directories, one segment, anchoring, a nested brace and an unbalanced brace.
+3. Write a **rule parser** that reads a `paths` list and treats any other key as ignored. Lint a misspelled key and report that it leaves the rule unconditional.
+4. Write a **loader**: unconditional rules at launch, path-scoped rules on read, write or edit of a match, and a subdirectory `CLAUDE.md` on a touch inside its directory. Print the tokens in context after each touch, against a monolith.
+5. Write a **comparison** of one glob rule with per-directory files over a tree of your own: count files to maintain, coverage gaps when a directory appears, and tokens loaded on files that are not the target. Add a case where the directory file wins.
+6. Write a **diagnosis** that matches a rule against a repository and suggests a rewrite when it reaches none of the files it was meant for. Check that each suggestion does not also reach files you did not intend.
+7. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-3.3"}
+:::
+
+## Practice questions {#practice-questions}
+
+Eleven original questions on TS 3.3 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-3.3"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.3"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.3" data-unit="ts-3.3"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 3.3 when you can, without notes:
+
+- create a rule file in `.claude/rules/` with a `paths` list, and say that `paths` is the only field read and that rule files are discovered recursively, also in `~/.claude/rules/`;
+- write globs with `**`, `*` and braces, and predict which files they match, including the nested-test mistake;
+- say when rules with and without `paths` enter the context, give the guide's wording ("when editing") and the documented trigger (read, write or edit), and estimate what a session saves;
+- explain why a misspelled key makes a rule load at launch in every session;
+- choose a glob rule over subdirectory `CLAUDE.md` files for conventions spread across directories, and say when the directory file wins;
+- name the anti-patterns, including a glob that is too broad, a path-scoped rule used for enforcement and a convention that is needed before any file is touched;
+- recognise the failure symptoms and give the first check and the fix for each.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.3, p. 13–14 | Official exam guide | Knowledge K1–K3, skills S1–S3 | 2026-11-29 |
+| [Claude Code: memory](https://code.claude.com/docs/en/memory) | Official documentation | `.claude/rules/` discovered recursively, `paths` as the only field read (a YAML list or a comma-separated string; other fields ignored without an error; unparseable frontmatter loads the rule as unscoped), the base directory and the `*.md` and `/*.md` rules, brace expansion with its budget, rules without `paths` loaded at launch, path-scoped rules loaded on read, write or edit of a match or a Bash read, `~/.claude/rules/` and symlinks, subdirectory `CLAUDE.md` loaded on a touch (D-12, X-05) | 2026-11-29 |
+| [TS 3.1 unit](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory) | This hub | The rules directory and loading at launch; concatenation of memory files | 2026-11-29 |
+| [TS 3.1, hierarchy and loading](../ts-3-1-claude-md/01-hierarchy.qmd#loading) | This hub | Subdirectory files loaded on demand; instructions are context, not enforcement | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The `paths` field and its list or comma-separated string of globs, the base directory and the no-slash and leading-slash rules, brace expansion, recursive discovery, loading at launch, loading on a touch (Read, Write, Edit or a Bash read) and the effect of other fields or unparseable frontmatter are **docs-backed**; the guide's wording ("when editing") is labelled against the wider documented trigger. The single-segment meaning of `*`, the zero-directory rule for `**`, `?`, the token estimate and every count in the code are teaching models. The judgement on rules versus directory files, the anti-patterns and the failure symptoms are an original explanation.
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="practice"}
+:::

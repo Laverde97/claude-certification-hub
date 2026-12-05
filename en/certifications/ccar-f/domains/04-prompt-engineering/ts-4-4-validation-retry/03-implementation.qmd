@@ -1,0 +1,126 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 4.4 · A validator, a retry classifier, a mock extractor, two retry policies and a dismissal analysis, all offline"
+description: "Python teaching model of validation and feedback loops: specific validation errors, a follow-up request, blind and classified retry, self-correction fields and dismissal rates by detected_pattern, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `corpus.py` (eight invoices), `checks.py` (validation and retry rule), `extractor.py` (mock), `loop.py` (two policies), `findings.py` (review findings) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts44_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_4.ex1_followup
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude and not the API. The planted faults, the way the mock reacts to a follow-up, the invented purchase-order number, the altered amount, the findings and the thresholds are all choices. The mock reads the fields of the request object, not the wording of the rendered message. It is deterministic, so it cannot show the variation between attempts that a real model has.
+
+The tests prove that the code does what the pages say. They do **not** prove how often a real retry succeeds or how developers dismiss findings.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: corpus.py (the documents)
+
+{{< include /_generated/code/ccar_f/ts_4_4/corpus.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: checks.py (validation and the retry rule)
+
+{{< include /_generated/code/ccar_f/ts_4_4/checks.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: extractor.py (the mock extractor)
+
+{{< include /_generated/code/ccar_f/ts_4_4/extractor.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: loop.py (the two policies)
+
+{{< include /_generated/code/ccar_f/ts_4_4/loop.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: findings.py (the review findings)
+
+{{< include /_generated/code/ccar_f/ts_4_4/findings.md >}}
+:::
+
+## Example 1 — Four kinds of second attempt {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex1_followup.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex1_followup.md >}}
+
+**What to notice:**
+
+- The errors are produced by `check`, the same function that judges the next attempt.
+- `render_followup` builds one message with three labelled parts.
+- The result for each variant follows from the condition at the top of `extract`.
+
+## Example 2 — Blind and classified retry {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex2_limits.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex2_limits.md >}}
+
+**What to notice:**
+
+- `accepted_but_wrong` can be computed only because the teaching model knows the faithful record. In production that comparison needs a sampled check against sources.
+- The classified policy sends only the errors it considers correctable, and stops when there are none.
+
+## Example 3 — Records that check themselves {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex3_selfcheck.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex3_selfcheck.md >}}
+
+**What to notice:**
+
+- `check` adds an `arithmetic` error when the model's `calculated_total` differs from the sum computed in code.
+- The tax-column case is built by hand in the example to show a limit of the checks.
+
+## Example 4 — Dismissals by pattern {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex4_dismissals.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex4_dismissals.md >}}
+
+**What to notice:**
+
+- The same function, `rates`, groups by either key; only the field recorded on the finding makes the second view possible.
+- `next_step` never answers "suppress": it asks for a person to read a sample.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A slide quotes Example 1 as proof that follow-ups with all three parts always succeed. What do you correct?
+The result is written into the mock: it corrects only under that condition, and only four planted faults are tried. It proves nothing about a model. Measure on your own documents, comparing retried records with their sources.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. You want to reject suppliers that do not exist. Does the check go in the schema, in `check` or in the retry rule, and should its failure be retried?
+In `check`, because it compares a value with an external list. In the retry rule, allow one informed retry if the name may have been misread from the document; if the document really names an unknown supplier, route it to a person. The extractor cannot register a supplier by trying again.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="implementation"}
+:::

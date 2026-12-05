@@ -1,0 +1,76 @@
+---
+title: "TS 2.3 · Which agent gets which tools, and tool_choice"
+subtitle: "Who holds which tool, and what the model is forced to call"
+description: "Learning unit for CCAR-F task statement 2.3: why large tool sets degrade selection, cross-specialisation misuse, role-scoped tool sets, constrained replacements for generic tools, scoped cross-role tools, tool_choice auto, any and forced, code, exercises and ten practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 2 · 18 %]{.cch-pill} [Guide v1.1, pp. 10–11]{.cch-pill} [≈ 2.3 hours]{.cch-pill} [Builds on TS 1.3, 2.1 and 2.2]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+In a multi-agent system the tools are an architecture decision, not a convenience. Which agent can call what decides how often a call goes to the wrong tool, what a mistaken call can reach, and how much of the workflow rests on a model's good behaviour instead of on structure.
+
+- **Every tool an agent holds is one more candidate in every decision.** A search agent with a handful of tools and a search agent with seventeen face different problems, even when the descriptions are all good.
+- **A tool that is visible tends to get used.** A synthesis agent that holds a web-search tool will, sooner or later, search instead of asking for the missing source. A prompt that says "do not" competes with the tool; removing the tool settles it.
+- **Some guarantees belong in a setting, not in a prompt.** If a pipeline needs one tool called first, or needs a tool call and not chat, `tool_choice` is the mechanism, and knowing what each value guarantees is part of the design.
+
+This unit is about **who holds which tools** and **what the request obliges the model to call**. How a tool is described so that it is selected correctly is [TS 2.1](../ts-2-1-tool-interfaces/index.qmd). How a subagent is defined and spawned, including the `tools` field, is [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition); here you meet only the design reasoning behind what to put in it.
+
+::: {.callout-note}
+## Guide wording and current documentation
+
+The guide teaches forced tool selection (`{"type": "tool", "name": "..."}`) and `"any"` as guarantees, and this unit teaches them that way for the exam. **Current API documentation (consulted 2026-11-28) adds a restriction the guide does not mention:** `any` and forced selection return HTTP 400 with manual extended thinking enabled, and on the models Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1. The documentation also notes that a forced call skips thinking. The restriction is logged as discrepancy X-08 and is worked through on [page 2](02-tool-choice.qmd#current-docs). The `none` value exists in the documentation as well, though the guide lists only the other three.
+
+The **role manifests, the mock model and the selection numbers** in this unit's code are teaching models. In particular, the curve of selection errors against tool count is an **illustrative assumption**, not a measurement of Claude.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-2.3"}
+1. Explain why a large tool set degrades selection, and why an agent tends to misuse tools that belong to another specialism.
+2. Design a role-scoped tool manifest for each agent of a multi-agent system and audit one for out-of-role and generic tools.
+3. Replace a generic tool with a constrained one whose input is validated, and say what the replacement must return when it refuses.
+4. Decide when a cross-role tool is justified, scope it narrowly, and route the complex cases through the coordinator.
+5. State what `auto`, `any` and a forced tool each guarantee, and choose among them for a given step.
+6. Force a first step and continue in follow-up turns, and recognise the documented restrictions on forced choices.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| Defining subagents, their `tools` field and the coordinator's role | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition) |
+| How descriptions drive selection and why overlapping tools are misrouted | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Structured errors, so a refusal from a constrained tool can be acted on | [TS 2.2](../ts-2-2-structured-errors/index.qmd) |
+| Python 3.10+ and basic JSON | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and five skills for TS 2.3 (guide pp. 10–11), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | A large catalogue makes each choice harder, so an agent with many tools selects less reliably than one with a few | [Why many tools hurt](01-scoped-tool-sets.qmd#too-many) | 2 | Advanced 1 | 107 |
+| K2 | An agent holding tools meant for another specialism tends to use them anyway | [Cross-specialisation misuse](01-scoped-tool-sets.qmd#misuse) | 1, 2 | Basic 1 | 100 |
+| K3 | Give an agent what its role needs, plus a few narrow tools from other roles for needs that recur constantly | [Role manifests](01-scoped-tool-sets.qmd#role-manifests) | 1, 3 | Basic 1, Intermediate 2 | 102, 109 |
+| K4 | The `tool_choice` values: `auto`, `any` and a named tool, and what each allows | [The options](02-tool-choice.qmd#options) | 4 | Basic 2 | 103, 104, 105, 106 |
+| S1 | Limit each subagent's tools to its role so it cannot drift into another role's work | [Role manifests](01-scoped-tool-sets.qmd#role-manifests) | 1, 2 | Basic 1, Advanced 1 | 100, 107, 108 |
+| S2 | Swap an all-purpose tool for a narrower one that checks its input, such as loading documents with URL validation instead of fetching any URL | [Constrained replacements](01-scoped-tool-sets.qmd#constrained) | 3 | Intermediate 1 | 101 |
+| S3 | Give the synthesis agent a small verification tool for the common simple check; send harder verifications through the coordinator | [A scoped cross-role tool](01-scoped-tool-sets.qmd#cross-role) | 3 | Intermediate 2 | 102, 109 |
+| S4 | Force one named tool on the opening call of a pipeline, such as metadata extraction, and let later steps happen in later turns | [Forcing a first step](02-tool-choice.qmd#forced-first) | 4 | Intermediate 3 | 103, 106 |
+| S5 | Use `tool_choice: "any"` so that the reply is always a tool call and never plain conversation | [Requiring a tool call](02-tool-choice.qmd#any) | 4 | Basic 2 | 104, 105 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.3"}
+1. [Scoped tool sets across agents](01-scoped-tool-sets.qmd)
+2. [Configuring tool_choice](02-tool-choice.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::

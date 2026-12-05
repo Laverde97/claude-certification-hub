@@ -1,0 +1,161 @@
+---
+title: "1 · Scoped tool sets across agents"
+subtitle: "TS 2.3 · Why many tools hurt, cross-specialisation misuse, role manifests, constrained replacements and scoped cross-role tools"
+description: "Why a large tool set degrades selection, why agents misuse tools from another specialism, how to scope tools by role, how to replace a generic tool with a constrained one, and how to give a synthesis agent a scoped verification tool while routing complex cases through the coordinator."
+body-classes: cch-unit
+---
+
+## Why many tools hurt {#too-many}
+
+Every request an agent handles starts with a decision: answer, or call one of the tools it holds, and if so which. The model makes that decision from the tool names, descriptions and schemas in front of it. Each tool added is one more candidate to weigh in **every** decision, whether or not the tool is relevant to the task at hand (guide §6, TS 2.3, pp. 10–11).
+
+Three effects stack up as the set grows:
+
+- **More candidates, more near-misses.** Two tools that sound alike are a small risk in a set of four and a larger one in a set of seventeen, because there are many more pairs that can be confused. [TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#overlap) covers the pairs; this unit is about not having so many of them in one place.
+- **Irrelevant tools are not free.** A tool the agent never needs still takes up room in the context and still has a description that can attract a request.
+- **Debugging gets harder.** When a run goes wrong, the question "why did it pick that tool?" has seventeen possible answers instead of four.
+
+The guide's example contrasts an agent with a handful of tools against one with many more. Nothing in the guide or in the documentation gives a *number* at which selection breaks. Example 2 prints a curve of assumed selection errors against tool count, and it is **an illustrative assumption** (a base rate plus a fixed amount per tool beyond four) and not a measurement of Claude. Use it to see the shape of the argument, not to size a manifest.
+
+::: {.callout-note}
+## What this unit does not claim
+
+It does not claim that a particular number of tools is safe, or that more tools always fail. Some systems, tool search among them, load tool definitions on demand so that a large catalogue costs less context; that changes the cost, not the design question of who should be able to call what. The exam principle is the direction: fewer, role-relevant tools select more reliably.
+:::
+
+## Cross-specialisation misuse {#misuse}
+
+A second problem is not about confusing two tools but about an agent **reaching for a tool that belongs to someone else's job**. The guide's example is a synthesis agent attempting web searches. The synthesis agent's job is to combine what others found. When it meets a claim with no source, it has a real need ("I should check this") and a tool that appears to meet it, so it searches. The result is a citation built from the first hit by an agent that was never meant to judge sources, in a place where nobody is checking.
+
+The mock in Example 2 reproduces this. The same six tasks are given to the same agents twice: once with role manifests and once with every tool available to everyone. With role manifests the outcomes are `ok=5, routed=1`. With every tool available they are `ok=3, misuse=2, wrong-tool=1`:
+
+| Task | Role | With a scoped manifest | With every tool |
+|---|---|---|---|
+| Confirm one statistic that has no source attached | synthesis | `verify_fact` (ok) | `web_search` (**misuse**: the agent searches) |
+| Read the full PDF to find a quotation | synthesis | no tool: **routed** to the coordinator | `fetch_url` (**misuse**) |
+| Read the PDF report at an approved host | search | `load_document` (ok) | `fetch_url` (**wrong tool**: in role, but the generic one) |
+
+The scripted preferences behind this table are an assumption, and Example 2 says so: they encode that a visible, plausible tool gets picked. They do not measure how often Claude does it. The point they illustrate holds without the numbers: **prompt rules compete with visible tools; an absent tool cannot be called.**
+
+Notice the second row. The synthesis agent *should not* read the PDF by itself, and with a scoped manifest it cannot. The agent does not fail silently: with nothing to call, the work is handed to the coordinator, which owns the roles that can do it. A scoped manifest turns a mistake into a handoff.
+
+## Role manifests {#role-manifests}
+
+The remedy the guide teaches is **scoped tool access**: each agent receives the tools its role needs, and only a **few, narrow cross-role tools** for needs that come up constantly (guide §6, TS 2.3, p. 10). For a research system:
+
+| Agent | Role | Tools in its manifest (Example 1) |
+|---|---|---|
+| Coordinator | decompose, delegate, escalate | `spawn_agent`, `escalate_to_human` |
+| Search agent | find sources | `web_search`, `load_document` (cross-role, constrained) |
+| Document agent | read and enrich documents | `load_document`, `extract_metadata`, `extract_tables`, `enrich_entities` |
+| Synthesis agent | combine and write | `merge_findings`, `format_citation`, `write_report`, `verify_fact` (cross-role, scoped) |
+
+Two properties make this a design and not a list. First, every tool has a **home role**, and a tool in another role's manifest is **declared** as cross-role, with the roles it is meant for. Second, the manifest can be **audited**. Example 1 runs `audit` on each manifest and prints the findings: none for the four role manifests, and eleven for a synthesis agent given all thirteen tools of the catalogue (eight out-of-role tools, two generic ones, `fetch_url` and `run_shell`, and a size warning; `run_shell` has no home role, so it is reported only as generic). The size limit of five tools in the audit is a **teaching assumption**.
+
+The audit is small enough to run in CI, which is the point: a manifest is configuration, and configuration drifts. A new tool added "just for this one agent" is exactly what an audit should catch.
+
+A subagent's tool set is defined where the subagent is defined; [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition) covers the fields. The following is the design reasoning to apply to them.
+
+### Declaring the restriction {#sdk-config}
+
+In the Agent SDK, an `AgentDefinition` has an optional `tools` allowlist and an optional `disallowedTools` list (current docs, consulted 2026-11-28). **If `tools` is omitted, the subagent inherits the tools available to it.** So a synthesis subagent described in prose as "only combines findings", with no `tools` field, still holds everything. Declare the role's tools explicitly. Use `disallowedTools` when it is shorter to say what to remove than what to keep; the allowlist is safer when new tools are added later, because an unlisted tool stays out.
+
+::: {.callout-note}
+## `allowed_tools` is not the same lever
+
+The SDK's `allowed_tools` option pre-approves tools for permission purposes; the documentation says it does not restrict Claude to only those tools (see the callout in [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#allowed-tools)). A per-role restriction belongs in the subagent's definition. In a different system (not the SDK), the equivalent lever is simply which tool definitions you place in the request for that agent.
+:::
+
+## Replacing a generic tool with a constrained one {#constrained}
+
+A **generic** tool accepts almost anything: `fetch_url` takes any URL, `run_shell` takes any command. It is flexible and it is the easiest tool to misuse, because the only barrier between the agent and a bad call is the agent's judgement. The guide's remedy is a **constrained alternative**: replace `fetch_url` with `load_document`, which validates that the URL is a document URL (guide §6, TS 2.3, p. 11).
+
+Example 3 puts both tools in front of seven URLs. `fetch_url` accepts all seven, including a `file:///etc/passwd` and a URL with embedded credentials. `load_document` accepts one and rejects six, each with a reason:
+
+| Input | `load_document` |
+|---|---|
+| `https://docs.example.com/reports/2025-q3.pdf` | accepted |
+| `https://docs.example.com/login` | rejected: not a document file |
+| `http://docs.example.com/reports/2025-q3.pdf` | rejected: scheme must be https |
+| `https://evil.example.net/payload.pdf` | rejected: host not approved |
+| `file:///etc/passwd` | rejected: scheme |
+| `https://user:***@docs.example.com/a.pdf` | rejected: embedded credentials |
+| `https://reports.example.org/files/../admin.pdf` | rejected: `..` in the path (traversal), so it is not accepted as a document path |
+
+(The mock does not fetch anything; the URLs and hosts are synthetic.)
+
+Three design points follow:
+
+1. **The constraint lives in code, not in the description.** A description that says "only documents, please" improves selection; it does not stop a call. Validation does.
+2. **The refusal is structured.** `load_document` returns a validation error with `isRetryable: false`, a description and a hint ([TS 2.2](../ts-2-2-structured-errors/01-error-responses.qmd#categories)). The agent can then correct the input or ask the coordinator, instead of retrying the same URL.
+3. **A narrower tool also has a narrower name.** `load_document` tells the model what it is for; `fetch_url` tells it nothing about limits. That helps selection as in [TS 2.1](../ts-2-1-tool-interfaces/02-boundaries.qmd#split).
+
+The trade-off is real: a web page that is not a document cannot be read by this tool. That is the intended boundary. The need still exists, and the right home for it is the role that owns web reading, reached through the coordinator, not a quiet widening of `load_document`.
+
+## A scoped cross-role tool {#cross-role}
+
+Strict scoping has a cost. If the synthesis agent must check a single figure in most runs, sending every check through the coordinator makes the common path pay a full round of agent calls. The guide's compromise is to give the synthesis agent one small tool from another role, `verify_fact`, for the check that keeps recurring, and to let the hard cases keep going through the coordinator (guide §6, TS 2.3, p. 11).
+
+Scoping is what makes it safe. In Example 3 `verify_fact` takes one claim id and one value and checks them against a small curated store. It cannot search, compare sources or calculate. The synthesis agent's routing is explicit:
+
+- `{"claim_id": "stat-17", "value": 12}` → `verify_fact` returns `confirmed`; with a value of 14, `contradicted`.
+- A claim id that is not in the store → a handoff to the coordinator with the reason (`claim not in the curated store`).
+- A claim that needs a calculation, or new sources, or covers several claims → a handoff with the reason.
+
+The unknown id also returns a validation error from the tool itself, with a hint that points to the coordinator, so the agent has two signals. The agent does not retry it and does not try to widen its own tools.
+
+Judgement points:
+
+- **Frequency justifies the exception, not convenience.** One cross-role tool for a need that arises in most runs is a design decision; a cross-role tool "in case it helps" is how a manifest bloats. The audit's assumed limit is one cross-role tool per role.
+- **The tool must be strictly narrower than the capability it borrows.** If `verify_fact` could run web searches, it would be `web_search` under another name, and the misuse in the previous section would come back.
+- **The handoff carries its reason.** The coordinator needs the claims, the context and *why* the simple path failed, so that it can delegate to the right role. See [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd) for handoffs.
+
+## Trade-offs {#trade-offs}
+
+| Decision | Option A | Option B | Guidance |
+|---|---|---|---|
+| Tool set size | Few role tools per agent | One agent with everything | Few; a single "adaptable" agent trades reliability and auditability for convenience |
+| Out-of-role need | Add the tool to the agent | Route through the coordinator | Route, unless the need is frequent and a narrow tool can serve it |
+| Generic tool | Keep it, guide with the prompt | Replace with a constrained tool | Constrain; the prompt is not an enforcement |
+| Cross-role tool | Full-power tool | Narrow, single-purpose tool | Narrow; if it can do the other role's job, it is that tool |
+| Restriction mechanism | Prompt wording | Tool list in the definition | The tool list; wording only lowers the odds |
+| Many roles | Many agents | Fewer agents, more tools each | Split by genuine specialisation; splitting costs coordination, so do not split a role whose tool set is already small |
+
+## Common misconceptions {#misconceptions}
+
+- **"The synthesis agent will behave if the prompt says so."** A prompt rule competes with a tool that is visible; the tool wins often enough to matter. Remove the tool.
+- **"A better description of `web_search` keeps the synthesis agent away."** The description belongs to the tool and is read by every agent that holds it.
+- **"Splitting into role agents is free."** It adds a coordinator, handoffs and context passing. Split because the specialisations are real, and read the cost in [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd).
+- **"A constrained tool is a less capable tool."** It is a tool with a defined contract. What it refuses is routed elsewhere.
+- **"Omitting `tools` means no tools."** For an `AgentDefinition`, omitting it means inheriting.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A document agent is given `verify_fact` "because it sometimes needs to check numbers". Is that a justified cross-role tool?
+
+Not on that reason alone. A cross-role tool is justified by a **frequent** need of a role that has no tool for it, and `verify_fact` was declared cross-role for the synthesis agent. The document agent's occasional need should go through the coordinator, or be measured: if checking numbers turns out to be a frequent part of its runs, give it its own narrow tool, declared and audited as cross-role.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A team replaces `fetch_url` with `load_document` and adds a line to the prompt: "never open URLs that are not documents". What does the line add?
+
+Very little. The validation already refuses non-document URLs, whatever the agent decides. A line in the prompt may still help the agent avoid *attempting* them, which saves a call, but it is not the safeguard. If it were the only mechanism, the constrained tool would be pointless.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. After scoping, a synthesis run is stuck: the agent needs a quotation from a PDF and has no document tool. What is the right outcome?
+
+A handoff to the coordinator with the request, the PDF reference and the reason, so that the document role performs it. A stuck run is a symptom to read: if it happens in most runs, the manifest is missing a frequent capability and you should consider a narrow cross-role tool; if it is rare, the handoff is the design working.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Your audit passes for every manifest, yet selection errors persist in the search agent. What do you check next?
+
+The audit looks at scope, not at wording. Check the descriptions of the tools inside the manifest for overlap ([TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#overlap)), and the system prompt for instructions that steer toward one tool. Scoping reduces the candidates; it does not make two similar candidates easy to tell apart.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="scoped-tool-sets"}
+:::

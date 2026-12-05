@@ -1,0 +1,180 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 4.1 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, doce preguntas de práctica originales, tarjetas, glosario, lista de dominio y referencias del TS 4.1."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos usados abajo: la *precisión* es la proporción de informes que son reales; el *recall* es la proporción de problemas reales que se informan; un *falso positivo* es un informe que la política del equipo no considera digno de hacerse; una *prueba en sombra* (*shadow trial*) ejecuta una categoría desactivada y la mide sin publicar.
+
+### Básico 1 — ¿Vago o explícito? {#ex-basic-1}
+
+Di de cada instrucción si es explícita o vaga y reescribe las vagas: (a) «Señala una función solo cuando su nombre diga que es de solo lectura y su cuerpo escriba en un archivo o en una base de datos». (b) «Busca código riesgoso». (c) «Informa solo los problemas de los que estés seguro». (d) «Informa errores y problemas de seguridad; omite el estilo menor y las diferencias con el patrón local de un archivo».
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Explícita**: una condición que nombra una contradicción entre lo que se declara y el comportamiento. (b) **Vaga**: «riesgoso» es una cualidad; reescríbela como un patrón y una consecuencia, por ejemplo «informa un cambio que pueda perder o duplicar un pago, y di cómo». (c) **Vaga**, y ni siquiera es una categoría: la confianza mide la certeza del revisor, no si el hallazgo se desea. Sustitúyela por una lista de qué informar y otra de qué omitir. (d) **Explícita**: nombra categorías que se informan y categorías que se omiten. Aun así podría afinarse dándole a cada categoría informada la condición que debe cumplir. La prueba para las cuatro es si dos lectores aplicarían la instrucción a un caso nuevo y coincidirían.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Precisión y recall a mano {#ex-basic-2}
+
+El Ejemplo 1 informa, para 40 casos de los cuales 18 valen la pena: el *prompt* vago señala 40 (18 correctos), el *prompt* de confianza con umbral 80 señala 30 (13 correctos) y el *prompt* explícito señala 18 (17 correctos). Calcula la precisión, el *recall* y el número de falsos positivos de cada uno, y di qué número mejoró el *prompt* de confianza.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Vago:** precisión 18/40 = 0,45, *recall* 18/18 = 1,00, 22 falsos positivos. **Confianza:** precisión 13/30 = 0,43, *recall* 13/18 = 0,72, 17 falsos positivos. **Explícito:** precisión 17/18 = 0,94, *recall* 17/18 = 0,94, 1 falso positivo. El *prompt* de confianza mejoró solo el **volumen** (40 a 30) y el conteo de falsos positivos (22 a 17), y lo hizo perdiendo además 5 hallazgos reales; su precisión no es mayor que la del vago. Leer un informe solo con el número de falsos positivos lo habría ocultado.
+
+Las pruebas de la unidad comprueban las tres filas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Qué elimina el umbral de confianza {#ex-int-1}
+
+En el Ejemplo 1, (a) ¿qué tipos de hallazgo real pierde el *prompt* de confianza con 80 y por qué esos? (b) ¿Cuáles son la precisión y el *recall* con umbral 90? (c) ¿Resuelve un umbral de 90 el problema de la categoría de comentarios? (d) ¿En qué condición sería un umbral de confianza la herramienta correcta?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Cinco** hallazgos reales con una confianza autoinformada por debajo de 80: la afirmación de seguridad en hilos, la de idempotencia, la clave de caché sin la configuración regional, la unidad del tiempo límite y la ruta de administración sin proteger. Son los sutiles, que es justo lo que un equipo quiere que un revisor detecte. (b) Con 90: 13 señalados, precisión **0,62**, *recall* **0,44**. (c) **No.** La categoría de comentarios con 90 tiene 5 informes y precisión 0,60, comprada con un *recall* que cae a 0,44 en total, y el *prompt* explícito obtiene 0,94 y 0,94. (d) Cuando los casos etiquetados muestran que los hallazgos erróneos del revisor son aquellos de los que está inseguro, de modo que la confianza sí separa lo verdadero de lo falso; eso se mide, y en el modelo simulado no se cumple en la categoría de comentarios (88 para lo verdadero, 87 para lo falso).
+
+Las pruebas de la unidad comprueban los cinco hallazgos perdidos, el barrido del umbral y las confianzas medias.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Pausar, reparar, volver {#ex-int-2}
+
+En el Ejemplo 2 los hallazgos de errores y de seguridad son siempre correctos. (a) ¿Cuántos se atienden en la semana 6 con y sin la categoría vaga de comentarios? (b) En el Ejemplo 3, ¿cuánto cuesta la pausa en la semana 5 y cuáles son los tres totales de las ocho semanas? (c) Enuncia la condición de salida de la pausa. (d) Nombra un caso en que no desactivarías una categoría ruidosa.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Cerca de **6,1** con la categoría encendida y **9,9** con ella desactivada, de 10 por semana. (b) La semana 5 atiende **5,8** hallazgos reales, frente a 10,2 en la semana 4, porque las 8 contradicciones reales de comentarios no se publican. En las ocho semanas: **90,2** con triaje y reparación, **77,4** si se deja todo con el *prompt* vago y **77,8** si se desactiva y nunca se repara. (c) Una prueba en sombra de un *prompt* reparado alcanza el umbral mínimo de precisión (0,80 en el modelo) con casos etiquetados, con un responsable que la ejecute. (d) Cuando la categoría lleva un riesgo real, como una categoría de seguridad: mantenla publicando con menor visibilidad (una línea de resumen) mientras se repara. También cuando el ruido viene de una sola regla dentro de la categoría; en ese caso quita esa regla.
+
+Las pruebas de la unidad comprueban las cifras semanales, los tres totales y los dos resultados en sombra.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Una severidad que no cambia {#ex-int-3}
+
+En el Ejemplo 4, (a) ¿cuánto coinciden los clasificadores A y B solo con adjetivos y con un ejemplo por nivel? (b) ¿Cuánto coinciden entre tres ejecuciones en cada caso? (c) ¿Por qué la última cifra no es 100 % con ejemplos? (d) Un hallazgo nuevo es «un bucle de reintento silencia una excepción y el pedido se pierde sin avisar». ¿En qué nivel lo pondrías, por comparación con los cuatro ejemplos, y por qué?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **50 %** (6 de 12) solo con adjetivos; **100 %** con ejemplos. (b) El clasificador A coincide consigo mismo en el **75 %** entre ejecuciones solo con adjetivos y en el **92 %** con ejemplos. (c) Dos hallazgos (f05 y f09) quedan 0,1 por encima de una línea, así que una pequeña deriva los cambia; las anclas reducen la inconsistencia sin eliminarla, y los hallazgos límite son donde permanece. (d) **Medio**, porque es lo más cercano al ancla `except Exception: pass`: se oculta un fallo, y el daño es posible pero depende de lo que se pierda. Sube a **alto** si el pedido perdido significa que se cobra a un cliente y no se envía nada, lo que lo vuelve un estado incorrecto con un uso válido. Lo que importa es el razonamiento por comparación con el efecto escrito de cada nivel.
+
+Las pruebas de la unidad comprueban las cifras de concordancia y los dos hallazgos límite.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Diseñar los criterios de un revisor de CI {#ex-adv-1}
+
+El revisor de un equipo publica en cada *pull request* de un servicio de pagos y los desarrolladores han empezado a ignorarlo. Revisa comentarios, cambios de código y pruebas. Diseña los criterios del *prompt*: qué categorías informar con sus condiciones que deben cumplir, cuáles omitir, los niveles de severidad y sus ejemplos, cómo encontrarías la categoría ruidosa, qué pausarías y por cuánto tiempo, y dónde sigue teniendo lugar un *prompt* amplio.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Mide primero.** Etiqueta un conjunto de comentarios pasados y calcula la precisión por categoría, no en total. **Informar:** un comentario que contradiga el código; un error (resultado incorrecto o una excepción con una entrada válida); un problema de seguridad (entrada externa que llega a una consulta, un comando, una ruta o un registro). **Omitir:** estilo menor (trabajo de un formateador), diferencias con el patrón local de un archivo (trabajo de una convención), redacción de comentarios que no contradice nada. **Severidad:** cuatro niveles, cada uno con un ejemplo concreto y su efecto, elegidos cerca de las líneas (una consulta sin validar en una ruta pública es crítica; un reembolso que puede superar el pago es alto; un fallo de reintento silenciado es medio; una variable equivocada en una línea de registro es bajo). **Ruido:** la categoría de menor precisión, probablemente la redacción de comentarios, se pausa. Ejecútala en sombra con los casos etiquetados, repara el *prompt* y devuélvela al superar un umbral mínimo escrito con un responsable. No pauses la categoría de seguridad; si es ruidosa, baja su visibilidad mientras la reparas. **No confianza:** no agregues un umbral en lugar de criterios. ***Prompt* amplio:** una auditoría aparte, a pedido, de un módulo desconocido, que nunca se publica en los *pull requests* y cuyos hallazgos aportan categorías nuevas. **Comprobación:** precisión por categoría y comentarios resueltos frente a descartados, un mes después.
+
+Las pruebas de la unidad comprueban las afirmaciones en que se apoya: las precisiones por categoría, la regla de desactivación y los conteos del *prompt* explícito.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Reparar el revisor de un equipo {#ex-adv-2}
+
+Un equipo informa cinco síntomas: (1) los desarrolladores descartan la mayoría de los comentarios, incluidos los de seguridad que son correctos; (2) tras «informa solo hallazgos de alta confianza» el volumen bajó y las quejas siguieron; (3) la categoría de comentarios se desactivó y lleva tres meses apagada; (4) la misma entrada sin validar es crítica en algunos *pull requests* y media en otros; (5) se publicó un defecto de un tipo que el *prompt* nunca enumeró. Da el diagnóstico, el orden de los arreglos y cómo verificas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) Una categoría ruidosa reduce la credibilidad del revisor ante las precisas; la credibilidad del revisor se comparte. (2) Una instrucción de confianza quita volumen y hallazgos reales y deja los erróneos seguros. (3) Una pausa sin responsable, umbral mínimo ni fecha. (4) Severidad por adjetivo: no hay un ejemplo concreto por nivel. (5) Los criterios explícitos solo encuentran lo que nombran.
+
+**Orden.** Mide precisión y *recall* por categoría con casos etiquetados, para juzgar los arreglos frente a algo. Luego (2): quita la dependencia de la confianza y escribe las listas de qué informar y qué omitir. Luego (1) y (3) juntos: pausa la categoría ruidosa en sombra si aún publica, o reinicia la pausa estancada reparando su *prompt* y fijando un umbral mínimo de precisión. Luego (4), con un ejemplo por nivel. Al final (5): una auditoría amplia periódica para encontrar la siguiente categoría.
+
+**Verificación.** Precisión por categoría con el mismo conjunto etiquetado antes y después; credibilidad en forma de comentarios resueltos frente a descartados; concordancia de la severidad entre ejecuciones con un conjunto fijo; una categoría desactivada con fecha; y un resultado de auditoría que agrega o rechaza una categoría.
+
+Las pruebas de la unidad comprueban las afirmaciones en que se apoya: el barrido de confianza, las reglas de desactivación y reactivación y las cifras de concordancia.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un laboratorio de criterios de revisión {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `reviewer.py`, `trust.py`, `triage.py` y `severity.py`:
+
+1. Escribe al menos **30 casos etiquetados** propios en al menos cuatro categorías, con una política que diga cuáles vale la pena informar. Escribe tres *prompts* simulados (vago, de confianza y explícito) e informa precisión, *recall* y falsos positivos de cada uno, por categoría y en total. Muestra que el *prompt* de confianza baja el volumen sin subir la precisión en tu categoría más ruidosa. Marca al menos un caso que tu *prompt* explícito resuelve mal.
+2. Escribe un **modelo de credibilidad del revisor** con decisiones didácticas declaradas, y muestra que una categoría ruidosa reduce lo que se atiende en una categoría precisa que es idéntica en todos los escenarios.
+3. Escribe un **triaje** que aplique una separación entre informar y omitir, desactive una categoría con una regla declarada, ejecute un *prompt* reparado en sombra y lo reactive al superar un umbral mínimo declarado. Muestra el costo de la pausa.
+4. Escribe una **comparación de severidad** con dos clasificadores, con y sin un ejemplo concreto por nivel, e informa la concordancia entre clasificadores y entre ejecuciones. Rotula el modelo como supuesto ilustrativo.
+5. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea didáctico.
+
+**Autoevaluación de la competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-4.1"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 4.1 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-4.1"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.1"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.1" data-unit="ts-4.1"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 4.1 cuando puedes, sin apuntes:
+
+- reescribir una instrucción de revisión vaga como un criterio explícito y probarlo preguntando si dos lectores coincidirían en un caso nuevo;
+- explicar por qué «sé conservador» e «informa solo hallazgos de alta confianza» no elevan la precisión como los criterios categóricos, y qué cuestan en *recall*;
+- escribir una lista de qué informar y otra de qué omitir (errores y seguridad frente a estilo menor y patrones locales) en lugar de un filtro de confianza;
+- explicar cómo una categoría ruidosa reduce la credibilidad del revisor ante las precisas, y reconocer la fatiga de alertas;
+- desactivar de forma temporal una categoría ruidosa, reparar su *prompt* con casos etiquetados y reactivarla al superar un umbral mínimo declarado, y decir qué cuesta la pausa;
+- definir cuatro niveles de severidad con un ejemplo de código concreto y su efecto cada uno, y medir la concordancia entre ejecuciones;
+- decir cuándo gana la opción contraria (una auditoría exploratoria donde importa más el *recall*), y nombrar los antipatrones y los síntomas de fallo con sus arreglos.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.1, p. 16 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3 | 2026-11-29 |
+| [TS 3.6, calidad de la revisión, costo y ruido](../../03-claude-code/ts-3-6-ci-cd/02-review-quality.qmd#worth-it) | Este hub | Cuándo vale la pena la revisión en CI y cómo se controla el ruido | 2026-11-29 |
+| [TS 3.6, hallazgos comprobados por esquema](../../03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.qmd#structured) | Este hub | Un esquema de hallazgos con severidad | 2026-11-29 |
+| [TS 1.4, obligación frente a guía](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd#enforcement-vs-guidance) | Este hub | Qué puede y qué no puede garantizar un *prompt* | 2026-11-29 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance: criterios explícitos frente a instrucciones vagas, el fallo de las instrucciones generales de confianza, el efecto de los falsos positivos en la credibilidad del revisor, la desactivación temporal de una categoría ruidosa, los criterios explícitos de qué informar y qué omitir, y los niveles de severidad con ejemplos concretos. Esta unidad no se apoya en ninguna documentación de producto y no afirma nada sobre productos. Los casos, la verdad de referencia, las confianzas, el modelo de credibilidad del revisor, la regla de desactivación, el umbral mínimo de precisión y las cifras de severidad son un modelo didáctico, y el modelo de impacto compartido de los clasificadores de severidad es un supuesto ilustrativo. El criterio sobre cuándo gana la opción contraria, los antipatrones y los síntomas de fallo son una explicación original.
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="practice"}
+:::

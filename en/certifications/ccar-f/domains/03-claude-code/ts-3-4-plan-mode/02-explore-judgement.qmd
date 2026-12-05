@@ -1,0 +1,161 @@
+---
+title: "2 · The Explore subagent, context budget, combined workflow, anti-patterns and diagnosis"
+subtitle: "TS 3.4 · Keeping verbose discovery out of the main conversation, the budget of a multi-phase task, Explore then plan then execute, the anti-patterns of each choice and the symptoms that reveal them"
+description: "The built-in Explore subagent and what it returns, a context budget of a multi-phase task with inline and delegated discovery, the combined workflow of Explore, plan mode and direct execution, anti-patterns with their fixes, failure symptoms and diagnosis."
+body-classes: cch-unit
+---
+
+## The Explore subagent {#explore}
+
+Discovery is the reading phase of a task: finding the files, following the calls, collecting what exists. It is **verbose**, because the useful part (a map of what matters) is a small fraction of what has to be read to build it. Claude Code has a built-in way to do this reading elsewhere: the *Explore subagent*.
+
+Documented behaviour (D-24, consulted 2026-11-29):
+
+- Explore is a **fast, read-only agent** optimised for searching and analysing codebases. Its Write and Edit tools are denied.
+- Its **thoroughness** is chosen per request: `quick`, `medium` or `very thorough`.
+- It **starts without `CLAUDE.md`**, so it does not know the project's written conventions unless the task you give it states them.
+- A subagent works in **its own context window** and **returns only its summary**. What it read does not enter the main conversation.
+- The built-in **Plan** subagent is a research agent used during plan mode: Claude delegates research to it while planning, so that exploration output stays in a separate context window. This is a documentation detail that the guide does not cover (complementary). It does not change the rule for everything else: files that Claude itself reads in the main conversation, in plan mode or not, still fill that conversation.
+
+*Label: guide-backed for the use of Explore to isolate verbose discovery and return summaries (guide p. 14); docs-backed for read-only, thoroughness levels, starting without `CLAUDE.md` and the Plan subagent (D-24).*
+
+The mechanism is the one you met in [TS 1.2, context isolation](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation): a subagent buys isolation, and the price is that **only what it returns is known to the caller**. [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) explains why the caller must pass explicit context. Both apply here: the delegation prompt should state the question, the conventions the subagent must respect (it has no `CLAUDE.md`) and the shape of the answer wanted (paths, counts, unresolved questions). A skill that runs in a forked context follows the same logic ([TS 3.2, `context: fork`](../ts-3-2-commands-skills/02-fork-and-judgement.qmd#fork)).
+
+::: {.callout-warning}
+## What the summary leaves out
+
+A summary is a **lossy** report. If Explore reports "47 files use the old logger", the main conversation cannot see the 48th that the search missed. Ask for paths and counts so the plan can be checked, treat the summary as evidence to verify (a spot check on two files costs little), and ask for **open questions** as well as findings.
+:::
+
+## Spending the context budget {#context-budget}
+
+The guide's third skill is to use Explore for verbose discovery in multi-phase tasks, so that the context window is not exhausted (guide p. 14). *Context exhaustion* is the point at which the conversation no longer has room for what the task still needs, so that earlier decisions are crowded out. Example 3 simulates a task of four phases in a made-up window of 100,000 tokens (a teaching number). The discovery phase reads 40 files; the others are smaller.
+
+```text
+== everything in the main conversation
+  discovery: read 40 files and the search results         +84,000  total  90,000 of 100,000  ok
+  design: decide the approach                             + 8,000  total  98,000 of 100,000  ok
+  implementation: edits and their results                 +30,000  total 128,000 of 100,000  exhausted
+  the main context ran out before the task finished
+== discovery delegated to an Explore-style subagent
+  discovery, delegated: prompt and summary only           + 3,000  total   9,000 of 100,000  ok
+  design: decide the approach                             + 8,000  total  17,000 of 100,000  ok
+  implementation: edits and their results                 +30,000  total  47,000 of 100,000  ok
+  verification: test output                               +15,000  total  62,000 of 100,000  ok
+  finished with 38,000 tokens to spare
+== the subagent's own context for the same reading: 84,500 of 100,000 (ok); none of it reaches the main context
+== a subagent that returns far too much (60,000 tokens of raw dump instead of a summary)
+  discovery, delegated: prompt and summary only           +60,500  total  66,500 of 100,000  ok
+  design: decide the approach                             + 8,000  total  74,500 of 100,000  ok
+  implementation: edits and their results                 +30,000  total 104,500 of 100,000  exhausted
+```
+
+*Real output of Example 3.* Three readings:
+
+1. **The failure is in the third phase, not the first.** Discovery fits (90,000 of 100,000), so nothing looks wrong when it ends. The task dies when implementation needs room that discovery has already used. The symptom appears late, which is why the cost is easy to miss.
+2. **Delegation changes the arithmetic.** The subagent reads the same 84,000 tokens in its own window, and the main conversation pays only the prompt and the summary (3,000). The task finishes with 38,000 tokens to spare.
+3. **A summary that is a dump gives the saving back.** The point of the subagent is the *summary*. A report that repeats what it read recreates the problem, which is why you ask for paths, counts and conclusions, not contents.
+
+*Label: the two documented facts (own context window, summary only) are docs-backed; the window, the phase sizes and the summary sizes are teaching choices.*
+
+**When delegating is not worth it.** A subagent has a cost: a prompt to write, a summary to read, and the loss of whatever it saw and did not report. For a question answered by opening two files, read them directly. Delegate when the reading is **wide** (many files, many search results) and what you need from it is **small**.
+
+## The combined workflow {#workflow}
+
+The three tools fit together, and the guide's cases suggest the order: Explore for the discovery, plan mode for the decision, direct execution for the small steps the plan produces. Example 4 runs the sequence for a made-up 47-file logging migration.
+
+```text
+== 1. Explore subagent (read-only), thoroughness medium
+  api handlers        12 files  same call shape, mechanical
+  background jobs      9 files  log inside retry loops, check carefully
+  shared utilities     6 files  wrapped by a helper, change the helper
+  tests               20 files  assert on log text, update the assertions
+  summary returned to the main context: 2,500 tokens for 47 files
+== 2. plan mode
+  read           the summary                allowed
+  shell-explore  grep for the old logger    allowed
+  edit           api/orders.py              denied
+  write-plan     migration plan             allowed
+  plan written: 9 steps of at most 6 files
+  plan approved
+== 3. direct execution of each step
+  api handlers (1/2)         -> direct execution
+  ...
+  tests (4/4)                -> direct execution
+  edits allowed after approval: 9
+```
+
+*Real output of Example 4 (abridged).* The three stages answer different questions:
+
+| Stage | Question | Output |
+|---|---|---|
+| Explore | What exists, and where? | A summary, in the main context |
+| Plan mode | What is the approach, and in what order? | A reviewed and approved plan |
+| Direct execution | Do this step | A small diff and a check |
+
+Two details matter. **The edit in plan mode is denied** until the plan is approved, which is the documented behaviour. And **each step of the plan is direct execution**: the whole migration is plan-mode work (the classifier recommends it), but a step of six files with one approach and a clear scope scores low, and the tests assert that all nine steps do. Planning is what turned a large, uncertain task into a series of small, well-scoped ones.
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | Why it hurts | Fix | Check |
+|---|---|---|---|
+| **Direct execution on an ambiguous migration** | The first edits fix an approach nobody compared; a wrong one is found after many files | Plan first; settle the approach on a sample | The plan names the approach and why |
+| **Plan mode for a one-line fix** | A step and a review that remove no risk; people learn to approve plans without reading | Direct execution; the diff is the review | The cause, place and fix are known |
+| **Verbose discovery read in the main conversation** (in plan mode or not) | Reads done in the main conversation fill it, and the plan and the work need that room | Delegate discovery to Explore; plan from its summary | Context use after discovery is small |
+| **One giant step after the plan** | An error in the middle is hard to localise and the diff is too big to review | Split the plan into steps of a few files, each with a check | Every step is direct-execution sized |
+| **Trusting the summary blindly** | A summary omits what the search missed | Ask for paths and open questions; spot-check | Two files from the summary match its claims |
+| **Skipping the conventions for the subagent** | Explore starts without `CLAUDE.md`, so it may propose forbidden changes | State the constraints in the delegation prompt | The plan is checked against the written rules |
+| **A threshold rule such as "plan above N files"** | The number is invented; it fails both ways | Teach the criteria and the question behind each | Decisions give reasons, not a count |
+| **Approving a plan without reading it** | The planning cost is paid and the protection is lost | Read the plan and change it | The reviewer can say what the plan will do |
+
+*Label: original explanation, building on the documented behaviour of plan mode and Explore (D-24).*
+
+## Failure symptoms and diagnosis {#symptoms}
+
+| Symptom | Likely cause | First check | Fix |
+|---|---|---|---|
+| Half the files are edited, then Claude finds a constraint and the work is reverted | Direct execution on a task with several viable approaches | Were there two designs on the table at the start? | Plan first; for the redo, use plan mode |
+| Every small change starts with a plan and people complain | Plan mode used as a habit | Is the cause, place and fix known? | Use direct execution for those |
+| Late in a long task Claude contradicts earlier decisions or forgets constraints | Context crowded by inline discovery | How much of the conversation is raw file reads? | Delegate discovery; restart from the summary and the approved plan |
+| The plan recommends edits the project forbids | The subagent had no `CLAUDE.md` | Does the prompt state the constraints? | Add them to the delegation prompt; review the plan |
+| The plan misses a module that exists | The summary was incomplete | Did the search cover that directory and pattern? | Ask for a more thorough pass (`very thorough`) or a second search; spot-check |
+| The plan is approved and the first step still goes wrong | A plan with steps too large to check | How many files per step? | Smaller steps with a check each |
+
+*Label: original explanation.*
+
+## Common misconceptions {#misconceptions-judgement}
+
+- **"Plan mode is for big tasks only because it is slow."** It is for tasks where the approach is in doubt. Size is evidence of that, not the definition.
+- **"Plan mode keeps file contents out of the conversation."** It controls whether edits are allowed. Plan mode's own research goes to the Plan subagent's separate window (a docs detail the guide does not cover), but what Claude itself reads in the main conversation stays there unless the reading is delegated.
+- **"Explore can make the change as well."** It is read-only. Editing happens in the main conversation after the plan.
+- **"A subagent is free."** It costs a prompt, a summary and whatever it did not report.
+- **"The documentation says to plan above a certain number of files."** It gives no threshold; the criteria are the guide's.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A developer must change the default timeout in one configuration file and update its one test. They propose Explore, then plan mode, then execution. What do you say?
+
+The pipeline is for tasks where discovery is verbose and the approach is open. Here the place is known, there is one approach and the diff is tiny. Direct execution does all of it. Starting three stages costs a prompt, a summary and a review for no reduction in risk.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A team asks Explore for "all the places we use the old payment SDK". The summary lists 31 files. A teammate finds a 32nd, in a script directory, that the summary does not mention. What went wrong, and what changes in the next delegation?
+
+The summary was incomplete or the search did not cover scripts; a summary is lossy and cannot show what it missed. Next time: state the directories and patterns to cover (including scripts), ask for paths and counts so the list can be verified, ask for open questions, and spot-check before trusting the plan. A higher thoroughness level may also help.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Plan approved, nine steps. Step 1 touches 30 files. Is it direct-execution sized?
+
+No. Thirty files in one step re-creates the problem the plan was meant to avoid: a failure in the middle is hard to localise and the diff is hard to review. Split it into steps of a few files, each with a check, as Example 4 does (at most six files per step, a teaching choice).
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A colleague says: "Plan mode keeps my context clean, so I do discovery in plan mode and skip the subagent." Is that right?
+
+Not safely. Plan mode blocks source edits, and the documentation says its research is delegated to the Plan subagent in a separate context window, but that is a detail the guide does not cover, and files that Claude itself reads in the main conversation still fill it. The guide's tool for keeping verbose discovery out is the Explore subagent, and the plan can then be written from its summary.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="explore"}
+:::

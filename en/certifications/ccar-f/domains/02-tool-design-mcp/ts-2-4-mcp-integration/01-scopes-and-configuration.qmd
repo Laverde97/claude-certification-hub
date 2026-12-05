@@ -1,0 +1,164 @@
+---
+title: "1 · Scopes and configuration"
+subtitle: "TS 2.4 · Project and user scope, shared .mcp.json, personal servers, environment variable expansion and keeping secrets out of the file"
+description: "Where an MCP server is configured and who it reaches, how to share servers through a project .mcp.json, how to keep personal and experimental servers at user scope, how ${VAR} expansion supplies credentials, a lint for literal secrets, and the SDK equivalent."
+body-classes: cch-unit
+---
+
+## Where a server is configured {#scopes}
+
+An MCP server entry says how to start a server, or where to reach it, and the configuration it lives in decides **who gets it**. The guide teaches two places (guide §6, TS 2.4, p. 11):
+
+| Scope | File | Reaches | Use it for |
+|---|---|---|---|
+| **Project** | `.mcp.json` at the repository root | Everyone who works in the repository, because the file is committed with it | Shared team tooling: the issue tracker, the documentation search, a deploy-status server |
+| **User** | `~/.claude.json` | The one person who owns the file, in every project | Personal or experimental servers: a scratch database, a server you are evaluating |
+
+*Label: guide-backed. File locations and the `--scope` option: docs-backed, [Claude Code MCP](https://code.claude.com/docs/en/mcp), consulted 2026-11-28.*
+
+The question to ask is **who should have this server, and should it travel with the repository?** If every contributor needs it for the work to go well, it belongs to the project. If it is yours, or it is an experiment nobody else has agreed to, it belongs to the user.
+
+Two consequences follow, and the unit's code shows both (Example 1):
+
+- A project file is **reviewed like code**, because it is committed. A change to it goes through a pull request, so the team sees a server being added.
+- A user file is **not visible to the team**. That is the point for an experiment, and a hazard if the server is something the team depends on: a colleague who lacks it will see the agent behave differently from you and not know why.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** two scopes, project (`.mcp.json`) and user (`~/.claude.json`). Answer in those terms.
+
+**In the current documentation** a server can also be added at a third scope, *local*, which is the **default** for `claude mcp add`: it is visible only to you and only in the current project, and it is stored in `~/.claude.json` under that project's path. The option is `claude mcp add --scope local|project|user` followed by the server's name and how to start or reach it. Treat *local* as a refinement of the personal side: it is not shared. (Consulted 2026-11-28; discrepancy X-16.)
+
+The resolver in the code models the two scopes of the guide. **When the same server name appears in both, the project entry wins and the user entry is reported as shadowed.** This matches the documented order (local, then project, then user, with plugin servers and claude.ai connectors after them): the **whole entry** of the winning source is used and fields are **not merged**, so a personal entry cannot add one header to the team's entry. Claude Code also **warns** (in `claude mcp list` and in `/mcp`) when one name has different endpoints in several scopes. Even so, avoid reusing a name across scopes instead of relying on the order.
+:::
+
+## Sharing servers with the team: .mcp.json {#project-config}
+
+The skill is to configure **shared MCP servers in the project's `.mcp.json`**, with the authentication token expanded from the environment (guide §6, TS 2.4, p. 11). The file holds one entry per server under `mcpServers`. A server is started with a `command` and `args`, or reached with a `url`:
+
+```json
+{
+  "mcpServers": {
+    "issues": {
+      "type": "http",
+      "url": "https://issues.example.org/mcp",
+      "headers": { "Authorization": "Bearer ${ISSUES_TOKEN}" }
+    },
+    "docs": {
+      "command": "docs-server",
+      "args": ["--root", "${DOCS_ROOT:-./docs}"],
+      "env": { "DOCS_API_KEY": "${DOCS_API_KEY}" }
+    }
+  }
+}
+```
+
+*Label: original illustration, in the file shape the documentation describes. The servers and hosts are fictional.*
+
+What makes a good project entry:
+
+1. **It is needed by the team, not by one person.** A shared file full of one developer's preferences is noise to everyone else.
+2. **It names no credential.** The token is a reference; each developer (and each CI job) supplies their own.
+3. **Its defaults are safe for everyone.** `${DOCS_ROOT:-./docs}` works on a fresh clone without setup. A default that points at a production resource does not belong in a committed file.
+4. **Its tools are worth the room.** A server in the shared file is loaded for the whole team, so a server with forty tools nobody uses is a cost paid by everyone. [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many) covers why a long tool list hurts.
+
+**Approval.** A project file can bring a new server to a colleague who simply pulled the latest changes. Interactive Claude Code sessions therefore **ask for approval** before using a project-scoped server. In non-interactive runs (`claude -p`) and in Agent SDK runs, project servers **load without asking** unless they are blocked some other way. (Docs-backed, consulted 2026-11-28; the code's `needs_approval` reproduces the rule.) The consequence for a pipeline is that the reviewed pull request is the control, because nobody will be asked at run time.
+
+## Personal and experimental servers {#user-config}
+
+The other skill is the mirror image: **configure personal or experimental servers at user scope**, in `~/.claude.json` (guide §6, TS 2.4, p. 11). A scratch database you query while debugging, a server you are trying out for a week, one pointed at a sandbox that only you use: none of these should appear in a file every colleague receives.
+
+A useful test is to ask what happens if the server is wrong or disappears.
+
+| If the entry is… | …and the server breaks | Result |
+|---|---|---|
+| In the project file | Every contributor's session is affected, and the fix is a pull request | A broken experiment becomes the team's problem |
+| In the user file | Only you are affected, and the fix is a local edit | The cost stays with the person who chose to take it |
+
+When an experiment succeeds, **promote it**: move the entry to `.mcp.json` through a pull request, replace the personal credential with a `${VAR}` reference and check that the defaults are safe for everyone.
+
+**Anti-pattern: reusing a name.** Example 1 defines an `issues` server in the project file (the team tracker) and another `issues` in the user file (a personal sandbox). The resolver keeps the project entry and reports `shadowed=['user']`; it is a model of the documented order, with no field merging. In Claude Code the personal variant is not used either, and the documentation says a warning appears in `claude mcp list` and `/mcp`, but nobody looks there until a session misbehaves. Both entries are valid, which is what makes the situation confusing. Give a personal server its own name (`issues-sandbox`) so that both can exist and neither hides the other.
+
+## Environment variable expansion {#env-expansion}
+
+`.mcp.json` supports **expansion of environment variables**, so that a value is supplied when the server is used and does not live in the file (guide §6, TS 2.4, p. 11). The documented syntax is `${VAR}` and `${VAR:-default}`, and the expansion applies in `command`, `args`, `env`, `url` and `headers` (docs-backed, consulted 2026-11-28).
+
+| Written in the file | Environment | Result |
+|---|---|---|
+| `Bearer ${ISSUES_TOKEN}` | `ISSUES_TOKEN` is set | `Bearer ` followed by the value |
+| `${DOCS_ROOT:-./docs}` | `DOCS_ROOT` is not set | `./docs` |
+| `${DOCS_ROOT:-./docs}` | `DOCS_ROOT` is set | the variable's value |
+| `${DOCS_API_KEY}` | not set, no default | nothing to put there |
+
+The first row is the credential pattern: the file says **which variable**, the environment says **what value**. The third shows the second reason to expand variables: not secrets, but values that differ between machines (a path, a region), with a default that works for most.
+
+Example 1 resolves the project and user files against a fake environment that holds only `ISSUES_TOKEN`. `${DOCS_ROOT:-./docs}` becomes `./docs`; the `docs` server, which needs `${DOCS_API_KEY}` with no default, is reported as **unavailable** (`{'docs': ['DOCS_API_KEY']}`). **That is a deliberately stricter teaching choice.** According to the current documentation, an unset variable without a default produces a **warning**, and the server still loads with the `${DOCS_API_KEY}` text left unexpanded, so it starts and then fails to authenticate, which can be harder to trace than a refusal. The model refuses so that the failure is visible in the output. When a teammate's server "does not work", the first check is whether the variable is set in the environment that *launches* the session, and whether a warning was shown.
+
+Where variables come from is a deployment matter: a developer's shell profile, a secrets manager, a CI job's protected variables. The configuration only names them.
+
+## Keeping secrets out of the file {#secrets}
+
+The reason for expansion is that **`.mcp.json` is committed**. A token written into it is in the repository's history for as long as the repository exists, and deleting the line later does not remove it from earlier commits. A leak of this kind is typically a convenience: someone pastes the token "just to test" and forgets.
+
+A lint catches the mistake before it is committed. Example 2 reads a project file and reports a finding for each of:
+
+- a **secret-looking field** (a name containing `token`, `secret`, `password`, `api key` or `authorization`) in `env` or `headers` whose value is not a `${...}` reference;
+- an **argument** such as `--api-key=...` with a literal value;
+- **credentials embedded in a URL** (`user:***@host`).
+
+The leaky file in the example produces four findings, and the corrected file produces none. The lint also flags a reference whose **default** is a literal in a secret-looking field (`${API_KEY:-dev-key}`), because the default is the secret in disguise. A known gap remains: it checks only the field names and argument shapes it knows. Two details are deliberate. The lint **does not print the literal value** it found, because a log that repeats a secret has leaked it a second time. And it checks the field's *name*, so it will miss a secret stored under an innocent name (`"X-Custom": "abc123"`). A lint is a net with holes, not a guarantee; pair it with the other controls:
+
+| Control | What it catches |
+|---|---|
+| The lint, in a pre-commit hook or in CI | The obvious literal in a secret-looking field |
+| Secret scanning in the repository host | Known token shapes, including ones the lint's naming rule misses |
+| Reviewing `.mcp.json` changes as code | A new server, a new host, a widened `command` |
+| Revoking a token that was committed | **The only real fix once a secret is in history**; assume it is compromised |
+
+*Label: original. The lint is a teaching model; it is not the product's feature.*
+
+## The same idea in the Agent SDK {#sdk-config}
+
+An agent built with the Agent SDK declares its servers through the **`mcp_servers`** option, and pre-approves their tools with **`allowed_tools`**, using the naming pattern `mcp__<server>__<tool>` (docs-backed, [Agent SDK MCP](https://code.claude.com/docs/en/agent-sdk/mcp), consulted 2026-11-28). A pattern such as `mcp__issues__*` pre-approves every tool of the `issues` server, so those calls run without a permission prompt. It does **not** hide or block anything: a tool that is not listed falls through to `permission_mode` or `can_use_tool`, so `allowed_tools` is not a restriction. Restricting what an agent can hold belongs in the agent definition (`tools` and `disallowedTools`), as [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#sdk-config) explains (discrepancy X-11). The same two disciplines apply in code: take credentials from the environment and not from literals in the source, and give a server's tools only to the agents that need them.
+
+*This unit shows the option names only and does not run an SDK call: nothing here uses a live client.*
+
+## Common misconceptions {#misconceptions-config}
+
+- **"A personal server is private because it is in my user file, so I can put the token in it."** The file is not committed, which is better, but the habit transfers: when the entry is promoted to `.mcp.json` the literal comes with it. Use `${VAR}` from the start.
+- **"Project scope means every agent on the machine has it."** It means everyone working in *this repository* receives it.
+- **"A default makes the secret optional."** A default is for values that are safe to guess (a path, a region). `${TOKEN:-changeme}` would hide the missing credential behind a plausible value.
+- **"If the lint passes, the file is safe."** It only checks field names and shapes it knows.
+- **"Removing the token in a later commit fixes the leak."** The earlier commit still holds it. Revoke it.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A developer is evaluating a code-search server for a week and wants it in her Claude Code sessions. Where does the entry go, and what happens if the evaluation succeeds?
+
+At user scope, in her own configuration: nobody else agreed to the server, and a failure should cost only her. If the team decides to adopt it, the entry is **promoted** to the project's `.mcp.json` through a pull request, with any credential turned into a `${VAR}` reference and defaults checked for safety.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A pull request adds `"env": { "REPORTS_API_KEY": "${REPORTS_API_KEY:-dev-key}" }` to `.mcp.json`. Is the credential handled correctly?
+
+No. The reference is right, but the **default** gives the key a plausible fallback value, so a missing variable no longer shows up as a problem and a real service may be called with a shared throwaway key. Remove the default for credentials; keep defaults for harmless values such as paths.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A teammate says the tracker works for you and not for her, although you share the same `.mcp.json`. List what you would check, in order.
+
+First, whether the variable the entry references is set in the environment that launched **her** session (a variable exported in a terminal profile is not visible to a program started from a launcher). Second, whether either of you has a user-scope server with the same name that changes which entry is used. Third, whether the interactive approval of the project server was declined. A difference between two people on the same committed file is almost always environment or user configuration.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A CI job runs the agent non-interactively and loads the repository's `.mcp.json`. Who approved the servers?
+
+Nobody was asked: in `claude -p` and Agent SDK runs, project servers load without a prompt unless blocked. The control is upstream, in the **review of the pull request** that changed `.mcp.json`, which is why changes to that file deserve the same scrutiny as changes to a pipeline definition.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="scopes-and-configuration"}
+:::

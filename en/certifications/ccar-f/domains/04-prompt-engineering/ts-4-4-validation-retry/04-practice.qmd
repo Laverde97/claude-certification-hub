@@ -1,0 +1,165 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 4.4 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 4.4."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: a *validation error* names a field, what was found and what was expected; a *follow-up* is a new request made after a failed check.
+
+### Basic 1 — Retry or not? {#ex-basic-1}
+
+A travel-claim extractor receives the claim form only. Four records fail: (a) `trip_date` is `6/12/26` where ISO is required, and the form says it uses day/month/year; (b) `cost_centre` is null, and cost centres are kept in the staff system; (c) the hotel's name is in `city`; (d) the form prints a total of 80 and two lines of 40 and 30, extracted exactly. Which do you retry?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Retry (a) and (c): the form holds what is needed, and the error can name the field and the rule. Do not retry (b): fetch the cost centre from the staff system, in code if it is a lookup. Do not retry (d): the extraction is faithful and the form disagrees with itself; keep both values, flag the conflict and send it to review. In production, code cannot know that an extraction is faithful, so a loop would allow one informed retry for a sum that fails unless `conflict_detected` is set; here the stem tells you it is faithful.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Write the follow-up {#ex-basic-2}
+
+A shipping manifest prints `Net 410 kg` and `Gross 455 kg`. The extraction returned `net_weight_kg: 455` and `gross_weight_kg: 410`, and the check "gross is not less than net" failed. Write the follow-up.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Include the manifest text, the failed object as returned, and an error such as: "`gross_weight_kg` is 410 and `net_weight_kg` is 455; gross must not be less than net. Take each field from its printed label; do not compute or adjust values." The message reports the observation and the rule without dictating the two numbers. Run the same checks on the answer, and add one that each value matches its label if you can.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Which layer catches it? {#ex-int-1}
+
+A property-listing extractor uses a strict tool. Classify: (a) `bedrooms` returned as the word "three" where the schema says integer; (b) the floor area written into `price`; (c) `rooms_total` smaller than `bedrooms`; (d) the response stops at `max_tokens`.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) A schema error that the strict schema is there to prevent; keep the type check anyway (see X-21). (b) Semantic, wrong placement: both are numbers, so use a plausible range and field descriptions. (c) Semantic, a relation between values: check it in code. (d) Neither a semantic error nor one the schema guarantee covers: read `stop_reason` and treat the output as unusable; the remedy is a larger output limit or a smaller task, not error feedback about fields.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Budget the loop {#ex-int-2}
+
+Assume, as a planning scenario, that 500 documents are extracted once and 60 fail. Of those, 15 lack the value in the source, 40 would pass on the second attempt and 5 never pass. With a cap of three attempts, how many calls does a blind policy make, and how many does a policy that recognises the 15? What assumption makes the second figure optimistic?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Blind: 500 first attempts, 60 second attempts, then 20 third attempts (15 plus 5): 580. Classified: 500, 45 second attempts and 5 third attempts: 550. The optimistic assumption is that the code identifies the 15 exactly and without a call. A real rule will retry some hopeless records and reject some recoverable ones. Calls are also not the main cost if a blind loop lets invented values through.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Read a dismissal table {#ex-int-3}
+
+Findings raised and dismissed: `missing-timeout` 40 and 6; `log-inside-loop` 30 and 24; `secret-like-literal` 12 and 9; `magic-number` 4 and 4. What do you do with each?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+`missing-timeout`: keep. `log-inside-loop`: read a sample of dismissals; if they share a feature, such as debug-level logging, write it into the criterion. `secret-like-literal`: sample it first and do not suppress, because a missed real secret is costly; narrow it, for example to exclude obvious placeholders, and check known true cases. `magic-number`: every one dismissed but only four, so collect more or read all four; do not conclude a rate.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Design a self-checking expense report {#ex-adv-1}
+
+Expense reports print a claimed total, list items, and sometimes state two different trip end dates. Design the fields, the checks in code and the routing.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Fields:** items; `stated_total` copied from the report; `calculated_total`; `conflict_detected` with a `conflict_detail` string quoting both versions; an end date that is nullable. **Checks:** recompute the sum and compare it with both totals; parse the dates; require a detail when the flag is true. **Routing:** a model arithmetic slip is overridden by code or retried; a sum below or above the stated total with no flag earns one informed retry, in case a line was missed; if it persists, or the flag is true, review. Never write the computed total over the stated one. Add an independent check for large claims, since consistent misreadings pass.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — The loop that succeeds too well {#ex-adv-2}
+
+After a team added "retry until valid, no cap" to a vendor-form pipeline, acceptance became total. Purchasing then found tax identifiers that belong to no vendor. The identifier is required, and some forms do not print it. Diagnose and repair.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The error message demanded a value, the schema allowed no absence and the loop would stop only on success, so an invented value of the right form was the way out. Repair: make the identifier nullable; do not retry when the form lacks it; obtain it from the vendor register; cap the attempts; log why each record left. Then re-check the records already accepted after a retry against their forms, because they cannot be assumed correct.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a validation loop {#integrative}
+
+Extend or rebuild the teaching model for a document type of your own:
+
+1. Write **at least four checks** that return field, finding and expectation.
+2. Build a follow-up with the document, the failed extraction and the errors.
+3. Classify failures, cap the attempts and route what remains with its reason. Plant one absent value and one contradiction.
+4. Add calculated and stated values with a conflict flag, and recompute in code.
+5. Add `detected_pattern` to a set of review findings, group the decisions and write what you would change and what you would sample first.
+6. Write offline tests, and state which results depend on your mock.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-4.4"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 4.4 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-4.4"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.4"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.4" data-unit="ts-4.4"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 4.4 when you can, without notes:
+
+- name the three parts of a follow-up and the job of each;
+- say which failures another attempt can correct and where the others go;
+- separate schema syntax errors from semantic errors;
+- design calculated and stated totals with a conflict flag, and state their limit;
+- record `detected_pattern` and read dismissals without over-concluding;
+- recognise a loop that passes records by changing the data.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.4, p. 18 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-12-04 |
+| [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) | Official documentation | `strict: true` and the guarantee (X-21) | 2026-12-04 |
+| [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | Official documentation | Refusal and `max_tokens` caveat | 2026-12-04 |
+| [TS 4.3](../ts-4-3-structured-output/index.qmd) | This hub | Schemas, nullable fields, syntax against semantics | 2026-12-04 |
+| [TS 4.1](../ts-4-1-explicit-criteria/index.qmd) | This hub | False positives and trust | 2026-12-04 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). The conditions on the schema guarantee are *docs-backed* (X-21). The mock, the documents, the findings and every figure are a teaching model.
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="practice"}
+:::

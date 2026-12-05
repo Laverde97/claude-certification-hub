@@ -1,0 +1,132 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 4.2 · A formatter, an ambiguous-case reader, a false-positive filter and an extractor, each driven by the examples in its prompt, all offline"
+description: "Python teaching model of few-shot prompting: a mock reviewer whose output format follows its examples, a tool selector that reads examples literally or for their reasoning, a code reviewer that learns which features make a pattern acceptable, and an extractor that learns formats from demonstrations, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `formatting.py` (12 issues, 5 styles, conformance), `ambiguity.py` (three tools, four cues, three readers), `patterns.py` (15 snippets, features, three readers), `extraction.py` (12 documents, three fields, strategies learned from demonstrations) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts42_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_2.ex1_format
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude and not a model of how Claude reads a prompt. Terms used below: a *demonstration* (or *few-shot example*) is an input shown with its correct output; a finding *conforms* when it has the target shape; a *cue* is a feature of a request or a snippet that decides the verdict; a *fabricated value* is a non-null value for a field that the document does not have. **Everything quantitative is a teaching choice:** the slot table that decides the style when there are no examples, the lapse tables for one and two examples, the rule that a lone severity is copied, the three tools and four cues, the precedence rule and the 0.50 overlap threshold of the literal reader, the 15 snippets and their ground truth, the features that count as distinguishing, the 12 documents, the strategies and the default values filled into required fields.
+
+The tests prove structure: the counts of every figure in the pages, that the reasoning reader makes no wrong choice where the literal one makes five, that the fifth snippet example removes a miss, that a null example is what removes fabricated values, the stated rules of each model and the claims made by the exercise solutions. They do **not** prove that real Claude behaves this way, that two to four examples is the right number for any real task, or that a real model learns a rule from a reason.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: formatting.py (the format model)
+
+{{< include /_generated/code/ccar_f/ts_4_2/formatting.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: ambiguity.py (tool selection with three readers)
+
+{{< include /_generated/code/ccar_f/ts_4_2/ambiguity.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: patterns.py (acceptable patterns against genuine issues)
+
+{{< include /_generated/code/ccar_f/ts_4_2/patterns.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: extraction.py (extraction learned from demonstrations)
+
+{{< include /_generated/code/ccar_f/ts_4_2/extraction.md >}}
+:::
+
+## Example 1 — instructions alone against format examples {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex1_format.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex1_format.md >}}
+
+**What to notice:**
+
+- Instructions alone conform in 40 % of the 60 findings; the rest are prose, a missing fix, a missing location or a severity outside the four allowed values.
+- One example raises conformance to 0.80 and wrecks the severity (0.13): the lone severity is copied. Two examples with different severities give a correct severity on every finding and 0.85 conformance; three give 1.00.
+- Examples that disagree give output that disagrees (0.67), and examples that all say "high" give a perfect shape and a severity that is right on a third of the findings.
+
+## Example 2 — ambiguous tool selection {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex2_ambiguous.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex2_ambiguous.md >}}
+
+**What to notice:**
+
+- Three precedences come out of three examples, and the third (policy beats account) is stated directly rather than only derived: with three examples the closure adds nothing, and transitivity does real work only with the fourth.
+- The literal reader is right on the two requests that nearly match an example (overlap 0.78 and 0.67) and, by luck, on three of the other eight, where the fallback default happens to be right: 5 of 10.
+- The reasoning reader has no wrong answer with three examples; it asks four clarifying questions, three of which are not the right answer (the fourth is the no-cue request, where asking is right). Those three requests contain a status cue that no example ranked, and the fourth example (which ranks it) removes all three on these ten requests (a fit: the example was chosen from them).
+- The request with no cue at all is an ask in every reader, and it stays an ask with four examples: no example can rank cues that are not there.
+
+## Example 3 — acceptable patterns against genuine issues {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex3_false_positives.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex3_false_positives.md >}}
+
+**What to notice:**
+
+- Reading examples as a list of exceptions removes one false positive of seven (the exact copy). Reading their cues removes six.
+- With four examples, two verdicts are wrong in opposite directions: the print in a script (no family shown) stays flagged, and the invoice write (`c13`) is missed because it shares the cue of the file cleanup.
+- The fifth example differs from the first only in what is done to the file (`io:write` against `io:cleanup`), and that one feature is what the reviewer needed.
+
+## Example 4 — extraction from varied documents {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_2/ex4_extraction.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_2/ex4_extraction.md >}}
+
+**What to notice:**
+
+- Nullable with no examples: 14 of the 30 present fields come back null and nothing is invented. Required with no examples: no nulls, 14 wrong values and 6 of 6 absent fields fabricated.
+- Two examples in the same format change nothing (16 of 36). Replacing one by a varied-format example fixes every wrong value (30 of 36) and leaves the six fabricated.
+- The example in which the answer is null removes the six fabrications (36 of 36). The mock is tidy because every test document uses a demonstrated format; do not read 36 of 36 as a forecast.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1 conformance with one example is 0.80 and with two it is 0.85. Is the second example worth much?
+
+For the shape, a little. For the content, a lot: the severity goes from right on 13 % of the findings to right on every one, because the two examples show a value that varies. The mock's lapse rates are a teaching choice, so the size of the shape effect means nothing; what carries over is that the second example should differ from the first in what is meant to vary.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 2 the literal reader scores 5 right and the reasoning reader 7 right and 3 asked. Is asking worse than guessing?
+
+Not in this model: the literal reader's five other answers are wrong, and the reasoning reader's three are questions. Whether a clarifying question is acceptable depends on the product; in a support agent a wrong tool call may cost more than one question. Measure both on your own requests.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. In Example 4, 36 of 36 with three examples. Does that show three examples are enough for extraction?
+
+No. It follows from every test document using a format that one example demonstrated, which is the mock's design. What carries over is the kinds of example: the formal case, the varied case and the absent case. The count for a real corpus has to be found by measuring on documents the examples were not taken from.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="implementation"}
+:::

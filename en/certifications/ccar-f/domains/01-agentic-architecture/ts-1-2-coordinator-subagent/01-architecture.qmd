@@ -1,0 +1,118 @@
+---
+title: "1 · Hub-and-spoke architecture"
+subtitle: "TS 1.2 · Coordinators, subagents and context isolation"
+description: "Hub-and-spoke multi-agent architecture: the coordinator's responsibilities, isolated subagent context, structured results, and when a multi-agent design is justified."
+body-classes: cch-unit
+---
+
+## From one agent to a team {#why-multi-agent}
+
+A single agentic loop ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)) keeps everything in one conversation: the question, every tool call and every result. For a broad task that has three costs:
+
+- **The context fills up** with intermediate material, most of which is irrelevant to the next step.
+- **Attention is diluted** across unrelated subproblems.
+- **Specialisation is lost.** One system prompt and one tool set must fit every kind of work.
+
+A multi-agent design gives each part of the task to a **subagent**: an agentic loop with its own system prompt, its own tools and its own conversation. A **coordinator** decides who does what and combines the results.
+
+## Hub-and-spoke {#hub-and-spoke}
+
+In a **hub-and-spoke** architecture the coordinator is the hub. Every delegation goes out from it, and every result comes back to it. Subagents never talk to each other directly. Some current products also let subagents spawn further subagents or message each other; there, hub-and-spoke is a design you enforce by configuration, for example by not giving subagents the tools that spawn or message other agents (TS 1.3).
+
+```{mermaid}
+%%| fig-cap: "Hub-and-spoke: all communication flows through the coordinator."
+flowchart TB
+  U["User question"] --> C["Coordinator"]
+  C -- "task: crops" --> S1["Search subagent A"]
+  C -- "task: livestock" --> S2["Search subagent B"]
+  C -- "task: findings + instructions" --> SY["Synthesis subagent"]
+  S1 -- "structured findings" --> C
+  S2 -- "structured findings" --> C
+  SY -- "report + coverage gaps" --> C
+  C --> A["Answer with sources and gaps"]
+```
+
+The guide states the benefits of routing everything through the coordinator (TS 1.2, skill items):
+
+| Property | What routing through the hub gives you | What breaks without it |
+|---|---|---|
+| **Observability** | One place to log every delegation, result and failure | Data moves between subagents invisibly; you cannot tell where a finding was lost |
+| **Consistent error handling** | One policy for retries, partial results and escalation | Each subagent handles (or hides) failures in its own way |
+| **Controlled information flow** | The coordinator decides exactly what each subagent receives | Subagents pass along unvetted or irrelevant material |
+
+::: {.cch-key}
+**Key idea.** A peer-to-peer mesh, where subagents call each other, can look more efficient. But it gives up the single point where you can see, control and recover the work. In the hub-and-spoke pattern, the coordinator is not a bottleneck to remove: it is the control plane.
+:::
+
+## The coordinator's role {#coordinator-role}
+
+The coordinator has four responsibilities:
+
+1. **Decompose** the question into subtasks that together cover it.
+2. **Delegate**: choose which subagents to invoke and write each one a self-contained task. The choice depends on the query: a narrow question may need one subagent, a broad one many (see [dynamic selection](02-orchestration.qmd#dynamic-selection)).
+3. **Aggregate**: combine structured results, keep their sources, and notice gaps and conflicts.
+4. **Handle errors and decide when the work is complete.** The coordinator's own loop still ends on `end_turn`; budgets remain safeguards.
+
+Coordinator prompts work best when they state **goals and quality criteria** ("cover every major area; cite a source for each claim; report gaps"). Step-by-step procedures work less well, because they leave subagents no room to adapt to what they find. [TS 1.3](../ts-1-3-subagent-invocation/02-context-passing.qmd#coordinator-prompts) develops how to write these prompts.
+
+## Context isolation {#context-isolation}
+
+By default, a freshly invoked subagent **does not inherit the coordinator's conversation**. It starts from a new `messages` list whose only conversation content is the task the coordinator wrote. It also receives its own system prompt and, depending on the product, environment details or project instructions. The tests for Example 1 check this on the requests the subagent actually sent: the first one holds a single message, the task. Features such as forking a conversation or resuming a subagent are explicit configurations, not inheritance ([TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#forks)).
+
+The consequences are concrete:
+
+- **Every task must be self-contained.** It needs the goal, the scope, constraints and any findings from earlier subagents. "Synthesise the findings above" fails, because there is no "above" for the subagent ([Example 5](03-implementation.qmd#ex5)).
+- **By default, invocations do not share memory.** Calling the same subagent twice starts two independent conversations, unless you explicitly resume one or configure persistent memory.
+- **Isolation is also a benefit.** Verbose exploration stays inside the subagent, and only its condensed result returns to the coordinator. This keeps the coordinator's context focused (see TS 5.4).
+
+::: {.callout-warning}
+## Common misconception
+
+"The subagent can read the coordinator's tool results." It cannot. Results reach a subagent only if the coordinator puts them in that subagent's task, preferably as structured data with their source metadata.
+:::
+
+## Structured results and provenance {#structured-results}
+
+Subagents should return **structured data**, not prose. Each claim comes with its source identifier and date, and the report lists any coverage gaps:
+
+```json
+{"findings": [{"claim": "…", "source_id": "S2", "date": "2026-05"}],
+ "gaps": ["no findings for farm-labour"]}
+```
+
+This separates content from metadata, so attribution survives aggregation and synthesis. Preserving claim-source mappings through synthesis is developed in [TS 1.3](../ts-1-3-subagent-invocation/02-context-passing.qmd#structured-metadata) and TS 5.6.
+
+## When is multi-agent justified? {#when-multi-agent}
+
+| Situation | Prefer |
+|---|---|
+| Narrow task, few tools, fits comfortably in one context | A single agent ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)) |
+| Broad task with separable parts (subtopics, source types, systems) | Coordinator + specialised subagents |
+| Parts need different tools or permissions | Subagents with scoped tools (least privilege, TS 2.3) |
+| Strict latency budget and a simple question | A single agent, or a coordinator that invokes one subagent |
+| Fixed, known sequence of steps | A pre-configured workflow (TS 1.1, 1.6), possibly with agentic steps |
+
+Multi-agent designs cost more model calls and add coordination overhead. They pay off when coverage, specialisation or context isolation matter more than that cost.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why should the synthesis subagent not receive results directly from the search subagents?
+
+Because then the coordinator cannot see, check or log what was passed. Errors and partial results would bypass the single place where the flow is observed and failures are handled. In hub-and-spoke, results go back to the coordinator, which decides what the synthesis subagent receives.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A subagent is invoked twice in the same run. Does the second invocation remember the first?
+
+No. Each invocation starts from a fresh context containing only its task. If the second run needs the first run's output, the coordinator must include it in the second task.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Give one reason not to use multi-agent orchestration.
+
+For a narrow question that fits in one context, multiple agents add model calls, latency and coordination complexity with no gain in coverage.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="architecture"}
+:::

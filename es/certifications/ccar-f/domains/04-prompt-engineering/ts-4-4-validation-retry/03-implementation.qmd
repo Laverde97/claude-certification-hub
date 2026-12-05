@@ -1,0 +1,126 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 4.4 · Un validador, un clasificador de reintentos, un extractor simulado, dos políticas de reintento y un análisis de descartes, todo sin conexión"
+description: "Modelo didáctico en Python de los bucles de validación y retroalimentación: errores de validación específicos, una petición de seguimiento, reintento ciego y clasificado, campos de autocorrección y tasas de descarte por detected_pattern, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `corpus.py` (ocho facturas), `checks.py` (validación y regla de reintento), `extractor.py` (simulador), `loop.py` (dos políticas), `findings.py` (hallazgos de revisión) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa shell, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts44_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_4.ex1_followup
+```
+
+::: {.callout-note}
+## Qué es este código y qué prueban las pruebas
+
+El código es un **modelo didáctico**, no es Claude ni la API. Los fallos sembrados, la forma en que el simulador reacciona a un seguimiento, el número de orden de compra inventado, el importe alterado, los hallazgos y los umbrales son todos decisiones. El simulador lee los campos del objeto de la petición, no la redacción del mensaje generado. Es determinista, así que no puede mostrar la variación entre intentos que tiene un modelo real.
+
+Las pruebas demuestran que el código hace lo que dicen las páginas. **No** demuestran con qué frecuencia tiene éxito un reintento real ni cómo descartan hallazgos los desarrolladores.
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: corpus.py (los documentos)
+
+{{< include /_generated/code/ccar_f/ts_4_4/corpus.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: checks.py (validación y regla de reintento)
+
+{{< include /_generated/code/ccar_f/ts_4_4/checks.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: extractor.py (el extractor simulado)
+
+{{< include /_generated/code/ccar_f/ts_4_4/extractor.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: loop.py (las dos políticas)
+
+{{< include /_generated/code/ccar_f/ts_4_4/loop.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Fuente: findings.py (los hallazgos de revisión)
+
+{{< include /_generated/code/ccar_f/ts_4_4/findings.md >}}
+:::
+
+## Ejemplo 1 — Cuatro clases de segundo intento {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex1_followup.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex1_followup.md >}}
+
+**En qué fijarse:**
+
+- Los errores los produce `check`, la misma función que juzga el siguiente intento.
+- `render_followup` arma un solo mensaje con tres partes rotuladas.
+- El resultado de cada variante se sigue de la condición al comienzo de `extract`.
+
+## Ejemplo 2 — Reintento ciego y clasificado {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex2_limits.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex2_limits.md >}}
+
+**En qué fijarse:**
+
+- `accepted_but_wrong` solo se puede calcular porque el modelo didáctico conoce el registro fiel. En producción esa comparación necesita una revisión por muestreo contra las fuentes.
+- La política clasificada envía solo los errores que considera corregibles, y se detiene cuando no hay ninguno.
+
+## Ejemplo 3 — Registros que se comprueban solos {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex3_selfcheck.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex3_selfcheck.md >}}
+
+**En qué fijarse:**
+
+- `check` agrega un error `arithmetic` cuando el `calculated_total` del modelo difiere de la suma calculada en el código.
+- El caso de la columna de impuestos se construye a mano en el ejemplo para mostrar un límite de las comprobaciones.
+
+## Ejemplo 4 — Descartes por patrón {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_4/ex4_dismissals.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex4_dismissals.md >}}
+
+**En qué fijarse:**
+
+- La misma función, `rates`, agrupa por cualquiera de las dos claves; solo el campo registrado en el hallazgo hace posible la segunda vista.
+- `next_step` nunca responde «suprimir»: pide que una persona lea una muestra.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Una diapositiva cita el Ejemplo 1 como prueba de que los seguimientos con las tres partes siempre tienen éxito. ¿Qué corriges?
+El resultado está escrito en el simulador: corrige solo bajo esa condición, y solo se prueban cuatro fallos sembrados. No demuestra nada sobre un modelo. Mide con tus propios documentos, comparando los registros reintentados con sus fuentes.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Quieres rechazar proveedores que no existen. ¿La comprobación va en el esquema, en `check` o en la regla de reintento, y se debe reintentar su fallo?
+En `check`, porque compara un valor con una lista externa. En la regla de reintento, permite un reintento informado si el nombre pudo leerse mal del documento; si el documento de verdad nombra un proveedor desconocido, derívalo a una persona. El extractor no puede dar de alta un proveedor intentando de nuevo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="implementation"}
+:::

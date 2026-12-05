@@ -1,0 +1,170 @@
+---
+title: "1 · Ejecuciones sin interfaz y hallazgos estructurados"
+subtitle: "TS 3.6 · Modo de impresión, aprobaciones y códigos de salida, salida comprobada por esquema, cargas útiles de comentarios en línea, un structured_output ausente y CLAUDE.md en una ejecución de CI"
+description: "Por qué un pipeline ejecuta Claude Code con -p, qué pasa con una llamada que necesita aprobación, qué llevan el código de salida y la salida JSON, cómo --json-schema da un structured_output validado, cómo los hallazgos se convierten en comentarios en línea de un pull request, qué hacer cuando falta structured_output y qué cambian CLAUDE.md y --bare en una ejecución de CI."
+body-classes: cch-unit
+---
+
+## Modo de impresión: un trabajo no tiene a nadie que responda {#print-mode}
+
+Una sesión interactiva de Claude Code pregunta cuando necesita algo: permiso para ejecutar un comando, aprobación de un servidor MCP nuevo, una elección entre dos lecturas de una petición. En una terminal eso es una virtud. En un trabajo de CI es un bloqueo mutuo, porque el proceso espera una entrada que nadie va a escribir, y el trabajo se queda ahí hasta que el tiempo límite del propio *pipeline* (la cadena automatizada de pasos que compila, prueba y publica el código) lo mata. La respuesta de la guía es la opción `-p` (forma larga `--print`), que ejecuta Claude Code de forma **no interactiva**: toma el *prompt*, hace el trabajo, imprime el resultado y termina (K1 en la p. 15 de la guía, S1 en la p. 16).
+
+*Etiqueta: respaldado por la guía en cuanto a `-p` como forma de evitar bloqueos interactivos. La documentación agrega que una ejecución `-p` no muestra diálogo de confianza ni aprobación por servidor (D-26, consultada el 2026-11-29, respaldado por la documentación).*
+
+El Ejemplo 1 ejecuta el mismo trabajo de tres pasos (leer un archivo, ejecutar las pruebas, publicar los hallazgos) bajo siete configuraciones en un **ejecutor simulado**. Nada inicia un proceso; el modelo reproduce las reglas documentadas y nada más. Las dos primeras ejecuciones son interactivas.
+
+```text
+== interactive `claude`, nobody at the terminal
+  Read: orders/refund.py -> runs (no approval needed)
+  Bash: run the unit tests -> prompt shown, waiting for input that never comes
+  job killed by the pipeline timeout after 360 s
+  status: hung; exit code: none (killed); denied: 0
+== interactive `claude`, a person at the terminal
+  ...
+  status: completed; exit code: 0; denied: 0
+```
+
+*Salida real del Ejemplo 1 (abreviada).* El mismo trabajo termina con una persona presente y se cuelga sin ella. El primer paso no necesita aprobación y se ejecuta, el segundo pregunta, y no pasa nada más. Los 360 segundos son una decisión didáctica para el tiempo límite del *pipeline*.
+
+**La elección contraria gana cuando** hay realmente una persona que quiere dirigir: un desarrollador que ejecuta Claude Code en local sobre una compilación rota debe seguir en modo interactivo. `-p` es para trabajos que deben terminar por sí solos.
+
+## Una llamada que necesita aprobación {#permissions}
+
+Quitar el mensaje de confirmación no quita la pregunta. ¿Qué hace una ejecución `-p` con una llamada que habría preguntado? La documentación dice: en una ejecución `-p` en modo Manual, **una llamada que necesita aprobación se deniega** salvo que un *hook* `PermissionRequest` o `--permission-prompt-tool` la apruebe, de modo que la ejecución no se bloquea (desde la v2.1.302 una ejecución `-p` empieza en modo Manual cuando nada fija un modo de permisos). El otro modo que importa aquí es `dontAsk`, que **deniega toda llamada que preguntaría**. Una herramienta nombrada en `--allowedTools` no necesita aprobación; el flujo de revisión documentado nombra ahí su herramienta MCP de comentarios en línea (D-26, consultada el 2026-11-29, *respaldado por la documentación*).
+
+```text
+== `claude -p`, Manual mode, nothing approves
+  Read: orders/refund.py -> runs (no approval needed)
+  Bash: run the unit tests -> denied (Manual mode, no hook or prompt tool approved it)
+  mcp__inline_comment: post the findings -> denied (Manual mode, no hook or prompt tool approved it)
+  status: completed; exit code: 0; denied: 2
+```
+
+*Salida real del Ejemplo 1 (abreviada).* La ejecución **termina**, con código de salida 0, y no hizo ninguna de las dos cosas para las que existía el trabajo. Es el segundo fallo clásico de CI después del bloqueo: un trabajo en verde que no hizo nada. La solución es decidir de antemano, en la definición del *pipeline*, qué llamadas se permiten: nombrar las herramientas estrechas en `--allowedTools`, o aprobar llamadas concretas con un *hook*, y dejar todo lo demás denegado. Conceder todo para detener las denegaciones convierte un problema visible en uno de seguridad.
+
+::: {.callout-note}
+## Decisión didáctica: qué hace una denegación al código de salida
+
+La documentación enuncia que el código de salida 0 significa éxito y uno distinto de cero, fallo. No dice qué hace una llamada denegada al código de salida. El modelo devuelve 0 para una ejecución que terminó con denegaciones y 1 para una ejecución que falló con un error, y su JSON para la ejecución denegada lleva `"is_error": false`. Ambas son **decisiones didácticas**. La lección vale igual: un *pipeline* que comprueba solo el código de salida puede pasar por alto que el trabajo no se hizo, así que también comprueba el resultado (en una revisión, que se publicaron comentarios o que llegó un `structured_output` válido).
+:::
+
+La misma regla no interactiva tiene una consecuencia para MCP, mostrada en el [TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config): una ejecución `-p` carga los servidores MCP del proyecto de un repositorio **sin preguntar**. Nadie los aprueba en el trabajo, así que el control se traslada aguas arriba, a la revisión del *pull request* (la propuesta de cambio que se revisa antes de fusionarla) que cambia `.mcp.json`.
+
+## Formatos de salida y el resultado JSON {#output-format}
+
+`--output-format` admite `text` (el valor por defecto), `json` o `stream-json`. Con `json` la ejecución imprime un objeto que incluye el **resultado**, el **ID de sesión** y **metadatos**; los metadatos incluyen `total_cost_usd`, que la documentación describe como una **estimación del lado del cliente** (D-26, *respaldado por la documentación*). El ID de sesión permite que un paso posterior reanude o inspeccione la ejecución, y la estimación sirve para vigilar el costo, no como factura.
+
+*Decisión didáctica: el JSON del modelo tiene las claves `result`, `session_id`, `is_error` y `total_cost_usd`, y la cifra del costo es inventada.*
+
+## Hallazgos comprobados por esquema {#structured}
+
+Una revisión escrita en prosa no se puede publicar. Para publicar un comentario en línea un programa necesita **un archivo, una línea y un cuerpo**, y extraerlos de un párrafo es frágil. La habilidad de la guía es combinar `--output-format json` con `--json-schema`, de modo que los hallazgos sean **legibles por máquina** (K2 en la p. 15 de la guía, S2 en la p. 16). La documentación enuncia el contrato con precisión: la salida validada contra el esquema llega en el campo **`structured_output`** del JSON, `--json-schema` se usa con `--output-format json` y funciona solo en modo de impresión, y el campo está **ausente cuando no se produjo una salida estructurada válida** (D-26, consultada el 2026-11-29, *respaldado por la documentación*).
+
+Un esquema para quien publica, del Ejemplo 2 (el esquema es una decisión didáctica):
+
+| Campo | Tipo | Por qué lo necesita quien publica |
+|---|---|---|
+| `id` | cadena, 3 o más caracteres | Un nombre estable para el problema, de modo que las ejecuciones posteriores puedan reconocerlo ([página 2](02-review-quality.qmd#prior-findings)) |
+| `path` | cadena | En qué archivo va el comentario |
+| `line` | entero, 1 o más | En qué línea; un comentario en línea debe asociarse a una línea que el *pull request* cambió |
+| `severity` | `high`, `medium` o `low` | Permite al *pipeline* filtrar el ruido y decidir si bloquea |
+| `body` | cadena, 10 o más caracteres | El texto del comentario |
+
+Mantén el esquema pequeño y cerrado. Cada campo que quien publica no usa es un campo en el que el modelo puede equivocarse, y cada campo de texto libre es un lugar más donde esconder una respuesta que no se puede analizar. Un `enum` para la severidad vale más que una frase sobre «ser consistente».
+
+## De los hallazgos a los comentarios en línea {#inline-comments}
+
+Una vez que `structured_output` está presente, el *pipeline* es código corriente. Para cada hallazgo comprueba si la línea es una de las que cambió el *pull request*; si lo es, construye la carga útil (*payload*) `{path, line, side, body}`, y si no, pone el hallazgo en **un comentario de resumen**, porque en este modelo un comentario en línea solo puede asociarse a una línea que el *pull request* cambió (una decisión didáctica; comprueba la regla de tu plataforma de alojamiento). El Ejemplo 2 hace exactamente esto:
+
+```text
+== valid findings
+  structured_output present: True
+  inline payload: {"path": "orders/refund.py", "line": 12, "side": "RIGHT", "body": "[high] The refund is rounded down per line, so ..."}
+  ...
+  summary comment line (not on a changed line): orders/export.py:2 [low] The module docstring still describes the old CSV layout.
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Tres hallazgos se convierten en cargas útiles en línea y uno, en la línea 2 de un archivo cuyas líneas cambiadas están en otra parte, va al resumen. La forma de la carga útil y la regla del resumen son **decisiones didácticas**; la API real de publicación pertenece a tu plataforma de alojamiento y no se modela.
+
+## Cuando falta structured_output {#missing-structured}
+
+La segunda ejecución del Ejemplo 2 da hallazgos con una severidad fuera del `enum` y un hallazgo sin línea. La tercera da prosa.
+
+```text
+== findings with a bad severity and a missing line
+  schema: $.findings[0].severity: 'critical' is not one of ['high', 'medium', 'low']
+  schema: $.findings[1]: missing required field 'line'
+  structured_output present: False
+  pipeline: STOP: no structured_output in the CLI output; nothing is posted and the job fails
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Sin salida válida no hay `structured_output`, y el *pipeline* **se detiene y falla de forma visible**. Lo que no debe hacer es recurrir al texto de `result` e intentar encontrar hallazgos en él: eso es el análisis frágil que el esquema debía eliminar, y publicará algo equivocado el día que la prosa cambie de forma. Reintentar una vez o no es una decisión de costo; un reintento cuesta otra ejecución, y el mismo *prompt* y esquema pueden fallar del mismo modo.
+
+| Síntoma | Primera comprobación | Causa probable | Arreglo |
+|---|---|---|---|
+| El trabajo se cuelga hasta el tiempo límite | ¿Está `-p` en la línea de comandos? | Una ejecución interactiva en un trabajo sin nadie que responda | Agregar `-p`; decidir las aprobaciones en el *pipeline* |
+| El trabajo está en verde y no aparece ningún comentario | ¿Menciona el resultado llamadas denegadas? | Una llamada denegada (modo Manual, sin *hook*, herramienta fuera de `--allowedTools`) | Permitir la herramienta estrecha, o aprobarla con un *hook* |
+| `structured_output` está vacío o ausente | ¿Se valida la salida contra el esquema? | Un esquema que el modelo no pudo cumplir, o una salida que lo rompió | Simplificar el esquema; hacer fallar el trabajo; no analizar `result` |
+| Un comentario no se asocia | ¿Está la línea entre las líneas cambiadas? | Un hallazgo en una línea sin cambios | Enviarlo en el comentario de resumen |
+
+## CLAUDE.md en una ejecución de CI {#claude-md-ci}
+
+Tercer elemento de conocimiento: un trabajo de CI conoce el proyecto por **CLAUDE.md**, que es donde se escribe cómo deben ser las pruebas, cómo se construyen las *fixtures* y qué comprueba una revisión (guía p. 15). La razón es la misma que en una sesión interactiva. El archivo viaja con el repositorio, así que cada ejecución del trabajo empieza con las mismas reglas, sin importar quién la disparó. Una regla en el archivo de nivel de usuario de un desarrollador (véase el [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#levels)) está en la máquina de ese desarrollador, no en el ejecutor, así que una ejecución de CI no la recibe; eso se deduce de dónde vive el archivo y es una explicación original.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+La documentación dice que, sin `--bare`, una ejecución `-p` **carga la configuración como una sesión interactiva**, de modo que CLAUDE.md se lee; eso coincide con la guía. Pero **recomienda `--bare` para llamadas con *scripts* y del SDK que no necesitan *hooks*** (y lo sugiere en CI), y dice que `--bare` será el valor por defecto de `-p` en una versión futura. `--bare` omite los *hooks* (incluidos los de la configuración de usuario y de proyecto), las *skills*, los comandos, los subagentes, los *plugins*, los servidores MCP, la memoria automática y **CLAUDE.md**. Un trabajo que dependa de un *hook*, como uno que bloquee escrituras en rutas protegidas, no debe por tanto usar `--bare`. Con `--bare`, los estándares deben pasarse de forma explícita: en el *prompt*, o con `--append-system-prompt` (D-26, consultada el 2026-11-29; discrepancia X-20).
+
+**Para el examen,** la respuesta es la de la guía: CLAUDE.md da contexto de proyecto a Claude Code invocado por CI. **Para tu *pipeline*,** comprueba cuál de las dos ejecutas. Un trabajo que agrega `--bare` por velocidad y previsibilidad y sigue esperando los estándares de pruebas desde CLAUDE.md dejará de seguirlos sin avisar.
+:::
+
+El Ejemplo 4 lo muestra como una línea de lógica: los estándares llegan a la ejecución con un `-p` simple, no llegan con `--bare` y vuelven a llegar cuando se pegan en el *prompt*.
+
+```text
+== do the standards reach a CI run?
+  plain `claude -p`                                    -> True
+  `claude -p --bare`                                   -> False
+  `claude -p --bare`, standards pasted in the prompt   -> True
+```
+
+*Salida real del Ejemplo 4 (abreviada).* La función es un modelo de la regla documentada, no una prueba del producto.
+
+Lo que pertenece al CLAUDE.md que lee una ejecución de CI es lo mismo que en cualquier archivo compartido, con énfasis en CI: cómo se escriben y se ejecutan las pruebas, qué *fixtures* existen y cuándo usarlos, qué hace que una prueba valga la pena conservarla, y qué debe comprobar una revisión y qué debe dejar en paz. Lo que no pertenece es nada secreto: una ejecución de CI es el lugar más probable para que un sistema de registros lea un archivo.
+
+::: {.callout-tip}
+## Qué pregunta el examen
+
+Tres hábitos cubren esta parte (guía p. 15). Pasar **`-p`** para que un trabajo de CI nunca espere a que alguien escriba. Pedir **`--output-format json` con `--json-schema`** cuando un *script* debe colocar cada hallazgo como comentario en la línea modificada. Escribir en **CLAUDE.md** las convenciones de pruebas y de revisión para que el trabajo las reciba. Cuando una pregunta describe un trabajo que se cuelga, la respuesta es `-p`. Cuando describe hallazgos que un *script* no puede ubicar, la respuesta es salida JSON con esquema. Cuando describe pruebas generadas que ignoran las convenciones del equipo, la respuesta es documentar las convenciones en CLAUDE.md.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un trabajo de CI que resume las compilaciones fallidas agota cada noche su tiempo límite, y la última línea de su registro es una petición de permiso para leer un archivo. ¿Qué cambias y qué compruebas después?
+
+La petición espera a alguien que no existe en CI. Agrega `-p` para que la ejecución no sea interactiva, y decide en la definición del *pipeline* qué llamadas se permiten, de modo que nada de la ejecución necesite un mensaje de confirmación. Tras el cambio, lee también el resultado: si se deniega cada lectura de registros, el trabajo terminará y no informará nada.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Tras agregar `-p`, un trabajo de revisión está en verde, pero no aparece ningún comentario en el pull request. Da el diagnóstico en orden.
+
+Primero, lee el texto del resultado y el JSON en busca de llamadas denegadas: en una ejecución `-p` en modo Manual una llamada que necesita aprobación se deniega, y la ejecución igualmente termina. Segundo, comprueba si la herramienta de comentarios está nombrada en `--allowedTools` o aprobada por un *hook*. Tercero, comprueba que llegó un `structured_output` válido, porque sin él un *pipeline* bien construido se detiene. El código de salida por sí solo te dice que el proceso terminó, no que se publicaron comentarios.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un compañero sugiere analizar el texto de `result` en busca de líneas que empiecen por «File:» cuando falta `structured_output`, «para que el trabajo rara vez falle». Responde.
+
+Eso elimina el fallo y conserva el problema. El esquema existe para que el formato no dependa de la prosa; un respaldo que dependa de la prosa publicará la línea equivocada, o nada, en cuanto cambie la redacción, y nadie lo verá. Haz fallar el trabajo, averigua por qué la salida no se validó, y simplifica el esquema o corrige el *prompt*. Un fallo visible que se arregla una vez cuesta menos que uno invisible que erosiona la confianza en los comentarios.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un equipo pasa su trabajo de revisión a `--bare` «como recomienda la documentación», y un mes después las pruebas generadas dejan de usar los *fixtures* del equipo. ¿Por qué, y qué haces?
+
+`--bare` omite CLAUDE.md, donde vivían las convenciones de *fixtures*, así que la ejecución ya no las recibe. La respuesta de la guía (CLAUDE.md da contexto de CI) describe una ejecución que lo carga; la recomendación de la documentación cambia lo que se carga. Quita `--bare` en este trabajo y acepta la carga adicional, o pasa los estándares de forma explícita en el *prompt* o con `--append-system-prompt`. Luego confirma con una ejecución de pruebas que se usan los *fixtures*.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="headless-findings"}
+:::

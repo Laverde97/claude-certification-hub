@@ -1,0 +1,84 @@
+---
+title: "TS 2.5 · Built-in tools: Read, Write, Edit, Bash, Grep and Glob"
+subtitle: "Choosing among Read, Write, Edit, Bash, Grep and Glob · Which tool answers which question, how a change is located, and how to understand a codebase without reading all of it"
+description: "Learning unit for CCAR-F task statement 2.5: content search with Grep and path matching with Glob, Read, Write and Edit and the unique-anchor rule, the Read plus Write fallback, incremental exploration, tracing a function through wrapper modules, the current default tool set, code, exercises and eleven practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 2 · 18 %]{.cch-pill} [Guide v1.1, p. 12]{.cch-pill} [≈ 2.2 hours]{.cch-pill} [Builds on TS 2.1 and TS 2.4]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Claude Code works on a codebase through a small set of built-in tools, and most of its day-to-day behaviour is the sum of choices between them. Each choice is cheap when it is right and expensive when it is wrong, and the wrong ones look reasonable.
+
+- **Searching the wrong dimension.** Asking Glob for "the files that mention this message" returns nothing, because Glob sees names. Asking Grep for "all test files" returns files that merely contain the word. The agent then concludes that the code does not exist, or reads dozens of files to find out.
+- **Reading everything first.** Loading every file "to get the picture" spends the context window on files that have nothing to do with the task and buries the few that do. Understanding built in steps costs a fraction of that.
+- **Stopping at the first name.** A function is rarely called only by its own name: a package re-exports it, a gateway renames it on import, a helper wraps it. One search finds some callers and misses the rest, and a change made on that evidence breaks the others.
+- **Changing a file blindly.** A targeted edit needs text that identifies one place. When it does not, the fallback (read the whole file, write it back) works, and it fails in a quiet, destructive way if the read was partial.
+
+This unit teaches the **judgement** behind those choices, with a small in-memory repository you can run. Which tool descriptions steer selection is [TS 2.1](../ts-2-1-tool-interfaces/index.qmd); how an MCP tool competes with a built-in one is [TS 2.4](../ts-2-4-mcp-integration/02-discovery-and-resources.qmd#descriptions).
+
+::: {.callout-note}
+## Guide wording and current documentation
+
+The guide teaches **Grep for content, Glob for path patterns, Read and Write for whole files, Edit for targeted changes that need a unique anchor, and Read plus Write when Edit cannot find one** (guide §6, TS 2.5, p. 12). This unit teaches that for the exam. **Current Claude Code documentation (consulted 2026-11-28) adds two conditions**, logged as discrepancies X-14 and X-15 and worked through where they apply:
+
+- On macOS, Linux and WSL, **Grep and Glob are not in the default tool set**; Claude searches with `find` and `grep` through Bash, so permission rules and *hooks* (scripts the session runs around tool calls) see Bash calls. The judgement (content versus path) does not change; only the tool that carries it out does. See [page 1](01-search-tools.qmd#default-tools).
+- **Edit** needs its `old_string` to occur exactly once, unless a longer unique string or `replace_all` is used, and **a Read before Edit or Write is always required** for Claude Opus 4.6, Claude Haiku 4.5 and older models. See [page 2](02-changing-files.qmd#read-rule).
+
+The **in-memory repository, the selector, the explorer and the counts** in this unit's code are teaching models. The selection rules are the guide's; the read-rule setting, the file counts and the character counts are **teaching choices or illustrative numbers**, labelled where they appear.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-2.5"}
+1. Choose between Grep and Glob for a given search by asking whether the answer depends on what files contain or on what they are called.
+2. Pick the right tool among Read, Write, Edit and Bash for a job, and say when Bash is the right tool and when it is a detour.
+3. Explain why Edit needs an anchor that occurs once, and predict what it does for an anchor that occurs three times.
+4. Apply the Read and Write fallback safely, and recognise the failure caused by writing back a partial read.
+5. Build understanding of an unfamiliar codebase incrementally, and compare the files and context it uses with a read-everything strategy.
+6. Trace a function through re-exports, aliases and wrappers by listing the names it is exposed under and searching each.
+7. State the documented default tool set on each platform, what brings Grep and Glob back, and what follows for permission rules and hooks.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| How a description steers the choice between tools, including built-in ones | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Why a built-in tool can win over an MCP tool, and how to write the description that changes it | [TS 2.4](../ts-2-4-mcp-integration/02-discovery-and-resources.qmd#descriptions) |
+| Python 3.10+ and regular expressions at the level of `\b` and `.*` | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and five skills for TS 2.5 (guide p. 12), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Grep is for searching what files contain: function names, error messages, import lines | [Grep: search by content](01-search-tools.qmd#grep) | 1 | Basic 1 | 120, 124, 127, 128, 130 |
+| K2 | Glob is for questions about file names and locations: every file with an extension or a naming shape | [Glob: match by path](01-search-tools.qmd#glob) | 1 | Basic 1 | 121, 128, 130 |
+| K3 | Read and Write handle a file as a whole; Edit changes one place, found by text that occurs once | [Read, Write and Edit](02-changing-files.qmd#read-write-edit) | 2 | Basic 2 | 125, 128, 129 |
+| K4 | Know the fallback when Edit's anchor text appears more than once: read the file in full and write it back changed | [The Read + Write fallback](02-changing-files.qmd#fallback) | 2 | Intermediate 1 | 122, 126, 129 |
+| S1 | Use Grep to find every caller of a function or the origin of a message | [Choosing between them](01-search-tools.qmd#selecting) | 1 | Basic 1, Intermediate 3 | 120, 130 |
+| S2 | Use Glob to list files that follow a naming convention, such as every test file of one kind | [Choosing between them](01-search-tools.qmd#selecting) | 1 | Basic 1, Intermediate 3 | 121, 130 |
+| S3 | Recover from an ambiguous Edit by switching to Read followed by Write for that file | [The Read + Write fallback](02-changing-files.qmd#fallback) | 2 | Intermediate 1, Intermediate 3 | 122, 126 |
+| S4 | Grow understanding step by step: search for entry points, then read and follow imports, instead of reading everything up front | [Building understanding incrementally](01-search-tools.qmd#incremental) | 3 | Intermediate 2 | 123 |
+| S5 | Trace a function through wrapper modules: list the names it is exported under, then search for each | [Tracing through wrapper modules](01-search-tools.qmd#wrappers) | 4 | Advanced 1 | 124 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.5"}
+1. [Finding things: Grep, Glob, Bash and incremental exploration](01-search-tools.qmd)
+2. [Changing files: Read, Write, Edit and the fallback](02-changing-files.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). The default tool set by platform, the unique-anchor and read-before-edit conditions, Grep's *ripgrep* base (a fast text-search program) and Glob's behaviour come from the current Claude Code tools reference (*docs-backed*, with dates on each page). The judgement about when Bash is a detour is an **original explanation**. The repository, the selector, the explorer and every count in the code are teaching models, and anything the documentation does not state is marked as a teaching choice or an illustrative assumption.

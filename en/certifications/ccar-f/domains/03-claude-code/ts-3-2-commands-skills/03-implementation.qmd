@@ -1,0 +1,146 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 3.2 · A registry that resolves skill and command names, a frontmatter validator with argument substitution, a fork simulator and a chooser with a personal-variant check, all offline"
+description: "Python teaching model of custom commands and skills: a registry that resolves names across enterprise, personal, project and legacy command files with collision rules, a frontmatter parser and validator with argument-hint handling and $ARGUMENTS substitution, a simulator of the main context with and without context: fork, and a chooser between a skill and CLAUDE.md with a personal-variant check, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (a made-up world of skill and command files, invalid skills, instructions to place), `registry.py` (locations, collisions and what is in context), `frontmatter.py` (parser, validator, substitution and the two readings of `allowed-tools`), `fork.py` (the context simulator), `chooser.py` (skill or CLAUDE.md, and the personal-variant check) |
+| Data | Strings held in memory; no file is read or written, and no shell, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts32_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_2.ex1_registry
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code. The documented behaviours it reproduces are the ones named on the pages: enterprise beats personal beats project for skills of the same name; a skill beats a command file of the same name; plugin skills are namespaced; `allowed-tools` pre-approves; `context: fork` runs the body as a subagent prompt with no history and only the result returns; descriptions stay in context and bodies load on use. **Teaching choices that are not statements about the product:** the small frontmatter parser (scalars and flat lists, not YAML), splitting the input into words on whitespace, splitting tool lists on commas and spaces, the lint rules, refusing to run a skill whose arguments are missing, the report of two same-named commands as ambiguous, the keyword heuristic for "needs the conversation", counting words instead of tokens, the 9,000-word budget, and the word counts of the instructions. The guide's reading of `allowed-tools` is included beside the documented one so they can be compared; it is not a claim about the product (X-17).
+
+The tests prove structure: the classification of every location, including the user-level commands directory marked as the guide's statement only; the collision rules and the ambiguity report; that sharing follows the location; that only descriptions are always loaded; the parser, each lint finding and the substitution of placeholders; both readings of `allowed-tools` and that `disallowed-tools` and a permission rule deny; the exact context sizes with and without a fork, that the subagent does the same work, and that a skill which needs the conversation is flagged; the chooser's placements and word totals; and the personal-variant verdicts. They do **not** prove that real Claude Code behaves exactly this way.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (the made-up world)
+
+{{< include /_generated/code/ccar_f/ts_3_2/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: frontmatter.py (parser, validator, substitution, allowed-tools)
+
+{{< include /_generated/code/ccar_f/ts_3_2/frontmatter.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: registry.py (locations, collisions, context)
+
+{{< include /_generated/code/ccar_f/ts_3_2/registry.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fork.py (the context simulator)
+
+{{< include /_generated/code/ccar_f/ts_3_2/fork.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: chooser.py (skill or CLAUDE.md, personal-variant check)
+
+{{< include /_generated/code/ccar_f/ts_3_2/chooser.md >}}
+:::
+
+## Example 1 — locations and collisions {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex1_registry.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex1_registry.md >}}
+
+**What to notice:**
+
+- Twelve files answer to eight names, because several names are taken twice.
+- `fix-issue` exists as a project skill and as an older command file. The skill answers and the command file is listed as shadowed. `deploy-notes` has no skill, so its command file still answers: the older format keeps working.
+- `review` exists in the project and in the personal location, and the **personal** one answers for this person. It is not in the team repository, which is what the "in the team repository" column shows. `security-baseline` exists at project and enterprise level, and the **enterprise** one answers.
+- `acme-tools:lint` carries its plugin's name, so it cannot collide with a local `lint`.
+- `standup` is the honest case: a project command and a personal command, and no documented rule. The model **names the clash and picks no winner**. The personal command is marked "guide only: not in the fetched docs".
+- The last block counts what is in context: 43 words of descriptions are always loaded, and 64 words of bodies load only when a skill runs. CLAUDE.md, for comparison, is loaded whole in every session that includes it.
+
+## Example 2 — frontmatter, arguments and allowed-tools {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex2_frontmatter.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex2_frontmatter.md >}}
+
+**What to notice:**
+
+- `fix-issue` passes the lint. Its one `info` line says what `allowed-tools` does in the current documentation, so the setting never looks like a lock.
+- The command file `triage.md` carries a `name` field, which a command file does not take: its name is the file name.
+- Each of the six invalid skills has exactly one finding: a misspelt field (`allowed_tools` for `allowed-tools`), an `agent` with no fork, a hint with no placeholder, a placeholder with no hint, no description, and a fork whose body points at the conversation.
+- `/fix-issue` with no arguments is **not run** and shows the hint `[issue-number]`. With `4821` the placeholder is filled. `/audit-codebase packages/api extra` uses `$0`, which takes the first word and ignores the rest.
+- The next block shows a body with no placeholder: the input is **appended** as `ARGUMENTS: <value>` (documented), never dropped.
+- In the table, the guide's reading and the documented reading **agree** for `Edit` and `Bash` (a deny rule wins either way), and **differ** for `Write`: blocked in one, left to the permission settings in the other. With `disallowed-tools: Write` it is denied. That row is the whole of discrepancy X-17.
+
+## Example 3 — the fork simulator {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex3_fork.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex3_fork.md >}}
+
+**What to notice:**
+
+- Without a fork the audit adds 8,180 words (its body, the five tool outputs and the report) to a 2,400-word conversation, and the main context passes the budget. With a fork it adds 224: the report's 220 words and a 4-word line that starts the skill.
+- The subagent's context in the forked run is 8,180 words, the same as the main conversation grew by without a fork. **The work is the same; only its location changed.**
+- The brainstorm shows the same shape on a smaller scale: 1,225 words, or 184.
+- `explain-last-failure` carries phrases that point at the conversation. In the main conversation it sees the history. Forked, it does not, and the simulator flags it.
+- After three audits the main conversation holds 26,940 words without a fork and 3,072 with one. The advantage compounds when the skill is run more than once.
+
+## Example 4 — skill or CLAUDE.md, and personal variants {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_2/ex4_chooser.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_2/ex4_chooser.md >}}
+
+**What to notice:**
+
+- Five instructions, five placements. A standard goes to CLAUDE.md, a shared workflow to a committed skill, a private workflow to a personal skill, a mixed instruction is split, and a vague one gets no place.
+- With this placement 56 words are always in context. Putting everything into CLAUDE.md would put 506 words in every session. The numbers are made up; the proportion is the lesson.
+- For `migrations` the 180-word procedure moves to a skill and only a 12-word rule plus a 10-word description stay in context (22 words).
+- `review` and `standup` are shadowed for you only. The verdict names whether the shadowed item is a skill or a command. `security-baseline` never runs, because the enterprise skill wins. `release-checklist` is free. The suggested name for a variant of `review` is `review-mine`.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A colleague wants the registry to let a personal command beat a project command, "so that the engineer's version always wins". What do you answer?
+
+That is a **new rule**, not a documented one: the pages consulted say nothing about a project command against a user-level command. The model reports an ambiguity because inventing a winner would teach something the product does not state. If the team wants an engineer's own version, the safe design is a different name. The same reasoning applies to the guide's user-level commands directory, which the fetched pages do not mention (X-02).
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. The forked audit shows 224 words added to the main conversation. A manager concludes that the audit now costs 224 words. Is that right?
+
+No. The main conversation grows by 224 words, but the subagent read 8,180. The model prints both figures so that the claim "a fork saves work" cannot be made by mistake. A fork protects the main context; it does not reduce what is read.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The lint finds nothing wrong with a skill whose frontmatter says `allowed-tools: Read`. Does that mean the skill cannot write files?
+
+No. The lint only checks names, combinations and placeholders, and it prints the `info` line saying that `allowed-tools` pre-approves. Whether `Write` can run is decided by the permission settings, unless `disallowed-tools` or a permission rule denies it. The `Write` row of the allowed-tools table in Example 2 shows exactly that.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="implementation"}
+:::

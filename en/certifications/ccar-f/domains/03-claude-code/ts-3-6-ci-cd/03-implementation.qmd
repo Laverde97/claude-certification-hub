@@ -1,0 +1,142 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 3.6 · A mock claude -p runner, a findings pipeline, de-duplication across commits, self-review against an independent instance and test generation with context, all offline"
+description: "Python teaching model of Claude Code in CI/CD: an interactive run that hangs against a print-mode run with denied calls and exit codes, schema-checked findings turned into inline comment payloads, three strategies for duplicate comments across commits, self-review against an independent instance, and test generation with existing tests and standards, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (made-up pull request, schema and standards), `runner.py` (the mock runner), `findings.py` (validation and comment payloads), `dedupe.py` (three commits and three strategies), `isolation.py` (defects, reviewers, test generation) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts36_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_6.ex1_runner
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code, not a CI system and not a model of how Claude reviews code. Terms used below: *print mode* is `claude -p`, which runs without a person; *`structured_output`* is the field that carries schema-validated output; an *independent review instance* is a separate session that did not write the code; *prior findings* are the earlier review's findings passed into a later run. The documented behaviours it reproduces are few: a `-p` run does not wait for a prompt, a call that needs approval is denied in a Manual-mode `-p` run unless a hook approves it, `dontAsk` denies every call that would prompt, a tool named in `--allowedTools` needs no approval, exit code 0 means success, `structured_output` is absent when there is no valid output, and `--bare` skips CLAUDE.md. **Teaching choices that are not statements about the product:** the three-step job and which steps need approval; the 360-second timeout; exit code 1 for a failure and 0 for a run that finished with denials; the findings schema and the payload; the three commits, the fingerprints and the posting policy; and, as an **illustrative assumption**, the shared assumptions, the seven defects and the rule that a reviewer sharing context excuses what its assumptions justify. The candidate test scenarios and their classification are teaching choices too.
+
+The tests prove structure: the hung and completed runs, the denials under each configuration, the schema errors and the missing `structured_output`, the payloads and the summary line, the duplicate counts of the three strategies, the findings of the three reviewers, the counts of test generation, and the claims made by the exercise solutions. They do **not** prove that real Claude behaves this way, that any figure reflects a real pipeline, or that independent review finds more defects in practice.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (made-up pull request, schema and standards)
+
+{{< include /_generated/code/ccar_f/ts_3_6/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: runner.py (the mock runner)
+
+{{< include /_generated/code/ccar_f/ts_3_6/runner.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: findings.py (validation and comment payloads)
+
+{{< include /_generated/code/ccar_f/ts_3_6/findings.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: dedupe.py (three commits and three strategies)
+
+{{< include /_generated/code/ccar_f/ts_3_6/dedupe.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: isolation.py (defects, reviewers, test generation)
+
+{{< include /_generated/code/ccar_f/ts_3_6/isolation.md >}}
+:::
+
+## Example 1 — an interactive run hangs, a `-p` run completes {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex1_runner.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex1_runner.md >}}
+
+**What to notice:**
+
+- The only difference between the first two runs is that a person is at the terminal. Without one, the run stops at the first approval and is killed by the timeout; its exit code does not exist.
+- In Manual mode, `-p` never waits. It denies what nobody approved and finishes with exit code 0, having done nothing useful. That is a teaching choice about the exit code; the lesson is to read the result.
+- Naming the inline-comment tool in `--allowedTools` lets that one call through while the test run stays denied. A hook that approves both lets everything through.
+- `dontAsk` denies both calls that would prompt, and the run still finishes.
+- A step that fails with an error gives a non-zero exit code and a failed status.
+
+## Example 2 — findings to inline comments {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex2_findings.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex2_findings.md >}}
+
+**What to notice:**
+
+- `structured_output` appears only when the produced findings validate. With a bad severity and a missing line there are two schema errors, and the field is absent.
+- Prose never becomes findings: the third case ends the same way, and the `result` text is printed only to show it is not parsed.
+- The finding on line 2 is valid but not on a changed line, so it goes to the summary. The payloads carry `side`, `path`, `line` and `body`.
+- The cost field in the JSON is a made-up number standing for a client-side estimate.
+
+## Example 3 — duplicates across commits {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex3_dedupe.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex3_dedupe.md >}}
+
+**What to notice:**
+
+- Strategy A posts nine inline comments, four of them repeating an issue already commented.
+- Strategy B removes three duplicates and leaves one: `export-null` moved from line 6 to line 9, so a path-and-line check sees a new place.
+- Strategy C posts five comments, none repeated. Four open issues are reported as still unaddressed and become summary lines, not new inline comments.
+- With prior findings the reviewer's own report distinguishes `new` from `unaddressed`. The last block of the output, the same commit with no prior findings, shows every finding as `new`, because the reviewer cannot tell.
+
+## Example 4 — independent review and test generation {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex4_isolation.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex4_isolation.md >}}
+
+**What to notice:**
+
+- The self-review finds three of seven: the two plain slips and the requirement from the ticket. It misses every defect rooted in an assumption it shares. This is the **illustrative assumption**, not a measurement.
+- The independent instance with the diff alone finds six, and misses the one thing that was only in the ticket. With the ticket in the prompt it finds all seven. Independence does not remove the need to pass context.
+- The existing tests remove four duplicates and no valuable scenario; the standards remove the three low-value candidates and the hand-built setups.
+- With `--bare`, the standards do not reach the run unless they are passed in the prompt.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1 the `-p` run with nothing approved finishes with exit code 0. A colleague says "so the job is healthy". What do you say?
+
+The code says the process ended without an error in this model. It says nothing about whether the work was done: two calls were denied, so no tests ran and nothing was posted. A healthy job is one whose result shows that the comments were posted or that a valid `structured_output` arrived. The exit-code choice is a teaching choice; the documentation states only that 0 is success and non-zero a failure.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 3, strategy B has only one duplicate. Is it good enough?
+
+It is better than A and it hides the weakness: it works until a push moves the code, and pushes that add lines above an open issue are common. Each moved issue is a repeated comment, and the people who read them stop trusting the reviewer. The line number is a position, not an identity; a stable id costs one schema field.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. In Example 4 the independent instance with only the diff finds six defects of seven. Does that show independent review is better?
+
+It shows what the model was built to show, and no more. The counts follow from the rule that a reviewer sharing context excuses what its assumptions justify, which is an illustrative assumption. No real reviewer's rate is measured. What carries over is the mechanism and the practical rule: a separate instance reviews without the author's reasons, and must be given the requirement explicitly.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="implementation"}
+:::

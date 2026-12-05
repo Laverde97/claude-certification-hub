@@ -1,0 +1,125 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 1.2 · Un runtime hub-and-spoke y cinco ejemplos, todos ejecutables sin conexión"
+description: "Implementación en Python de la orquestación coordinador–subagente con clientes simulados: delegación hub-and-spoke, selección dinámica, refinamiento iterativo, errores estructurados y observabilidad, y antipatrones frente al diseño correcto."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; el modo simulado usa solo la biblioteca estándar |
+| Se apoya en | `ccar_f.ts_1_1.mock_client` (el cliente simulado del TS 1.1 que impone el contrato) |
+| Datos | Corpus de investigación sintético con fuentes ficticias S1–S5 (`ts_1_2/data/corpus.json`) |
+| Pruebas | `uv run pytest tests/unit/test_ts12_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_2.ex1_hub_and_spoke
+```
+
+Cada decisión del modelo está programada (simulada), mientras que el código de orquestación que la rodea es real. Las salidas esperadas de esta página provienen de ejecuciones reales durante la compilación. El código, sus comentarios y sus mensajes están en inglés en ambas versiones del sitio; esta página los explica en español.
+
+::: {.callout-note}
+## Correspondencia con el Claude Agent SDK
+
+El runtime recrea el patrón con el bucle de la Messages API para que cada paso sea visible. En el Claude Agent SDK, los subagentes se declaran como definiciones de agente (descripción, prompt, herramientas) y se crean mediante la herramienta **Agent**. La guía del examen la llama **Task** (se renombró en Claude Code 2.1.63; ver X-01). Los conceptos son los mismos: contexto aislado, contenido explícito en la tarea y resultados que vuelven al coordinador.
+:::
+
+::: {.callout-note collapse="true"}
+## Código: orchestration.py (el runtime)
+
+{{< include /_generated/code/ccar_f/ts_1_2/orchestration.md >}}
+:::
+
+## Ejemplo 1 — delegación hub-and-spoke {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex1_hub_and_spoke.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex1_hub_and_spoke.md >}}
+
+**Qué observar:**
+
+- Una sola respuesta del coordinador contiene cuatro llamadas `delegate_*`, una por cada subtema distinto.
+- La primera solicitud de cada subagente de búsqueda contiene un solo mensaje, su tarea; las pruebas lo comprueban sobre las solicitudes que registra el mock. Todo su contexto termina en 4 mensajes (tarea, llamada a herramienta, resultado, respuesta).
+- La tarea de síntesis se construye con los `tool_result` que el coordinador **recibió** (agregación a través del centro) y lleva los hallazgos **dentro de la tarea**, como datos estructurados con identificadores de fuente. Una prueba muestra que, si el centro pierde los resultados, la síntesis informa que le faltan hallazgos.
+
+## Ejemplo 2 — selección dinámica {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex2_dynamic_selection.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex2_dynamic_selection.md >}}
+
+Para la pregunta acotada, la selección dinámica usa **1** ejecución de subagente en lugar de 5. Para la pregunta amplia ambas estrategias necesitan el conjunto completo, porque la selección sigue a la consulta y no minimiza por minimizar.
+
+## Ejemplo 3 — refinamiento iterativo {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex3_iterative_refinement.md >}}
+
+::: {.callout-tip}
+## Predice antes de seguir leyendo
+
+¿Cuántas ejecuciones de síntesis habrá y cuántos vacíos informará cada una?
+:::
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex3_iterative_refinement.md >}}
+
+## Ejemplo 4 — errores estructurados y observabilidad {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex4_errors_observability.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex4_errors_observability.md >}}
+
+La búsqueda fallida sobre trabajo agrícola vuelve al coordinador como un resultado `is_error` con `failure`, `attempted`, `partial_results` y `suggestion` (`partial_results` está vacío aquí, porque el tiempo de espera simulado se excede antes de obtener resultados). La ejecución continúa, y la respuesta indica el vacío. La traza muestra exactamente qué agente falló y por qué.
+
+## Ejemplo 5 — antipatrones frente al diseño correcto {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex5_antipatterns.md >}}
+
+::: {.callout-tip}
+## Predice antes de seguir leyendo
+
+En el diseño A ningún subagente falla. ¿Cómo puede ser incorrecto? ¿Qué informará la síntesis del diseño B?
+:::
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex5_antipatterns.md >}}
+
+| Diseño | Qué falló | Práctica correcta |
+|---|---|---|
+| A — descomposición estrecha | Todos los subagentes tuvieron éxito, pero solo se buscó en cultivos: 3 vacíos en la síntesis | Descomponer para cubrir todo el alcance y luego revisar la amplitud del plan |
+| B — herencia supuesta | «Sintetiza los hallazgos anteriores»: el subagente de síntesis no ve el historial del coordinador y informa que no tiene hallazgos | Incluir los hallazgos en la tarea como datos estructurados |
+| C — correcto | 4 subtemas distintos, hallazgos pasados explícitamente, 0 vacíos | — |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En `Subagent.run`, ¿qué línea impone el aislamiento del contexto?
+
+`messages = [{"role": "user", "content": task}]`. Cada ejecución parte de una lista que solo contiene la tarea. No se copia nada de la conversación del coordinador.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué `Coordinator._delegate` captura `SubagentError` en lugar de dejar que se propague?
+
+Para que un fallo se convierta en información estructurada sobre la que el modelo del coordinador pueda razonar (un resultado `is_error` con el fallo, el intento y los resultados parciales), en lugar de interrumpir toda la ejecución o quedar oculto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué habría que cambiar para ejecutar las cuatro búsquedas de forma concurrente?
+
+Ejecutar en un pool de hilos los bloques `tool_use` de una misma respuesta del coordinador, como hace el Ejemplo 4 del TS 1.1 con las herramientas. Conservar los resultados en el orden de las llamadas y devolverlos en un único mensaje de usuario. El TS 1.3 desarrolla la creación de subagentes en paralelo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="implementation"}
+:::

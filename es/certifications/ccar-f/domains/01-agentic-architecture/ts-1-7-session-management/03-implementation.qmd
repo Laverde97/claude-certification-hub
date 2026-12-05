@@ -1,0 +1,114 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 1.7 · Sesiones con nombre, hashes del contenido, un aviso de cambios, un resumen estructurado y una regla de estrategia, todo sin conexión"
+description: "Modelo didáctico en Python de la reanudación de sesiones y la obsolescencia: reanudar por nombre, informar a una sesión reanudada de los archivos cambiados, empezar de nuevo con un resumen estructurado y elegir una estrategia, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Base | `SessionStore` del TS 1.3 (`ts_1_3/subagents.py`), extendido con nombres y hashes del contenido |
+| Datos | Tres instantáneas sintéticas de un repositorio (`ts_1_7/data/workspace.json`): día 1, día 2 con un cambio y día 2 tras una refactorización |
+| Pruebas | `uv run pytest tests/unit/test_ts17_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_7.ex1_named_resume
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+`sessions.py` es un **modelo didáctico**, no Claude Code ni el Agent SDK. Los nombres, los hashes, el aviso de cambios y el resumen son estructuras simples que vuelven ejecutables las ideas. Las pruebas demuestran la estructura: un nombre reanuda la misma sesión, un nombre desconocido falla, un archivo cambiado se detecta por su hash, una relectura elimina la obsolescencia y una sesión nueva no arrastra resultados de herramienta. El umbral del 50 % es un **supuesto didáctico**, no una regla de la guía.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: sessions.py (el módulo compartido)
+
+{{< include /_generated/code/ccar_f/ts_1_7/sessions.md >}}
+:::
+
+## Ejemplo 1 — reanudar por nombre y bifurcar {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex1_named_resume.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex1_named_resume.md >}}
+
+**Qué observar:**
+
+- Reanudar por nombre devuelve `session-1`, la misma sesión (`same session: True`), con los `5` mensajes: el primer mensaje, tres lecturas de archivos y el hallazgo.
+- Los archivos ya leídos, `api/middleware.py`, `auth/login.py` y `auth/session.py`, están en el historial: reanudar restaura los resultados de herramienta.
+- El nombre mal escrito `auth-tll-investigation` provoca un error que lista los nombres conocidos; nada empieza en silencio. Es el comportamiento del modelo, no una afirmación sobre la CLI.
+- La bifurcación, `session-2`, es una copia independiente con los mismos `5` mensajes (las bifurcaciones se enseñan en el TS 1.3).
+
+## Ejemplo 2 — reanudar e informar {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex2_inform_changes.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex2_inform_changes.md >}}
+
+**Qué observar:**
+
+- Los hashes dan la comprobación de obsolescencia: `auth/session.py` está `changed`; los otros dos archivos leídos no.
+- Reanudada tal cual, la sesión citaría `TOKEN_TTL = 3600`, el valor antiguo.
+- Tras el aviso, la sesión relee `1` archivo en lugar de los `5` del repositorio, cita `TOKEN_TTL = 900` y nada está obsoleto.
+- La relectura es dirigida: los archivos que no leyó, y los que no cambiaron, no se tocan.
+
+## Ejemplo 3 — empezar de nuevo con un resumen {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex3_fresh_with_summary.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex3_fresh_with_summary.md >}}
+
+**Qué observar:**
+
+- Tras la refactorización, `3/3` de los archivos leídos están obsoletos, y la regla responde `start fresh with a structured summary`.
+- La sesión nueva `session-2` empieza con `1` mensaje y arrastra `0` resultados de herramienta obsoletos.
+- El resumen conserva el hallazgo sobre `TOKEN_TTL` y `refresh()` como texto con el prefijo `Hypothesis: `, por verificar, y nada del contenido de los archivos.
+- La sesión anterior habría arrastrado `3` resultados de herramienta obsoletos.
+
+## Ejemplo 4 — elegir la estrategia {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_7/ex4_choose_strategy.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_7/ex4_choose_strategy.md >}}
+
+**Qué observar:**
+
+- Nada cambió: `0/3` obsoletos, `resume as is`. Un archivo cambió: `1/3`, `resume and inform about changed files`. Refactorización grande: `3/3`, `start fresh with a structured summary`.
+- Una tarea sin relación es `start fresh` sea cual sea la obsolescencia, porque el contexto anterior es ruido.
+- La regla es `more than 50%` de los archivos leídos obsoletos. Es un supuesto didáctico; si lo cambias, el caso intermedio puede moverse.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 2, ¿por qué la sesión relee un archivo y no cinco?
+
+Los hashes muestran que solo `auth/session.py` difiere de lo que leyó la sesión, y el aviso lo nombra. La sesión había leído tres archivos, y el repositorio tiene cinco.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Cómo probarías que no queda ningún resultado obsoleto después del aviso?
+
+Relee los archivos nombrados y luego verifica que la comprobación de obsolescencia no devuelva nada, como imprime el Ejemplo 2 (`stale after re-read: none`).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué no te dicen estos ejemplos?
+
+Cómo se comporta la CLI o el SDK reales en cada caso, ni con qué frecuencia una sesión real actuaría con resultados obsoletos. `sessions.py` es un modelo didáctico y el umbral es un supuesto.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="implementation"}
+:::

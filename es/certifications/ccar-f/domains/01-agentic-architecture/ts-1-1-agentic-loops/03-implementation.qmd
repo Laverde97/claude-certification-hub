@@ -1,0 +1,206 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 1.1 · Cinco ejemplos progresivos, todos ejecutables sin conexión"
+description: "Cinco implementaciones progresivas de un bucle agéntico en Python: bucle mínimo, varias herramientas y llamadas paralelas, manejo de errores y motivos de parada, un bucle con forma de producción y antipatrones frente al bucle correcto."
+body-classes: cch-unit
+---
+
+## Preparación y reproducibilidad {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10 o superior; el modo simulado usa solo la biblioteca estándar |
+| SDK opcional (solo modo real) | `anthropic==2.14.0` (PyPI, verificado el 2026-11-25); fijado en `shared/code/requirements-live.txt` |
+| Id de modelo usado en las solicitudes | `claude-opus-5-5` (la página oficial de modelos recomienda Claude Opus 5.5 como punto de partida) |
+| Datos | Sintéticos: una tienda ficticia de equipo de montaña, *Brisa Outdoor Co.* (`data/store.json`) |
+| Pruebas | `uv run pytest tests/unit/test_ts11_code.py tests/unit/test_ts11_unit.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_1.ex1_basic_loop      # modo simulado: sin conexión, gratuito, determinista
+```
+
+Los bloques de **salida esperada** de esta página no están escritos a mano: la construcción del sitio ejecuta cada ejemplo e inserta su salida real. El código, sus comentarios y sus mensajes están en inglés, idénticos en ambas versiones del sitio; las explicaciones de esta página los comentan en español.
+
+::: {.callout-warning}
+## El modo real hace llamadas facturadas a la API
+
+Todos los ejemplos aceptan `--live`, que sustituye el cliente simulado por `anthropic.Anthropic()` y usa tus propias credenciales. Este proyecto nunca ejecuta el modo real. Si lo usas, guarda tu clave en un archivo `.env` local excluido de Git, y espera una redacción distinta, porque los modelos reales no siguen un guion.
+:::
+
+### El cliente simulado {#mock}
+
+`mock_client.py` devuelve objetos con los mismos nombres de atributo que el `Message` del SDK: `stop_reason`, y bloques `content` con `type`, `id`, `name`, `input` y `text`. Las pruebas validan cada respuesta programada contra `anthropic.types.Message` del SDK real. El cliente simulado además **impone las reglas principales del contrato de herramientas**. Cada `tool_use` debe responderse con exactamente un `tool_result` con el mismo id en el siguiente turno de usuario, con los resultados primero. Los resultados no pueden responder a ids nunca solicitados, y el contenido no puede estar vacío. Como la API, antes combina los turnos consecutivos del mismo rol. Así, un bucle incorrecto produce el mismo tipo de error que devuelve la API real (HTTP 400). Es un subconjunto didáctico de la validación de la API, no una reimplementación completa. Lo único programado son las *decisiones* del modelo; el bucle que las rodea es código real.
+
+::: {.callout-note collapse="true"}
+## Código: mock_client.py
+
+{{< include /_generated/code/ccar_f/ts_1_1/mock_client.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código: tools.py (definiciones e implementaciones de herramientas)
+
+{{< include /_generated/code/ccar_f/ts_1_1/tools.md >}}
+:::
+
+## Ejemplo 1 — el bucle mínimo {#ex1}
+
+**Objetivo:** el bucle correcto más pequeño posible, con una herramienta (habilidad S1). Todo el control de flujo lo decide `stop_reason`.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex1_basic_loop.md >}}
+
+::: {.callout-tip}
+## Predice antes de seguir leyendo
+
+¿Cuántas veces se llamará al modelo y qué contendrá el historial cuando el bucle termine? Anota tu respuesta y compárala después con la ejecución.
+:::
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex1_basic_loop.md >}}
+
+**Cómo colaboran los componentes:**
+
+- `messages` es el historial de la conversación. Empieza con la pregunta del usuario y crece dos turnos por iteración.
+- El turno del asistente se agrega **antes** de ramificar, exactamente como se recibió. Así se conservan los bloques `tool_use` a los que debe referirse el siguiente `tool_result`.
+- Con `"tool_use"`, se ejecuta cada bloque `tool_use` y todos los resultados vuelven en **un** mensaje de usuario con el `tool_use_id` correspondiente.
+- Con `"end_turn"`, el bucle devuelve la respuesta. Cualquier otro valor lanza un error en lugar de adivinar. Los Ejemplos 3 y 4 gestionan esos valores correctamente.
+
+```{mermaid}
+%%| fig-cap: "El Ejemplo 1 como secuencia: dos llamadas al modelo y una llamada a herramienta."
+sequenceDiagram
+  participant U as Cliente
+  participant App as run_agent
+  participant M as Modelo (simulado)
+  participant T as get_order_status
+  U->>App: ¿Dónde está mi pedido BR-1042?
+  App->>M: messages = [user]
+  M-->>App: stop_reason=tool_use · toolu_01
+  App->>T: order_id=BR-1042
+  T-->>App: enviado, envío SH-5501
+  App->>M: messages = [user, assistant, user(tool_result toolu_01)]
+  M-->>App: stop_reason=end_turn · texto final
+  App-->>U: Tu pedido BR-1042 ya se envió
+```
+
+## Ejemplo 2 — varias herramientas y llamadas paralelas {#ex2}
+
+**Objetivo:** un **registro** de herramientas en lugar de una cadena if/elif, llamadas **paralelas** respondidas en un solo mensaje y un caso visible de secuenciación **dirigida por el modelo** (habilidad S2, conocimientos K2 y K3).
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex2_multi_tool.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex2_multi_tool.md >}}
+
+**Qué observar:**
+
+- **El turno 1** contiene un preámbulo *y* una llamada a herramienta. Un bucle que tratara el texto como respuesta final se detendría aquí (ver el Ejemplo 5).
+- **El turno 2** contiene dos llamadas independientes. Ambos resultados vuelven en un único mensaje de usuario, en el orden de las llamadas, y el cliente simulado lo comprueba.
+- **El turno 2** también incluye un bloque `thinking`, como pueden hacer los modelos actuales. El bucle lo reenvía sin cambios porque agrega `response.content` completo.
+- **El turno 3** depende de los datos. El modelo rastrea solo el pedido que tiene envío. Aquí el guion representa una decisión que un modelo real toma a partir de los resultados; ningún código del bucle elige la herramienta. Esto es decisión dirigida por el modelo.
+
+## Ejemplo 3 — errores y todos los stop_reason {#ex3}
+
+**Objetivo:** que los fallos de las herramientas se conviertan en información para el modelo en lugar de interrumpir la ejecución, y que cada `stop_reason` tenga una rama deliberada.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex3_error_handling.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex3_error_handling.md >}}
+
+**Decisiones de diseño explicadas:**
+
+| Situación | Tratamiento | Por qué |
+|---|---|---|
+| Fallo de negocio o de validación (pedido inexistente) | `tool_result` con `is_error: true` y un mensaje accionable | El modelo puede explicar el problema o pedir un id corregido |
+| Fallo transitorio (timeout) | `is_error: true` más la indicación de que reintentar puede funcionar | El modelo decide si reintentar, y aquí lo hace |
+| Excepción inesperada | Mensaje `is_error` genérico, sin detalles internos | Nunca interrumpir la ejecución ni filtrar trazas de pila al contexto |
+| Nombre de herramienta desconocido | Resultado con `is_error` | Cada `tool_use` sigue necesitando un `tool_result` |
+| `max_tokens` con un `tool_use` incompleto como último bloque | No ejecutarlo nunca; no agregar el turno truncado; reintentar la misma solicitud duplicando el límite, hasta un tope | Es el remedio documentado para un `tool_use` truncado; el tope es una salvaguarda |
+| `max_tokens` con texto truncado | Devolver el texto parcial marcado como `truncated` (quien llama puede pedir al modelo que continúe) | Reintentar a ciegas repetiría el costo; decide quien llama |
+| `refusal`, `model_context_window_exceeded` | Devolver un estado explícito | Reenviar sin cambios no los resuelve; quien llama los informa o aplica una política alternativa |
+
+## Ejemplo 4 — un bucle con forma de producción {#ex4}
+
+**Objetivo:** el mismo bucle con las propiedades que necesita un servicio en producción. La terminación sigue viniendo **solo** de `end_turn`, y las salvaguardas terminan las ejecuciones fallidas con un **estado explícito**.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex4_production_loop.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex4_production_loop.md >}}
+
+**Arquitectura de `AgentLoop`:**
+
+| Componente | Responsabilidad |
+|---|---|
+| `client` y `clock` inyectados | El bucle puede probarse con el cliente simulado y un reloj falso, y ejecutarse con el SDK real sin cambios. Excepción: el timeout por herramienta usa tiempo real, porque las herramientas se ejecutan en hilos, así que sus pruebas usan esperas reales breves |
+| Catálogo (*registry*) de `Tool` | Mantiene cada esquema junto a su implementación; los nombres desconocidos producen resultados con `is_error` |
+| `_run_tools` | Ejecuta las llamadas paralelas de forma concurrente con un único plazo compartido; una llamada que sigue en curso al vencer el plazo recibe un resultado con `is_error` y el bucle no la espera; los resultados conservan el orden de las llamadas |
+| `LoopBudget` | Límites de llamadas al modelo, tokens de entrada, tokens de salida y tiempo, comprobados **antes** de cada nueva llamada, más un tope de fallos consecutivos de una misma herramienta. Para acotar una sola llamada lenta al modelo, configura también el timeout de solicitud del SDK |
+| `LoopResult` | Estado, motivo, contadores, transcripción y traza; quien llama nunca interpreta texto para saber qué ocurrió |
+| `on_event` / `trace` | Eventos estructurados para registro, métricas y depuración |
+
+El escenario desbocado simula un modelo que vuelve a consultar una y otra vez el mismo pedido. Tras cuatro llamadas al modelo, la salvaguarda se activa antes de hacer una quinta, y la ejecución termina como `needs_human`, conservando la transcripción para quien tome el relevo. No devuelve una respuesta a medias como si estuviera completa.
+
+## Ejemplo 5 — incorrecto frente a correcto {#ex5}
+
+**Objetivo:** mostrar los tres antipatrones de terminación que nombra la guía (habilidad S3) fallando sobre la **misma** ejecución programada, junto al bucle correcto.
+
+{{< include /_generated/code/ccar_f/ts_1_1/ex5_antipatterns.md >}}
+
+::: {.callout-tip}
+## Predice antes de seguir leyendo
+
+Para cada bucle A–C, ¿en qué llamada al modelo se detendrá y qué devolverá? Solo entonces lee la ejecución.
+:::
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_1/ex5_antipatterns.md >}}
+
+| Bucle | Regla de parada | Qué falló en la ejecución |
+|---|---|---|
+| A — buscar palabras en el texto | Se detiene si el texto contiene «done», «finished» o «complete» | El modelo dijo «Done with the first lookup» a mitad de la tarea; el bucle se detuvo tras 2 de 4 llamadas y dejó un `tool_use` sin responder |
+| B — texto equivale a final | Se detiene en la primera respuesta con texto | Se detuvo en el preámbulo «Let me check your orders.» tras 1 llamada |
+| C — límite como regla de parada | Ejecuta 2 iteraciones y devuelve el último texto | Devolvió una frase parcial y engañosa como si fuera la respuesta. Subir el límite no lo corrige: cualquier número fijo es demasiado corto para alguna tarea o, al alcanzarse, devuelve texto a mitad de tarea como si fuera la respuesta |
+| D — correcto | Continúa con `tool_use` y se detiene con `end_turn` | Terminó tras 4 llamadas con la respuesta correcta |
+
+## Alternativa actual del SDK: el tool runner {#tool-runner}
+
+*Práctica actual del producto, fuera del foco del examen.* La documentación vigente recomienda el **tool runner** del SDK para la mayoría de las aplicaciones: `client.beta.messages.tool_runner(...)` con el decorador `@beta_tool`, todavía en **beta**. Ejecuta este bucle por ti ([Tool runner](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner); [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consultados el 2026-11-25). La documentación reserva el bucle manual para los casos que necesitan control personalizado, como la aprobación humana, el registro personalizado o la ejecución condicional. La opción `max_iterations` del runner es una **salvaguarda**, no una regla de terminación, en el sentido de esta unidad. Incluso con un runner, necesitas el modelo mental de esta unidad para configurarlo, depurarlo y razonar sobre su comportamiento, y ese modelo mental es lo que evalúa el examen.
+
+## Cómo se prueban los ejemplos {#tests}
+
+`tests/unit/test_ts11_code.py` comprueba:
+
+- **La fidelidad al SDK.** Cada respuesta programada valida como `anthropic.types.Message`; cada `stop_reason` pertenece al tipo `StopReason` del SDK; las claves de `tool_result` pertenecen a `ToolResultBlockParam`.
+- **El contrato.** Se rechazan resultados faltantes, duplicados o mal colocados, ids desconocidos y contenido vacío, y los turnos consecutivos del mismo rol se combinan como en la API (`test_consecutive_user_turns_are_merged_like_the_api`).
+- **El comportamiento de cada ejemplo**, incluidos el emparejamiento de llamadas paralelas, la conservación de bloques `thinking`, el reintento por `max_tokens`, los motivos de parada terminales, las salvaguardas de presupuesto, tiempo y timeout de herramientas, y la comparación de antipatrones.
+- **El determinismo.** Cada ejemplo produce la misma salida dos veces.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué el Ejemplo 1 agrega el turno del asistente antes de comprobar stop_reason?
+
+Para que el historial contenga siempre el turno del modelo tal como se recibió, ocurra lo que ocurra después. La siguiente solicitud necesita los bloques `tool_use` a los que se refieren los `tool_result`, y el turno final también forma parte de la transcripción.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 3, ¿por qué *no* se agrega el turno truncado antes de reintentar?
+
+Su último bloque es un `tool_use` incompleto. Agregarlo introduciría una llamada inválida en el historial, y ejecutarlo podría lanzar una acción con argumentos incompletos. En su lugar, se reintenta la misma solicitud con más espacio de salida.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué devuelve AgentLoop.run cuando se agota el presupuesto de llamadas, y por qué no el último texto?
+
+`LoopResult(status="needs_human", text=None, …)`, conservando la transcripción. Devolver el último texto presentaría trabajo sin terminar como respuesta y ocultaría el fallo a quien llama.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="implementation"}
+:::

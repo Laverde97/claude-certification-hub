@@ -1,0 +1,121 @@
+---
+title: "2 · Límites: renombrar, dividir y revisar el prompt"
+subtitle: "TS 2.1 · Eliminar el solapamiento funcional, dar un contrato a cada herramienta y evitar que el prompt del sistema prevalezca sobre las descripciones"
+description: "Renombrar una herramienta y reescribir su descripción, dividir una herramienta genérica en herramientas con un propósito concreto y contratos de entrada y de salida, prompts del sistema sensibles a palabras clave, cómo revisar un prompt, compensaciones y una autoevaluación."
+body-classes: cch-unit
+---
+
+## Renombrar y reescribir {#rename}
+
+El primer arreglo para el solapamiento es el más barato. En el ejemplo de la guía, `analyze_content` se renombra `extract_web_results` y recibe una descripción sobre páginas web. Cambian dos cosas a la vez, y ambas importan:
+
+- **El nombre** ahora dice qué hace la herramienta y sobre qué: resultados, de la web. Un modelo que lee la lista de herramientas ve un propósito donde veía un verbo sin objeto.
+- **La descripción** dice qué recibe (una URL http(s)), qué devuelve (texto principal, cifras, título y fecha), cuándo usarla («para páginas de la web; para un documento que el usuario adjuntó, usa una herramienta de documentos») y qué hace ante un fallo. La frase de límite es lo que hace que la siguiente solicitud sobre un informe adjunto se mantenga lejos de ella.
+
+El Ejemplo 2 compara tres versiones del conjunto de herramientas de investigación con las mismas seis solicitudes. La versión 0 tiene las dos herramientas genéricas. La versión 1 renombra solo `analyze_content`: ahora `3` de las seis solicitudes se enrutan bien, ninguna se enruta mal y `3` siguen ambiguas. Las solicitudes web quedan limpias. De las cuatro solicitudes de documentos, una se enruta bien y tres siguen empatadas, porque `analyze_document` sigue teniendo una descripción para tres trabajos distintos, y algunas de sus palabras (como *figures*) aparecen también en la descripción de la herramienta web.
+
+Es un resultado realista. Renombrar elimina el solapamiento donde lo había; no vuelve específica una herramienta genérica. Y una descripción reescrita puede introducir palabras compartidas nuevas, por lo que la comprobación siempre es volver a ejecutar las solicitudes.
+
+**Cuándo renombrar no es la respuesta.** Si dos herramientas realmente hacen el mismo trabajo, ninguna redacción las separa: fusiónalas. Si una herramienta cubre ambos trabajos, la pregunta es la de la sección siguiente.
+
+## Dividir una herramienta genérica {#split}
+
+`analyze_document` en la versión 1 es una herramienta genérica: una entrada (`document_id`, más una `task` de texto libre) y una descripción que tiene que cubrir cada trabajo. El arreglo de la guía es dividirla en **herramientas con un propósito concreto y contratos de entrada y de salida definidos**: `extract_data_points`, `summarize_content` y `verify_claim_against_source`.
+
+Un **contrato** es la forma definida de lo que una herramienta acepta y devuelve. La división da a cada una el suyo:
+
+| Herramienta | Contrato de entrada | Contrato de salida |
+|---|---|---|
+| `extract_data_points` | `document_id`; lista opcional de etiquetas | Valores, cada uno con su etiqueta, unidad y página; «no encontrado» para una etiqueta ausente |
+| `summarize_content` | `document_id`; `length` es short, medium o long | Un resumen de los puntos principales |
+| `verify_claim_against_source` | `claim` (una frase) y `document_id`, ambos obligatorios | supported, contradicted o not found, con el pasaje que decide |
+
+Lo que se gana con la división:
+
+- **Cada descripción dice una sola cosa.** El modelo selecciona por propósito, y en la versión 2 las seis solicitudes se enrutan bien en el Ejemplo 2 (`correct: 6, WRONG: 0, ambiguous: 0`).
+- **Las llamadas se pueden comprobar.** La herramienta genérica acepta `{"document_id": "d1"}` sin tarea y nadie puede saber qué se quiso decir; `verify_claim_against_source` rechaza esa misma llamada (`missing required field 'claim'`), y `summarize_content` rechaza `length='tiny'`. Las llamadas inválidas fallan en la interfaz, donde el error es claro, en lugar de dentro de un resultado vago.
+- **Los resultados son predecibles aguas abajo.** El código que consume un veredicto puede confiar en uno de tres valores. Con una sola herramienta genérica, cada trabajo devuelve una forma distinta y el consumidor tiene que adivinar.
+
+Lo que cuesta la división:
+
+- **Más herramientas entre las que elegir.** Cada herramienta agregada es una descripción más que el modelo pondera en cada solicitud. Tres herramientas bien separadas son mejores que una que hace tres trabajos, y cien no son mejores que diez. Cuántas herramientas darle a cada agente es el TS 2.3.
+- **Más definiciones que mantener**, cuidando que no vuelvan a solaparse. Ejecuta la verificación de solapamiento al agregar una herramienta.
+
+**Cuándo no dividir.** Una herramienta cuyas variantes comparten un contrato (una entrada, una salida, un propósito, con un parámetro que elige entre casos cercanos) no necesita dividirse. Las señales de que toca dividir son: la descripción necesita un «o» para cubrir sus trabajos, las salidas difieren en forma, o el código que invoca la herramienta pasa un argumento de texto libre que nombra la operación real.
+
+```{mermaid}
+%%| fig-cap: "Qué cambiar cuando dos herramientas se confunden."
+flowchart TD
+  P["La selección entre dos herramientas es poco confiable"] --> Q1{"¿Hacen el mismo trabajo?"}
+  Q1 -- "sí" --> M["Fusionarlas en una herramienta"]
+  Q1 -- "no" --> Q2{"¿A alguna descripción le falta un límite,<br/>un formato de entrada o un ejemplo?"}
+  Q2 -- "sí" --> W["Reescribir las descripciones"]
+  Q2 -- "no" --> Q3{"¿Una herramienta cubre varios trabajos<br/>con entradas o salidas distintas?"}
+  Q3 -- "sí" --> S["Dividirla en herramientas con un propósito concreto y contratos"]
+  Q3 -- "no" --> Q4{"¿Un nombre genérico oculta la diferencia?"}
+  Q4 -- "sí" --> R["Renombrar y reescribir"]
+  Q4 -- "no" --> Y["Revisar el prompt del sistema en busca de reglas por palabras clave"]
+```
+
+## Prompts del sistema que prevalecen sobre las descripciones {#system-prompt}
+
+El prompt del sistema se lee junto con las definiciones de herramientas, y las instrucciones que contiene pesan. Una línea bienintencionada puede por lo tanto deshacer descripciones escritas con cuidado. La advertencia de la guía trata de las **instrucciones sensibles a palabras clave**: una instrucción que se apoya en una palabra, y así ata esa palabra a una herramienta sea cual sea el propósito de la solicitud.
+
+El Ejemplo 3 usa el conjunto de herramientas dividido, que enruta bien las seis solicitudes solo con sus descripciones. Luego se agrega al prompt del sistema esta línea: «Whenever the user mentions a source or a report, verify it with `verify_claim_against_source`.» El resultado es `correct: 4, WRONG: 2`. La solicitud de extraer cifras de ingresos del «quarterly report» y la de condensar el «market study report» contienen ambas la palabra *report*, así que ambas son arrastradas a la herramienta de verificación, aunque ninguna es una verificación. Las dos solicitudes que realmente son verificaciones ya iban bien.
+
+El patrón es el mismo en otros entornos. «Cuando el usuario mencione pruebas, ejecuta la suite de pruebas» se activa también con «redacta un plan de pruebas» y con «explica por qué esta prueba es inestable». «Si el mensaje contiene *reembolso*, llama a `process_refund`» se activa con «¿cuál es su política de reembolsos?». La regla se escribió pensando en una solicitud; la palabra aparece en muchas.
+
+El motivo es el mismo por el que importan las descripciones: el modelo lee todo el contexto, y una instrucción explícita que nombra una herramienta y una palabra desencadenante es una señal fuerte. En el enrutador didáctico, una regla que se activa suma una bonificación grande a su herramienta (el tamaño es un supuesto del modelo); en el uso real, la fuerza depende del modelo, de la redacción y del contexto, y no puede predecirse solo con la regla. Lo que sí puedes hacer es probar.
+
+## Revisión del prompt del sistema {#prompt-review}
+
+Trata toda instrucción que nombra una herramienta como código que necesita una prueba:
+
+1. **Enumera las instrucciones que nombran una herramienta o que se activan con una palabra.** Busca en el prompt nombres de herramientas, «siempre», «cuando», «si el usuario menciona».
+2. **Para cada una, escribe las palabras desencadenantes y luego solicitudes realistas que las contengan pero pertenezcan a otras herramientas.** Incluye solicitudes que solo mencionan la palabra («¿cuál es su política de reembolsos?»).
+3. **Ejecútalas** (el Ejemplo 3 lo hace con `audit_rule`, que enumera las solicitudes en las que se activa una regla aunque pertenezcan a otra herramienta) y lee las elecciones.
+4. **Reescribe en torno a la intención, o elimina.** El mismo ejemplo con una línea basada en la intención, «When the user asks whether a specific statement is supported by a document, use `verify_claim_against_source`», da `correct: 6` y ninguna asociación no deseada. Si las descripciones ya cubren el caso, la mejor línea es ninguna línea.
+5. **Mantenlo en el lugar correcto.** Para qué sirve una herramienta pertenece a su descripción. Un prompt del sistema puede enunciar flujo de trabajo y política; no debería duplicar ni contradecir las descripciones. Si una regla debe cumplirse siempre (nunca un reembolso antes de la verificación), eso es imposición en código ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd)), no una palabra clave en un prompt.
+
+También ocurre lo contrario: un prompt del sistema que agrega claridad que las descripciones no pueden contener, como el orden en que un equipo suele usar sus herramientas. Eso está bien cuando describe una intención y no se apoya en una palabra suelta.
+
+## Costos y beneficios {#trade-offs}
+
+| | Reescribir descripciones | Renombrar | Dividir | Regla en el prompt |
+|---|---|---|---|---|
+| Esfuerzo | Bajo | Bajo | Medio: herramientas, esquemas y pruebas nuevos | Bajo |
+| Qué arregla | Límite, formato o ejemplos ausentes | Un nombre genérico que oculta la diferencia | Una herramienta con varios trabajos y formas | Nada que las descripciones no puedan ya decir |
+| Riesgo | Prompts más largos; palabras compartidas nuevas | El código que invoca la herramienta y los registros que usan el nombre antiguo | Más herramientas entre las que elegir | Asociaciones por palabras clave que prevalecen sobre las descripciones |
+| Verificar con | Solicitudes realistas y la verificación de solapamiento | Lo mismo | Comprobaciones de contrato y solicitudes realistas | Una auditoría del prompt con solicitudes que mencionan la palabra |
+
+## Ideas equivocadas frecuentes {#misconceptions-boundaries}
+
+- **«Renombrar es cosmético».** Un nombre es parte de lo que lee el modelo. `extract_web_results` lleva un propósito que `analyze_content` no lleva.
+- **«Dividir siempre ayuda».** Ayuda cuando una herramienta sirve a varios contratos. Dividir una herramienta cuyas variantes comparten contrato solo agrega herramientas entre las que elegir.
+- **«Más palabras desencadenantes hacen más segura una regla».** Amplían el conjunto de solicitudes que la activan.
+- **«El prompt del sistema es el lugar más seguro para el enrutamiento».** Es el lugar donde una palabra suelta puede prevalecer sobre todas las descripciones. El enrutamiento pertenece a las descripciones; las reglas estrictas, al código.
+
+## Comprueba lo que entendiste {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un prompt del sistema dice «si el mensaje menciona una factura, llama a `get_invoice`». Nombra una solicitud que enrutaría mal y reescribe la línea.
+
+«¿Por qué la plantilla de la factura muestra el logo antiguo?» o «Redacta un recordatorio para los clientes con una factura vencida» mencionan una factura y ninguna necesita `get_invoice`. Una reescritura en torno a la intención: «Cuando el usuario pida ver o recuperar una factura concreta, usa `get_invoice`.» Mejor aún, si la descripción de `get_invoice` ya lo dice, elimina la línea. Luego prueba la nueva redacción con solicitudes que mencionen la palabra pero quieran otra cosa.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué la regla por palabra clave envía «pull the revenue figures from the quarterly report» a la herramienta de verificación?
+
+La regla se activa con la palabra *report* y suma una bonificación fuerte a `verify_claim_against_source`, que supera a las descripciones. La solicitud es una extracción; solo contiene la palabra.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Cuándo no dividirías una herramienta?
+
+Cuando sus variantes comparten un contrato de entrada y de salida y un propósito, y un parámetro elige entre casos cercanos. Dividir solo agregaría herramientas entre las que el modelo debe elegir.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex2).
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="boundaries"}
+:::

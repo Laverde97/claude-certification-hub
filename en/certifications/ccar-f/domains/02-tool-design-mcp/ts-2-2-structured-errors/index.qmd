@@ -1,0 +1,79 @@
+---
+title: "TS 2.2 · Useful error results from MCP tools"
+subtitle: "Failures an agent can act on"
+description: "Learning unit for CCAR-F task statement 2.2: the MCP isError flag, error categories, retryable and non-retryable failures, customer-safe explanations for business rules, local recovery with partial results, valid empty results versus access failures, code, exercises and ten practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 2 · 18 %]{.cch-pill} [Guide v1.1, p. 10]{.cch-pill} [≈ 2.3 hours]{.cch-pill} [Builds on TS 2.1]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+A tool will fail sooner or later: a service times out, an argument is malformed, a policy says no, a caller is not allowed to see a record. What the agent does next depends almost entirely on what the failure **says**. The model cannot look at your logs or your stack trace; it has the text of the result.
+
+- **A uniform "Operation failed" removes every decision.** The agent cannot tell a timeout (worth repeating) from a refund-limit rule (never worth repeating) or from a missing permission (a person must act). It either retries everything or gives up on everything, and both are wrong most of the time.
+- **A rule is not an outage, and the customer deserves to hear which one it was.** "Please try again later" after a refund was refused by policy is wrong and misleading. A business-rule failure needs a safe explanation the agent can pass on.
+- **"Nothing found" and "could not look" look the same unless you design them apart.** An agent that reads an access failure as an empty result tells a customer that they have no orders, or tells a researcher that no sources exist.
+
+This unit is about the **response** of an MCP tool: its category, its retry flag, its description, its customer-safe wording, what it carries when only part of the work succeeded, and how it keeps empty results apart from failures. How the interface is described for selection is [TS 2.1](../ts-2-1-tool-interfaces/index.qmd). What a coordinator does with errors that reach it is [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) and, in depth, TS 5.3 (in preparation); here you meet only the shape of what a subagent hands up.
+
+::: {.callout-note}
+## Guide wording and current documentation
+
+The **MCP specification** (version 2026-07-28, consulted 2026-11-28) separates two kinds of failure: *protocol errors* are JSON-RPC errors (an unknown tool, a malformed request), while a tool that was reached and failed while running reports it in its normal result with `isError: true`. The Messages API has the matching `is_error: true` on a `tool_result` block.
+
+The specification does **not** define `errorCategory`, `isRetryable`, `retriable` or a customer-facing message. Those fields are an **application-level convention taught by the exam guide** (guide §6, TS 2.2, p. 10). This unit teaches them as the exam expects, and labels them as convention every time. Note also that the guide spells the retry flag two ways (`isRetryable`, and `retriable: false` for business rules); in your own server, pick one name and use it everywhere.
+
+The **mock server and agent policy** in this unit are teaching models. They show why structured metadata changes decisions; they are not how Claude decides, and they do not call any real service.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-2.2"}
+1. Explain how a tool reports a failure with `isError`, and distinguish protocol errors from tool execution errors.
+2. Classify a failure as transient, validation, business or permission, and say which of them is worth retrying.
+3. Explain why a uniform error response prevents recovery decisions, and design a structured one with a category, a retry flag and a description.
+4. Write a customer-safe explanation for a business-rule failure, marked as non-retryable.
+5. Design what a subagent propagates when local recovery is not enough: the failure, the partial results and what was attempted.
+6. Keep a valid empty result apart from an access failure, and explain what goes wrong when they are confused.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| The agentic loop and the `tool_result` block, including `is_error` | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd) |
+| Subagent local recovery and propagation to a coordinator (the other side of this unit) | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) |
+| How tools are described and told apart | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Python 3.10+ and basic JSON | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and four skills for TS 2.2 (guide p. 10), paraphrased here.
+
+| ID | Requirement (paraphrased from the guide) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | How a failed tool execution is signalled to the agent with MCP's error flag. | [The isError flag](01-error-responses.qmd#iserror) | 2 | Basic 1 | 90 |
+| K2 | Telling apart failures caused by timing or availability, by bad input, by a business policy and by missing access. | [The four categories](01-error-responses.qmd#categories) | 1, 2 | Basic 1, Intermediate 1 | 91, 98 |
+| K3 | Why one generic failure message for every cause leaves the agent unable to choose a recovery. | [Why uniform errors fail](01-error-responses.qmd#uniform-errors) | 1 | Basic 2 | 92 |
+| K4 | Which failures are worth repeating, and how telling the agent so avoids pointless repeats. | [Retryability](01-error-responses.qmd#retryability) | 1, 2 | Basic 2, Intermediate 1 | 91, 96 |
+| S1 | Attach to each failure a category, a yes/no retry flag and a plain-language description the agent can act on. | [The metadata](01-error-responses.qmd#metadata) | 2 | Intermediate 1 | 96, 99 |
+| S2 | Flag rule-based refusals as not worth repeating and supply wording the agent can safely pass on to the customer. | [Business rules](01-error-responses.qmd#business-errors) | 1, 2 | Intermediate 2 | 93 |
+| S3 | Let a subagent absorb short-lived failures itself and pass up only what it could not fix, with the work completed and the attempts made. | [Local recovery](02-recovery-and-empty.qmd#local-recovery) | 3 | Advanced 1 | 94 |
+| S4 | Telling a lookup that could not be performed, which calls for a retry decision, from one that ran and found nothing, which is a valid answer. | [Empty or failed?](02-recovery-and-empty.qmd#empty-vs-failure) | 4 | Intermediate 3 | 95, 97 |
+{.cch-ks-table}
+
+The guide's S1 names transient, validation and permission as category values; this unit also uses `business` as a fourth value, because K2 lists business errors as a kind of their own. That choice belongs to the unit, not to the guide's wording.
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.2"}
+1. [Structured error responses](01-error-responses.qmd)
+2. [Local recovery, partial results and empty results](02-recovery-and-empty.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::

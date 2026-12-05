@@ -1,0 +1,164 @@
+---
+title: "1 · Ámbitos y configuración"
+subtitle: "TS 2.4 · Ámbito de proyecto y de usuario, .mcp.json compartido, servidores personales, expansión de variables de entorno y cómo mantener los secretos fuera del archivo"
+description: "Dónde se configura un servidor MCP y a quién alcanza, cómo compartir servidores mediante un .mcp.json de proyecto, cómo mantener servidores personales y experimentales en el ámbito de usuario, cómo la expansión ${VAR} aporta las credenciales, una revisión automática de secretos literales y el equivalente en el SDK."
+body-classes: cch-unit
+---
+
+## Dónde se configura un servidor {#scopes}
+
+La entrada de un servidor MCP dice cómo iniciarlo, o dónde alcanzarlo, y la configuración en la que vive decide **quién lo recibe**. La guía enseña dos lugares (guía §6, TS 2.4, p. 11):
+
+| Ámbito (*scope*) | Archivo | Alcanza a | Úsalo para |
+|---|---|---|---|
+| **Proyecto** | `.mcp.json` en la raíz del repositorio | Todos los que trabajan en el repositorio, porque el archivo se sube junto con él | Herramientas compartidas del equipo: el rastreador de incidencias, la búsqueda en la documentación, un servidor de estado de despliegues |
+| **Usuario** | `~/.claude.json` | A la única persona dueña del archivo, en todos sus proyectos | Servidores personales o experimentales: una base de datos de pruebas, un servidor que estás evaluando |
+
+*Etiqueta: guide-backed. Ubicaciones de archivos y la opción `--scope`: docs-backed, [Claude Code MCP](https://code.claude.com/docs/en/mcp), consultada el 2026-11-28.*
+
+La pregunta que conviene hacerse es **¿quién debe tener este servidor, y debe viajar con el repositorio?** Si todos los colaboradores lo necesitan para que el trabajo salga bien, pertenece al proyecto. Si es tuyo, o es un experimento que nadie más ha aceptado, pertenece al usuario.
+
+De ahí se siguen dos consecuencias, y el código de la unidad muestra ambas (Ejemplo 1):
+
+- Un archivo de proyecto **se revisa como código**, porque se sube al repositorio. Un cambio en él pasa por un *pull request*, así que el equipo ve cómo se agrega un servidor.
+- Un archivo de usuario **no es visible para el equipo**. Eso es lo que se busca en un experimento, y un riesgo si el servidor es algo de lo que depende el equipo: un colega que no lo tenga verá que el agente se comporta distinto que contigo y no sabrá por qué.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** dos ámbitos, proyecto (`.mcp.json`) y usuario (`~/.claude.json`). Responde en esos términos.
+
+**En la documentación actual** un servidor puede agregarse también en un tercer ámbito, *local*, que es el **predeterminado** de `claude mcp add`: solo lo ves tú y solo en el proyecto actual, y se guarda en `~/.claude.json` bajo la ruta de ese proyecto. La opción es `claude mcp add --scope local|project|user` seguida del nombre del servidor y de cómo iniciarlo o alcanzarlo. Trata *local* como un refinamiento del lado personal: no se comparte. (Consultada el 2026-11-28; discrepancia X-16.)
+
+El resolvedor del código modela los dos ámbitos de la guía. **Cuando el mismo nombre de servidor aparece en ambos, gana la entrada del proyecto y la del usuario se informa como tapada (*shadowed*).** Esto coincide con el orden documentado (local, luego proyecto, luego usuario, con los servidores de plugins y los conectores de claude.ai después): se usa la **entrada completa** de la fuente ganadora y los campos **no se combinan**, así que una entrada personal no puede agregar un encabezado a la del equipo. Claude Code además **avisa** (en `claude mcp list` y en `/mcp`) cuando un mismo nombre tiene destinos distintos en varios ámbitos. Aun así, evita reutilizar un nombre entre ámbitos en lugar de apoyarte en el orden.
+:::
+
+## Compartir servidores con el equipo: .mcp.json {#project-config}
+
+La habilidad es configurar **los servidores MCP compartidos en el `.mcp.json` del proyecto**, con el token de autenticación expandido desde el entorno (guía §6, TS 2.4, p. 11). El archivo guarda una entrada por servidor bajo `mcpServers`. Un servidor se inicia con un `command` y `args`, o se alcanza con una `url`:
+
+```json
+{
+  "mcpServers": {
+    "issues": {
+      "type": "http",
+      "url": "https://issues.example.org/mcp",
+      "headers": { "Authorization": "Bearer ${ISSUES_TOKEN}" }
+    },
+    "docs": {
+      "command": "docs-server",
+      "args": ["--root", "${DOCS_ROOT:-./docs}"],
+      "env": { "DOCS_API_KEY": "${DOCS_API_KEY}" }
+    }
+  }
+}
+```
+
+*Etiqueta: ilustración original, con la forma de archivo que describe la documentación. Los servidores y los hosts son ficticios.*
+
+Qué hace buena a una entrada de proyecto:
+
+1. **La necesita el equipo, no una persona.** Un archivo compartido lleno de preferencias de un solo desarrollador es ruido para todos los demás.
+2. **No nombra ninguna credencial.** El token es una referencia; cada desarrollador (y cada trabajo de CI) aporta el suyo.
+3. **Sus valores por defecto son seguros para todos.** `${DOCS_ROOT:-./docs}` funciona en un clon nuevo sin configuración. Un valor por defecto que apunte a un recurso de producción no pertenece a un archivo subido al repositorio.
+4. **Sus herramientas justifican el espacio.** Un servidor del archivo compartido se carga para todo el equipo, así que un servidor con cuarenta herramientas que nadie usa es un costo que paga cada persona. El [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many) explica por qué una lista larga de herramientas perjudica.
+
+**Aprobación.** Un archivo de proyecto puede traerle un servidor nuevo a un colega que solo bajó los últimos cambios. Por eso las sesiones interactivas de Claude Code **piden aprobación** antes de usar un servidor de ámbito de proyecto. En las ejecuciones no interactivas (`claude -p`) y en las del Agent SDK, los servidores de proyecto **se cargan sin preguntar** salvo que algo más los bloquee. (Docs-backed, consultada el 2026-11-28; `needs_approval` del código reproduce la regla.) La consecuencia para un *pipeline* es que el pull request revisado es el control, porque nadie recibirá una pregunta en ejecución.
+
+## Servidores personales y experimentales {#user-config}
+
+La otra habilidad es la imagen especular: **configurar los servidores personales o experimentales en el ámbito de usuario**, en `~/.claude.json` (guía §6, TS 2.4, p. 11). Una base de datos de pruebas que consultas mientras depuras, un servidor que pruebas durante una semana, uno apuntado a un entorno de pruebas que solo usas tú: ninguno debería aparecer en un archivo que recibe cada colega.
+
+Una buena prueba es preguntarse qué pasa si el servidor falla o desaparece.
+
+| Si la entrada está… | …y el servidor falla | Resultado |
+|---|---|---|
+| En el archivo del proyecto | Se afecta la sesión de todos los colaboradores, y la solución es un pull request | Un experimento roto se vuelve un problema del equipo |
+| En el archivo del usuario | Solo te afecta a ti, y la solución es una edición local | El costo se queda con quien decidió asumirlo |
+
+Cuando un experimento funciona, **promuévelo**: pasa la entrada a `.mcp.json` mediante un pull request, reemplaza la credencial personal por una referencia `${VAR}` y comprueba que los valores por defecto sean seguros para todos.
+
+**Antipatrón: reutilizar un nombre.** El Ejemplo 1 define un servidor `issues` en el archivo del proyecto (el rastreador del equipo) y otro `issues` en el archivo del usuario (un entorno de pruebas personal). El resolvedor conserva la entrada del proyecto e informa `shadowed=['user']`; es un modelo del orden documentado, sin combinar campos. En Claude Code la variante personal tampoco se usa, y la documentación indica que aparece un aviso en `claude mcp list` y `/mcp`, pero nadie mira ahí hasta que una sesión se comporta mal. Ambas entradas son válidas, y eso es lo que confunde. Dale a un servidor personal su propio nombre (`issues-sandbox`) para que ambos puedan existir y ninguno tape al otro.
+
+## Expansión de variables de entorno {#env-expansion}
+
+`.mcp.json` admite la **expansión de variables de entorno**, de modo que un valor se aporta cuando se usa el servidor y no vive en el archivo (guía §6, TS 2.4, p. 11). La sintaxis documentada es `${VAR}` y `${VAR:-default}`, y la expansión se aplica en `command`, `args`, `env`, `url` y `headers` (docs-backed, consultada el 2026-11-28).
+
+| Escrito en el archivo | Entorno | Resultado |
+|---|---|---|
+| `Bearer ${ISSUES_TOKEN}` | `ISSUES_TOKEN` está definida | `Bearer ` seguido del valor |
+| `${DOCS_ROOT:-./docs}` | `DOCS_ROOT` no está definida | `./docs` |
+| `${DOCS_ROOT:-./docs}` | `DOCS_ROOT` está definida | el valor de la variable |
+| `${DOCS_API_KEY}` | sin definir, sin valor por defecto | no hay nada que poner ahí |
+
+La primera fila es el patrón de las credenciales: el archivo dice **qué variable**, el entorno dice **qué valor**. La tercera muestra la segunda razón para expandir variables: no los secretos, sino los valores que difieren entre máquinas (una ruta, una región), con un valor por defecto que sirve para la mayoría.
+
+El Ejemplo 1 resuelve los archivos de proyecto y de usuario contra un entorno falso que solo tiene `ISSUES_TOKEN`. `${DOCS_ROOT:-./docs}` se vuelve `./docs`; el servidor `docs`, que necesita `${DOCS_API_KEY}` sin valor por defecto, se informa como **no disponible** (`{'docs': ['DOCS_API_KEY']}`). **Es una decisión didáctica deliberadamente más estricta.** Según la documentación actual, una variable sin definir y sin valor por defecto produce un **aviso**, y el servidor se carga igualmente con el texto `${DOCS_API_KEY}` sin expandir, de modo que arranca y luego falla al autenticarse, lo que puede ser más difícil de rastrear que una negativa. El modelo se niega para que el fallo se vea en la salida. Cuando el servidor de un compañero «no funciona», la primera comprobación es si la variable está definida en el entorno que *lanza* la sesión y si se mostró algún aviso.
+
+De dónde salen las variables es asunto del despliegue: el perfil de la terminal de un desarrollador, un gestor de secretos, las variables protegidas de un trabajo de CI. La configuración solo las nombra.
+
+## Mantener los secretos fuera del archivo {#secrets}
+
+La razón de la expansión es que **`.mcp.json` se sube al repositorio**. Un token escrito en él queda en el historial del repositorio mientras este exista, y borrar la línea después no lo quita de los commits anteriores. Una fuga de este tipo suele ser una comodidad: alguien pega el token «solo para probar» y se olvida.
+
+Una revisión automática (*lint*, un análisis automático de reglas simples) atrapa el error antes de subirlo. El Ejemplo 2 lee un archivo de proyecto e informa un hallazgo por cada uno de estos casos:
+
+- un **campo con aspecto de secreto** (un nombre que contiene `token`, `secret`, `password`, `api key` o `authorization`) en `env` o `headers` cuyo valor no es una referencia `${...}`;
+- un **argumento** como `--api-key=...` con un valor literal;
+- **credenciales incrustadas en una URL** (`user:***@host`).
+
+El archivo con fugas del ejemplo produce cuatro hallazgos, y el archivo corregido no produce ninguno. La revisión también señala una referencia cuyo **valor por defecto** es un literal en un campo con aspecto de secreto (`${API_KEY:-dev-key}`), porque el valor por defecto es el secreto disfrazado. Queda un hueco conocido: solo revisa los nombres de campo y las formas de argumento que conoce. Dos detalles son deliberados. La revisión **no imprime el valor literal** que encontró, porque un registro que repite un secreto lo ha filtrado por segunda vez. Y revisa el *nombre* del campo, así que dejará pasar un secreto guardado bajo un nombre inocente (`"X-Custom": "abc123"`). Un lint es una red con agujeros, no una garantía; combínalo con los demás controles:
+
+| Control | Qué atrapa |
+|---|---|
+| La revisión automática, en un *hook* previo al commit o en CI | El literal evidente en un campo con aspecto de secreto |
+| El escaneo de secretos del servicio que aloja el repositorio | Formas conocidas de token, incluidas las que la regla de nombres del lint no ve |
+| Revisar como código los cambios en `.mcp.json` | Un servidor nuevo, un host nuevo, un `command` ampliado |
+| Revocar un token que se subió | **La única solución real una vez que un secreto está en el historial**; asúmelo comprometido |
+
+*Etiqueta: original. El lint es un modelo didáctico; no es una función del producto.*
+
+## La misma idea en el Agent SDK {#sdk-config}
+
+Un agente construido con el Agent SDK declara sus servidores mediante la opción **`mcp_servers`**, y preaprueba sus herramientas con **`allowed_tools`**, usando el patrón de nombres `mcp__<server>__<tool>` (docs-backed, [Agent SDK MCP](https://code.claude.com/docs/en/agent-sdk/mcp), consultada el 2026-11-28). Un patrón como `mcp__issues__*` preaprueba todas las herramientas del servidor `issues`, de modo que esas llamadas se ejecutan sin pedir permiso. **No** oculta ni bloquea nada: una herramienta que no está en la lista pasa a `permission_mode` o a `can_use_tool`, así que `allowed_tools` no es una restricción. Restringir lo que un agente puede tener corresponde a la definición del agente (`tools` y `disallowedTools`), como explica el [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#sdk-config) (discrepancia X-11). Las mismas dos disciplinas valen en código: tomar las credenciales del entorno y no de literales en el código fuente, y dar las herramientas de un servidor solo a los agentes que las necesitan.
+
+*Esta unidad muestra solo los nombres de las opciones y no ejecuta ninguna llamada al SDK: nada aquí usa un cliente real.*
+
+## Conceptos erróneos frecuentes {#misconceptions-config}
+
+- **«Un servidor personal es privado porque está en mi archivo de usuario, así que puedo poner el token en él».** El archivo no se sube, lo cual es mejor, pero el hábito se transfiere: cuando la entrada se promueve a `.mcp.json`, el literal se va con ella. Usa `${VAR}` desde el principio.
+- **«El ámbito de proyecto significa que todos los agentes de la máquina lo tienen».** Significa que lo recibe todo el que trabaja en *este repositorio*.
+- **«Un valor por defecto vuelve opcional el secreto».** Un valor por defecto es para valores que es seguro adivinar (una ruta, una región). `${TOKEN:-changeme}` ocultaría la credencial ausente tras un valor verosímil.
+- **«Si el lint pasa, el archivo es seguro».** Solo revisa los nombres de campo y las formas que conoce.
+- **«Quitar el token en un commit posterior arregla la fuga».** El commit anterior sigue guardándolo. Revócalo.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Una desarrolladora evalúa durante una semana un servidor de búsqueda de código y quiere tenerlo en sus sesiones de Claude Code. ¿Dónde va la entrada y qué pasa si la evaluación resulta bien?
+
+En el ámbito de usuario, en su propia configuración: nadie más aceptó el servidor, y un fallo debe costarle solo a ella. Si el equipo decide adoptarlo, la entrada se **promueve** al `.mcp.json` del proyecto mediante un pull request, con toda credencial convertida en una referencia `${VAR}` y los valores por defecto revisados en cuanto a seguridad.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un pull request agrega `"env": { "REPORTS_API_KEY": "${REPORTS_API_KEY:-dev-key}" }` a `.mcp.json`. ¿Se maneja bien la credencial?
+
+No. La referencia es correcta, pero el **valor por defecto** le da a la clave un valor de respaldo verosímil, así que una variable ausente deja de verse como un problema y podría llamarse a un servicio real con una clave desechable compartida. Quita el valor por defecto de las credenciales; conserva los valores por defecto para datos inofensivos, como las rutas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Una compañera dice que el rastreador te funciona a ti y a ella no, aunque comparten el mismo `.mcp.json`. Enumera qué revisarías, en orden.
+
+Primero, si la variable que la entrada referencia está definida en el entorno que lanzó **su** sesión (una variable exportada en el perfil de una terminal no es visible para un programa iniciado desde un lanzador). Segundo, si alguna de las dos tiene un servidor de ámbito de usuario con el mismo nombre que cambie qué entrada se usa. Tercero, si se rechazó la aprobación interactiva del servidor del proyecto. Una diferencia entre dos personas con el mismo archivo subido casi siempre es de entorno o de configuración de usuario.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un trabajo de CI ejecuta el agente de forma no interactiva y carga el `.mcp.json` del repositorio. ¿Quién aprobó los servidores?
+
+A nadie se le preguntó: en `claude -p` y en las ejecuciones del Agent SDK, los servidores de proyecto se cargan sin aviso salvo que estén bloqueados. El control está antes, en la **revisión del pull request** que cambió `.mcp.json`, y por eso los cambios en ese archivo merecen el mismo escrutinio que los cambios en la definición de un pipeline.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="scopes-and-configuration"}
+:::

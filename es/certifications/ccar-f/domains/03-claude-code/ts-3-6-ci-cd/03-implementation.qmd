@@ -1,0 +1,142 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 3.6 · Un ejecutor simulado de claude -p, un pipeline de hallazgos, eliminación de duplicados entre commits, autorrevisión frente a una instancia independiente y generación de pruebas con contexto, todo sin conexión"
+description: "Modelo didáctico en Python de Claude Code en CI/CD: una ejecución interactiva que se cuelga frente a una ejecución en modo de impresión con llamadas denegadas y códigos de salida, hallazgos comprobados por esquema convertidos en cargas útiles de comentarios en línea, tres estrategias contra comentarios duplicados entre commits, autorrevisión frente a una instancia independiente y generación de pruebas con pruebas existentes y estándares, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (*pull request*, esquema y estándares inventados), `runner.py` (el ejecutor simulado), `findings.py` (validación y cargas útiles de comentarios), `dedupe.py` (tres *commits* y tres estrategias), `isolation.py` (defectos, revisores, generación de pruebas) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa *shell*, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts36_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_6.ex1_runner
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no Claude Code, ni un sistema de CI, ni un modelo de cómo Claude revisa código. Términos usados abajo: un *pipeline* es la cadena automatizada de pasos que compila, prueba y publica el código; un *pull request* es la propuesta de cambio que se revisa antes de fusionarla; el *modo de impresión* (*print mode*) es `claude -p`, que se ejecuta sin una persona; *`structured_output`* es el campo que lleva la salida validada por esquema; una *instancia de revisión independiente* es una sesión aparte que no escribió el código; los *hallazgos previos* son los hallazgos de la revisión anterior pasados a una ejecución posterior. Los comportamientos documentados que reproduce son pocos: una ejecución `-p` no espera una confirmación, una llamada que necesita aprobación se deniega en una ejecución `-p` en modo Manual salvo que un *hook* la apruebe, `dontAsk` deniega toda llamada que preguntaría, una herramienta nombrada en `--allowedTools` no necesita aprobación, el código de salida 0 significa éxito, `structured_output` está ausente cuando no hay salida válida y `--bare` omite CLAUDE.md. **Decisiones didácticas que no son afirmaciones sobre el producto:** el trabajo de tres pasos y cuáles necesitan aprobación; el tiempo límite de 360 segundos; el código de salida 1 para un fallo y 0 para una ejecución que terminó con denegaciones; el esquema de hallazgos y la carga útil; los tres *commits*, las huellas y la política de publicación; y, como **supuesto ilustrativo**, los supuestos compartidos, los siete defectos y la regla de que un revisor que comparte contexto excusa lo que sus supuestos justifican. Los escenarios de prueba candidatos y su clasificación también son decisiones didácticas.
+
+Las pruebas demuestran estructura: la ejecución que se cuelga y la que termina, las denegaciones bajo cada configuración, los errores de esquema y el `structured_output` ausente, las cargas útiles y la línea de resumen, los conteos de duplicados de las tres estrategias, los hallazgos de los tres revisores, los conteos de la generación de pruebas y las afirmaciones que hacen las soluciones de los ejercicios. **No** demuestran que Claude real se comporte así, que alguna cifra refleje un *pipeline* real ni que la revisión independiente encuentre más defectos en la práctica.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (pull request, esquema y estándares inventados)
+
+{{< include /_generated/code/ccar_f/ts_3_6/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: runner.py (el ejecutor simulado)
+
+{{< include /_generated/code/ccar_f/ts_3_6/runner.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: findings.py (validación y cargas útiles de comentarios)
+
+{{< include /_generated/code/ccar_f/ts_3_6/findings.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: dedupe.py (tres commits y tres estrategias)
+
+{{< include /_generated/code/ccar_f/ts_3_6/dedupe.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: isolation.py (defectos, revisores, generación de pruebas)
+
+{{< include /_generated/code/ccar_f/ts_3_6/isolation.md >}}
+:::
+
+## Ejemplo 1 — una ejecución interactiva se cuelga, una ejecución `-p` termina {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex1_runner.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex1_runner.md >}}
+
+**Qué observar:**
+
+- La única diferencia entre las dos primeras ejecuciones es que hay una persona en la terminal. Sin ella, la ejecución se detiene en la primera aprobación y el tiempo límite la mata; su código de salida no existe.
+- En modo Manual, `-p` nunca espera. Deniega lo que nadie aprobó y termina con código de salida 0, sin haber hecho nada útil. Eso es una decisión didáctica sobre el código de salida; la lección es leer el resultado.
+- Nombrar la herramienta de comentarios en línea en `--allowedTools` deja pasar esa única llamada mientras la ejecución de pruebas sigue denegada. Un *hook* que apruebe ambas deja pasar todo.
+- `dontAsk` deniega las dos llamadas que preguntarían, y la ejecución igualmente termina.
+- Un paso que falla con un error da un código de salida distinto de cero y un estado de fallo.
+
+## Ejemplo 2 — de los hallazgos a los comentarios en línea {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex2_findings.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex2_findings.md >}}
+
+**Qué observar:**
+
+- `structured_output` aparece solo cuando los hallazgos producidos se validan. Con una severidad incorrecta y una línea ausente hay dos errores de esquema, y el campo está ausente.
+- La prosa nunca se convierte en hallazgos: el tercer caso termina igual, y el texto de `result` se imprime solo para mostrar que no se analiza.
+- El hallazgo de la línea 2 es válido pero no está en una línea cambiada, así que va al resumen. Las cargas útiles llevan `side`, `path`, `line` y `body`.
+- El campo de costo del JSON es un número inventado que representa una estimación del lado del cliente.
+
+## Ejemplo 3 — duplicados entre commits {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex3_dedupe.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex3_dedupe.md >}}
+
+**Qué observar:**
+
+- La estrategia A publica nueve comentarios en línea, cuatro de ellos repitiendo un problema ya comentado.
+- La estrategia B elimina tres duplicados y deja uno: `export-null` pasó de la línea 6 a la línea 9, así que una comprobación por ruta y línea ve un lugar nuevo.
+- La estrategia C publica cinco comentarios, ninguno repetido. Cuatro problemas abiertos se informan como aún sin atender y se convierten en líneas de resumen, no en comentarios en línea nuevos.
+- Con hallazgos previos, el propio informe del revisor distingue `new` de `unaddressed`. El último bloque de la salida, el mismo *commit* sin hallazgos previos, muestra todos los hallazgos como `new`, porque el revisor no puede distinguirlos.
+
+## Ejemplo 4 — revisión independiente y generación de pruebas {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_6/ex4_isolation.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_6/ex4_isolation.md >}}
+
+**Qué observar:**
+
+- La autorrevisión encuentra tres de siete: los dos descuidos simples y el requisito del tiquete. Pasa por alto todo defecto enraizado en un supuesto que comparte. Este es el **supuesto ilustrativo**, no una medición.
+- La instancia independiente con solo el *diff* encuentra seis, y pasa por alto lo único que estaba solo en el tiquete. Con el tiquete en el *prompt* encuentra los siete. La independencia no elimina la necesidad de pasar contexto.
+- Las pruebas existentes eliminan cuatro duplicados y ningún escenario valioso; los estándares eliminan los tres candidatos de poco valor y las preparaciones hechas a mano.
+- Con `--bare`, los estándares no llegan a la ejecución a menos que se pasen en el *prompt*.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1 la ejecución `-p` sin nada aprobado termina con código de salida 0. Un compañero dice «entonces el trabajo está sano». ¿Qué le dices?
+
+El código dice que, en este modelo, el proceso terminó sin un error. No dice si el trabajo se hizo: se denegaron dos llamadas, así que no se ejecutaron pruebas y no se publicó nada. Un trabajo sano es aquel cuyo resultado muestra que se publicaron los comentarios o que llegó un `structured_output` válido. La elección del código de salida es una decisión didáctica; la documentación enuncia solo que 0 es éxito y uno distinto de cero, fallo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 3, la estrategia B tiene solo un duplicado. ¿Es suficiente?
+
+Es mejor que A y esconde la debilidad: funciona hasta que un *push* mueve el código, y los *push* que agregan líneas encima de un problema abierto son comunes. Cada problema que se mueve es un comentario repetido, y quienes los leen dejan de confiar en el revisor. El número de línea es una posición, no una identidad; un id estable cuesta un campo del esquema.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. En el Ejemplo 4 la instancia independiente con solo el *diff* encuentra seis defectos de siete. ¿Muestra eso que la revisión independiente es mejor?
+
+Muestra lo que el modelo se construyó para mostrar, y nada más. Las cifras se siguen de la regla de que un revisor que comparte contexto excusa lo que sus supuestos justifican, que es un supuesto ilustrativo. No se mide la tasa de ningún revisor real. Lo que se traslada es el mecanismo y la regla práctica: una instancia aparte revisa sin las razones del autor, y hay que darle el requisito de forma explícita.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="implementation"}
+:::

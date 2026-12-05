@@ -1,0 +1,124 @@
+---
+title: "4 · Production engineering"
+subtitle: "TS 1.1 · Safeguards, trade-offs, anti-patterns, common errors and debugging"
+description: "Running agentic loops in production: operational safeguards that complement stop_reason, trade-offs, anti-patterns, common errors, a debugging playbook and real-world applications."
+body-classes: cch-unit
+---
+
+*Scope note: this page is production engineering that complements the exam's focus. The exam tests the termination logic and its anti-patterns (TS 1.1, S3). Safeguard sizing, metrics and tool-granularity choices are complementary material; TS 2.1 and 2.3 cover tool design in depth.*
+
+## Operational safeguards {#safeguards}
+
+A correct loop ends when the model returns `end_turn`. A **production** loop also needs protection against the cases where that never happens, or happens too late: a model that keeps re-checking the same fact, a tool that hangs, a conversation that grows without bound.
+
+| Safeguard | Protects against | Typical design |
+|---|---|---|
+| Model-call budget | Runaway loops; unbounded cost | Ceiling well above the longest healthy run (for example, 3–5× the p95 of observed iterations) |
+| Token or cost budget | Long contexts, verbose tools, cost spikes | Accumulate `usage.output_tokens` (and input tokens) per run |
+| Wall-clock limit | User-facing latency; stuck runs | Per run, sized to the product's latency promise |
+| Failure cap per tool | A model retrying a broken tool indefinitely | Escalate after N consecutive `is_error` results from the same tool (the docs advise limiting retries) |
+| Per-tool timeout | Hung dependencies | One shared deadline per batch of parallel calls; return `is_error` on timeout and do not wait for the hung call |
+
+A related control is not a limit and is therefore listed separately: an **approval gate** (*deterministic gate*) requires confirmation, or a verified prerequisite, before specific tools run. Irreversible or financial actions need one. That is the subject of [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates) and [1.5](../ts-1-5-agent-sdk-hooks/index.qmd).
+
+When a safeguard trips:
+
+1. **Stop spending.** Check the budgets before each new call.
+2. **Report an explicit status.** For example `needs_human` or `budget_exhausted`, never "completed".
+3. **Keep the transcript and trace** so a human or another process can continue the work.
+4. **Measure it.** Frequent trips are a design signal: unclear tools, missing data, or a task too broad for one loop.
+
+::: {.cch-key}
+**Key idea.** Safeguards and termination answer different questions. `end_turn` answers "is the task done?" A budget answers "should we keep paying to find out?" Using a budget as the answer to the first question is the anti-pattern the exam tests. Having budgets is simply good engineering.
+:::
+
+## Trade-offs {#trade-offs}
+
+| Decision | Option A | Option B | Guidance |
+|---|---|---|---|
+| Autonomy | Model-driven loop | Fixed workflow | Model-driven when the path depends on findings; fixed when the order must be guaranteed (see [Foundations](01-foundations.qmd#model-driven-vs-workflow)) |
+| Who writes the loop | Manual loop | SDK tool runner (beta) | Current docs recommend the runner for most applications and the manual loop when you need custom control (approvals, custom logging, conditional execution); the exam tests the manual loop's logic |
+| Parallel tool calls | Allow (default) | Restrict | Parallel calls cut latency for independent lookups; restrict only when tools have ordering side effects |
+| Tool granularity | Few broad tools | Many specific tools | Specific, well-described tools improve selection (TS 2.1); too many degrade it (TS 2.3) |
+| History handling | Resend everything | Trim or summarise | Resending is simplest and most faithful; trim only at exchange boundaries when context or cost demands it (TS 5.1) |
+| `max_tokens` | Generous | Tight | Generous limits avoid truncated tool calls; control cost with budgets, not with truncation |
+| Safeguard ceilings | Tight | Loose | Tight ceilings cause false escalations; loose ones waste money. Calibrate from observed runs |
+
+## Anti-patterns {#anti-patterns}
+
+The guide names three termination anti-patterns (TS 1.1, skill S3). Example 5 reproduces each of them.
+
+1. **Scanning the reply for keywords** to decide whether to stop (for example "done", "FINAL ANSWER" or a sign-off phrase). Models phrase things freely and may use those words mid-task.
+2. **Letting a turn counter decide when the task is over.** Tasks need different numbers of steps. A cap cuts long tasks short and returns partial work as if it were complete.
+3. **Treating any reply that contains text as the end of the task.** Responses often contain a preamble together with a `tool_use` block.
+
+Other anti-patterns seen in real systems:
+
+- A **catch-all branch** that treats every non-`end_turn` stop as a tool request, which ends up executing truncated calls after `max_tokens`.
+- **Appending only the text** of the assistant turn and losing `tool_use` (and `thinking`) blocks.
+- **Sending parallel results in separate messages**, or answering only some of the `tool_use` blocks.
+- **Swallowing tool errors** as empty successes, which leads the model to reason from false "no results".
+- **Rebuilding `messages` from scratch** each iteration, so the model never sees its tool results and repeats the same call.
+- **Returning partial text when a safeguard trips** instead of an explicit failure status.
+
+::: {.callout-warning}
+## Do not over-correct
+
+Removing every limit is not the lesson. "No caps at all" is as wrong in production as "a cap instead of `end_turn`". Keep budgets as safeguards with explicit outcomes.
+:::
+
+## Common errors {#common-errors}
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| HTTP 400: tool_use ids without tool_result | A `tool_use` was not answered, or the history was trimmed between a `tool_use` and its result | Answer every `tool_use`; trim whole exchanges; validate before sending |
+| HTTP 400: tool_result blocks must come first | Text placed before the results in the user turn | Put all `tool_result` blocks first, then any text |
+| Fewer parallel calls than expected | Results returned in several separate user messages (accepted, because the API merges them, but discouraged) | Return all results together in one user message |
+| The agent repeats the same tool call | Results never reach the model: `messages` is rebuilt from scratch each iteration | Append the assistant turn and the `tool_result` blocks every iteration |
+| Answers end mid-task ("Let me check…") | Loop stops on text or on phrases | Stop only on `end_turn` |
+| Malformed tool inputs executed | `max_tokens` truncation treated as `tool_use` | Handle `max_tokens` explicitly; never execute truncated calls |
+| Run crashes on the first network error | Tool exceptions propagate out of the loop | Convert exceptions into `is_error` results |
+| The model retries a failing tool again and again | No limit on retries; the error message gives no way forward | Cap consecutive failures per tool and escalate; make error messages actionable |
+| Cost spikes with no answer | No safeguards, or a safeguard that silently returns partial text | Budgets with explicit escalation status |
+
+## Diagnostics and debugging playbook {#diagnostics}
+
+1. **Log one structured event per iteration**: call number, `stop_reason`, tool names and `tool_use_id`s, `is_error` flags, input and output tokens, and elapsed time. Example 4's `trace` is a minimal version.
+2. **Validate the contract before sending.** Check every `tool_use` against its `tool_result`, the ordering, and that results answer only requested ids, as `validate_conversation` does in the mock. It turns production 400s into test failures.
+3. **Reproduce with a scripted client.** Copy the decisions from a failing production trace into a mock script, and you can replay the failure deterministically in a unit test.
+4. **Read the transcript at the failing iteration.** Ask: what did the model see, and what did it not see? Most "the model is confused" problems are missing or misleading context.
+5. **Classify the stop.** Did the run end on `end_turn`, a safeguard, `refusal`, `max_tokens` or an exception? The status in the result should answer this without reading text.
+6. **Track metrics across runs**: iterations per task, safeguard-trip rate, tool error rate, and the share of runs ending in `end_turn`. A drift in these numbers often appears before user complaints do.
+
+## Real-world applications {#applications}
+
+| Exam scenario | Where the loop appears | What this unit prepares |
+|---|---|---|
+| 1 · Customer Support Resolution Agent | Multi-step investigation over customer, order and refund tools | Lifecycle, `is_error` recovery, and safeguards before financial actions |
+| 3 · Multi-Agent Research System | Each subagent runs its own loop over search and analysis tools | History management and error results instead of crashes |
+| 4 · Developer Productivity with Claude | Exploring codebases with Read, Grep, Glob and Bash | Model-driven sequencing; when a fixed sequence is better |
+
+The same loop also underlies the Claude Agent SDK and Claude Code. The harness there manages it for you, and the concepts of this unit explain what it is doing.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A model-call budget trips on a support conversation. What should the loop return, and what should happen next?
+
+An explicit non-success status (for example `needs_human`) with the transcript and trace, never the last assistant text as an answer. The case then goes to a person or a fallback process, and the trip is counted in your metrics.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. How would you choose the value of a model-call ceiling?
+
+From data. Measure iterations per task on healthy runs and set the ceiling well above the long tail (for example, 3–5× the p95). It should almost never trip on a correct run, but should stop a runaway quickly enough to bound cost.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A trace shows the same tool called with identical input ten times. What do you check first?
+
+Whether the results reach the model. Look at the recorded request and check that it contains the assistant turn with the `tool_use` and the user turn with the matching `tool_result`. Missing results, for example a history rebuilt each iteration, are the most common cause.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="production"}
+:::

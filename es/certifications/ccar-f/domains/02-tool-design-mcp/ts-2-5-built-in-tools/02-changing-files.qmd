@@ -1,0 +1,153 @@
+---
+title: "2 · Cambiar archivos: Read, Write, Edit y la alternativa"
+subtitle: "TS 2.5 · Operaciones sobre el archivo completo y dirigidas, por qué Edit necesita un ancla única, la regla de lectura, la alternativa de Read más Write y qué puede salir mal con ella"
+description: "Cómo se diferencian Read, Write y Edit, por qué Edit rechaza un ancla que aparece más de una vez, qué dice la documentación actual sobre cadenas únicas, replace_all y la lectura previa a la edición según el modelo, cómo aplicar con seguridad la alternativa de Read más Write, y una tabla de síntomas de fallo con sus causas y correcciones."
+body-classes: cch-unit
+---
+
+## Read, Write y Edit {#read-write-edit}
+
+Tres herramientas manejan el contenido de los archivos, y se diferencian en **cuánto del archivo reciben como entrada y qué dejan intacto**.
+
+| Herramienta | Recibe | Deja intacto | Úsala cuando |
+|---|---|---|---|
+| **Read** | Una ruta | Todo: no cambia nada | Necesitas el contenido de un archivo en el contexto, completo o en parte |
+| **Write** | Una ruta y el **contenido nuevo completo** | Nada: el archivo se reemplaza por lo que entregas | El archivo es nuevo, o casi todo cambia, o estás aplicando la alternativa |
+| **Edit** | Una ruta, el **texto exacto que debe hallar** y su reemplazo | Cada carácter fuera de la coincidencia | Un cambio pequeño en un lugar que un texto puede fijar |
+
+*Etiqueta: guide-backed (guía §6, TS 2.5, p. 12). La regla del texto único y el comportamiento de Write: docs-backed, [Claude Code tools reference](https://code.claude.com/docs/en/tools-reference), consultada el 2026-11-28.*
+
+El equilibrio es de **costo y riesgo**. Edit envía solo el texto cambiado, así que un cambio de una línea en un archivo de dos mil líneas cuesta unas pocas líneas de contexto y no puede alterar nada más. Write debe reproducir el archivo completo: mucho contexto, y cada línea que reproduces es una línea que podrías equivocar. Write es la herramienta correcta cuando el archivo es nuevo, cuando casi todo cambia de todos modos, o cuando no existe un ancla única. La pregunta 125 te pide enunciar esto.
+
+El Ejemplo 2 empieza con el caso fácil sobre un archivo de ajustes pequeño:
+
+```text
+Edit '[cache]' after a full Read       : {'ok': True, 'replaced': 1}
+```
+
+El encabezado `[cache]` aparece una vez, así que identifica un lugar y el cambio se aplica.
+
+## Por qué Edit necesita un ancla única {#unique-anchor}
+
+Edit tiene que **saber dónde** va el cambio, y la única información que tiene es el texto que le das. Si ese texto aparece dos veces, hay dos lugares candidatos y ninguna forma de elegir uno. En lugar de adivinar, Edit rechaza (la documentación: `old_string` debe aparecer exactamente una vez). El modelo informa el número de coincidencias:
+
+```text
+Edit 'timeout = 30' -> 'timeout = 60'  : {'ok': False, 'error': 'not-unique', 'matches': 3, 'hint': 'add surrounding text to make it unique, or set replace_all'}
+```
+
+*Salida real del Ejemplo 2. El archivo tiene tres secciones, cada una con `timeout = 30`; solo debe cambiar la de la réplica.*
+
+Rechazar es el comportamiento seguro: una herramienta que escogiera «la primera coincidencia» cambiaría el timeout del primario cuando querías el de la réplica, y nada te lo diría. Qué haces después depende de lo que quieras, y el ejemplo de la unidad ejecuta las tres opciones sobre el mismo objetivo:
+
+| Opción | Qué hace | Resultado en el Ejemplo 2 |
+|---|---|---|
+| **Una cadena única más larga** | Anclar en las líneas vecinas: `[replica]` más `timeout = 30` | `['-timeout = 30', '+timeout = 60']`: una línea cambiada |
+| **`replace_all`** | Reemplazar toda aparición | `6 changed lines`: cambiaron las tres secciones, lo cual es incorrecto para este objetivo |
+| **Read + Write** | Leer el archivo completo, cambiarlo en memoria, escribirlo entero | `['-timeout = 30', '+timeout = 60']`: una línea cambiada |
+
+*Salida real del Ejemplo 2. La primera y la segunda fila son opciones documentadas de Edit; `replace_all` es correcto cuando sí quieres cambiar toda aparición (renombrar una variable en todo un archivo).*
+
+### Redacción de la guía y documentación actual: la regla de lectura {#read-rule}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** cuando Edit falla porque el texto no es único, **recurre a Read más Write**. Responde en esos términos.
+
+**En la documentación actual (consultada el 2026-11-28; discrepancia X-15):** Edit necesita que `old_string` aparezca **exactamente una vez**, **salvo que se use una cadena única más larga o `replace_all: true`**, así que esas dos son formas documentadas de lograr que una edición no única funcione sin salir de Edit. **Leer antes de editar siempre se exige para Claude Opus 4.6, Claude Haiku 4.5 y modelos anteriores.** Los modelos más nuevos pueden editar un archivo que no han leído cuando leerlo no requeriría un aviso de permiso y Read está disponible, y **una lectura cortada con un aviso `PARTIAL view` no cuenta**: esos archivos necesitan la lectura en todos los modelos. La documentación no dice nada sobre lecturas deliberadas con desplazamiento o límite. **Write sobrescribe el archivo completo** y sigue la misma regla de lectura para un archivo existente.
+
+Nada de esto contradice a la guía: la alternativa sigue siendo válida en todos los modelos, y un ancla más larga suele ser el cambio más pequeño y seguro. El modelo didáctico usa un **ajuste conservador** (`read_rule="always"`: se necesita un Read completo antes de Edit o Write sobre un archivo existente, y una lectura de las líneas 1 a 4 se trata como parcial y se rechaza para un Write). Esa última parte es un **supuesto didáctico**, no un comportamiento documentado, y todo el ajuste coincide con los modelos documentados más estrictos; no es una afirmación sobre cómo se comporta un modelo dado. La pregunta 129 se basa en el caso de lectura siempre exigida.
+:::
+
+El Ejemplo 2 muestra la regla en acción:
+
+```text
+Edit before any Read (strict model): {'ok': False, 'error': 'read-required', 'hint': 'Read config/service.ini in full before changing it'}
+Write after a partial read: {'ok': False, 'error': 'read-required', ...}
+Write to a NEW file       : {'ok': True, 'lines': 1}
+```
+
+*Salida real abreviada del Ejemplo 2. Un archivo nuevo no tiene nada que leer antes. El rechazo tras leer las líneas 1 a 4 es un supuesto didáctico.*
+
+Un resultado de búsqueda, por inferencia a partir de la regla y no por una afirmación citada de la documentación, **no** es una lectura. Un Grep que devolvió una línea de `routes.py` mostró parte del archivo en el resultado, pero el archivo no se ha leído en el sentido que exige la regla. Léelo (pregunta 129).
+
+## La alternativa Read + Write {#fallback}
+
+La alternativa de la guía para un ancla no única es: **cargar el archivo completo con Read y luego escribir con Write el archivo completo corregido** (guía §6, TS 2.5, p. 12). Funciona en todos los modelos y no necesita ningún ancla. Los pasos:
+
+1. **Lee el archivo completo.** No la primera pantalla, no las líneas alrededor de la coincidencia: todo.
+2. **Haz el cambio en memoria**, tocando solo lo que debe cambiar. En el ejemplo del modelo el archivo se divide en sus secciones, se edita la sección de la réplica y las piezas se unen de nuevo.
+3. **Escribe el resultado completo** de vuelta.
+4. **Comprueba que solo cambiaron las líneas previstas.** El Ejemplo 2 imprime las líneas cambiadas (`['-timeout = 30', '+timeout = 60']`), que es la comprobación: un *diff* (una comparación línea por línea de dos versiones), o `git diff` mediante Bash, muestra una línea quitada y una agregada y nada más.
+
+Su costo es el archivo completo de entrada y el archivo completo de salida, y por eso es una **alternativa**: para un archivo pequeño es barata, para uno grande una ancla única más larga es más barata. Una elección entre ellas:
+
+| Situación | Mejor elección |
+|---|---|
+| Las líneas vecinas hacen único el texto | Edit con la cadena más larga (más pequeño, no puede tocar nada más) |
+| Quieres cambiar toda aparición | Edit con `replace_all` |
+| Las repeticiones son bloques idénticos y ningún texto vecino difiere, o el cambio abarca varios lugares | Read + Write |
+| El archivo es nuevo, o casi nuevo | Write |
+
+### Qué sale mal: un Write tras una lectura parcial {#partial-read}
+
+La alternativa tiene un fallo peligroso, y es silencioso. Write reemplaza el archivo con exactamente lo que recibe. Si el contenido salió de una **lectura parcial**, todo lo no leído se elimina:
+
+```text
+file had 11 lines, now 4: 7 lines silently gone
+```
+
+*Salida real del Ejemplo 2: el modelo leyó las líneas 1 a 4, cambió una y escribió de vuelta esas cuatro líneas.*
+
+Nada en el Write informa de que siete líneas desaparecieron. Los síntomas aparecen después: las pruebas fallan por funciones que no existen, falta una sección de configuración, un diff muestra cientos de líneas borradas. Por eso la regla de lectura exige una lectura completa y por eso el paso 4 comprueba el diff. La pregunta 126 te pide diagnosticar exactamente esto.
+
+## Síntomas de fallo y diagnóstico {#symptoms}
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| Edit rechazado, «aparece N veces» | El ancla no es única | Alárgala con líneas vecinas, usa `replace_all` si se quieren las N, o recurre a Read + Write |
+| Edit rechazado, texto no encontrado | El texto difiere del archivo (espacios en blanco, una línea ya cambiada por una edición anterior) | Lee de nuevo el archivo y copia el texto exactamente |
+| Edit o Write rechazado, lectura requerida | El modelo siempre exige una lectura previa y el archivo no se ha leído completo | Lee el archivo y repite |
+| Cambiaron varios lugares cuando se quería uno | Se usó `replace_all` o una sustitución desde la shell sobre texto repetido | Restaura y luego usa un ancla más larga o Read + Write |
+| El archivo es más corto tras un Write | El contenido salió de una lectura parcial | Restaura desde el control de versiones, rehaz desde una lectura completa |
+| Las pruebas fallan por funciones que faltan tras un Write | Igual que lo anterior | Igual que lo anterior |
+| Una búsqueda no devuelve nada de algo que ves en un archivo | A Glob se le hizo una pregunta de contenido, o el texto se construye en ejecución | Grep del texto, o de un fragmento |
+
+La tabla sirve también como orden de depuración: cuando un cambio sale mal, pregunta primero si la herramienta era la adecuada para la pregunta (página 1), luego si el ancla era única y después si la lectura fue completa.
+
+## Concepciones erróneas frecuentes {#misconceptions-changing}
+
+- **«Un Edit reintentado tendrá éxito.»** El texto es igual de ambiguo la segunda vez. Cambia el ancla o el método.
+- **«Write es la forma segura de editar, porque veo todo lo que escribo.»** Es la forma con más espacio para errores silenciosos, porque hay que reproducir cada línea que no cambia.
+- **«`replace_all` arregla un ancla no única.»** Cambia todas las coincidencias. Arregla el rechazo y rompe el objetivo cuando solo se quería un lugar.
+- **«Una coincidencia de Grep significa que el archivo se ha leído.»** No, a efectos de la regla de lectura.
+- **«La alternativa es la única solución.»** La guía la enseña como la fiable. Una cadena única más larga también está documentada, y suele ser más pequeña.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un agente debe cambiar `LOG_LEVEL = "info"` por `"debug"` en un módulo de ajustes donde la línea aparece una vez. Un colega sugiere Read + Write «por seguridad». ¿Estás de acuerdo?
+
+No. El ancla es única, así que Edit hace todo el trabajo con la entrada más pequeña y no puede alterar ninguna otra línea. Read + Write agrega el archivo completo al contexto y una oportunidad de reproducir algo mal. Reserva la alternativa para cuando no exista un ancla única. Si el modelo en uso siempre exige una lectura previa, un Read del archivo va antes del Edit; eso es la regla de lectura, no una razón para reescribir el archivo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Una sesión con un modelo anterior informa `read-required` cuando el agente llama a Write para reemplazar `schema.sql`, un archivo que solo halló con Grep. Un compañero dice que cambie a Edit. ¿Ayuda?
+
+No. Edit sigue la misma regla de lectura para un archivo existente, así que el rechazo sería el mismo. Un resultado de Grep no es una lectura del archivo. Lee primero el archivo completo y luego aplica el cambio con la herramienta que corresponda (Edit si hay un ancla única, Write si casi todo el archivo cambia).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tras una alternativa, `git diff` muestra 340 líneas borradas y una línea cambiada. ¿Qué pasó y cuál es el primer paso?
+
+El Write se construyó con contenido parcial, así que las líneas que no se leyeron se eliminaron. Restaura el archivo desde el control de versiones antes de hacer cualquier otra cosa y luego rehaz el cambio desde un Read completo. Agrega la comprobación del diff a la rutina para ver la pérdida de inmediato.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un archivo tiene doce bloques idénticos y debes cambiar el tercero. ¿Cuáles son tus opciones y cuál probarías primero?
+
+Primero busca una cadena única más larga: un encabezado, un comentario o una línea vecina que difiera. Si todos los bloques son realmente idénticos con idéntico entorno, no existe ningún ancla, y Read + Write es la vía fiable: lee el archivo completo, cambia el tercer bloque en memoria y escribe el resultado, y luego comprueba el diff. `replace_all` cambiaría los doce.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="changing-files"}
+:::

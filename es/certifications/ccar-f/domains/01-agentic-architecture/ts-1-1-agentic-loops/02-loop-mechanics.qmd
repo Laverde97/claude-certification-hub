@@ -1,0 +1,172 @@
+---
+title: "2 · Mecánica del bucle"
+subtitle: "TS 1.1 · El ciclo de vida, stop_reason, el protocolo de herramientas y el historial de la conversación"
+description: "Cómo funciona un bucle agéntico a nivel de protocolo: ciclo de vida, valores de stop_reason, bloques tool_use y tool_result, llamadas paralelas, historial de la conversación y terminación frente a salvaguardas."
+body-classes: cch-unit
+---
+
+## El ciclo de vida del bucle {#loop-lifecycle}
+
+El ciclo de vida es el primer requisito de conocimiento de la guía (TS 1.1, K1). Una iteración tiene cuatro pasos, y el bucle los repite hasta que el modelo termina su turno.
+
+```{mermaid}
+%%| fig-cap: "El bucle agéntico. El modelo propone; la aplicación ejecuta y decide cómo reaccionar ante cada stop_reason."
+flowchart TD
+  A["Solicitud del usuario"] --> B["Construir la solicitud: system, tools, messages"]
+  B --> C["Llamar a la Messages API"]
+  C --> D{"¿stop_reason?"}
+  D -- "tool_use" --> E["Ejecutar en tu código cada herramienta solicitada"]
+  E --> F["Agregar el turno del asistente y un turno de usuario con todos los bloques tool_result"]
+  F --> C
+  D -- "end_turn" --> G["Devolver la respuesta final"]
+  D -- "cualquier otro" --> H["Gestionar explícitamente: reintentar, escalar o informar"]
+```
+
+1. **Enviar** la conversación hasta el momento, el prompt de sistema y las definiciones de herramientas.
+2. **Inspeccionar** `stop_reason` en la respuesta.
+3. Si es `"tool_use"`, **ejecutar** cada bloque `tool_use` en tu código.
+4. **Devolver** los resultados agregando el turno del asistente y un turno de usuario con los bloques `tool_result`, y volver al paso 1.
+
+Cuando `stop_reason` es `"end_turn"`, el modelo terminó y el bucle devuelve su respuesta.
+
+## Una iteración a nivel de protocolo {#on-the-wire}
+
+La API no guarda estado entre solicitudes. Estas son las formas reales que tu bucle envía y recibe en las dos primeras iteraciones del Ejemplo 1.
+
+**Solicitud 1:** solo la pregunta del usuario y las definiciones de herramientas.
+
+```json
+{
+  "model": "claude-opus-5-5",
+  "max_tokens": 16000,
+  "system": "You are the support assistant of Brisa Outdoor Co. Use tools to answer with real data.",
+  "tools": [{"name": "get_order_status", "description": "Look up one order by its order ID…",
+             "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}},
+                              "required": ["order_id"]}}],
+  "messages": [{"role": "user", "content": "Hi! Where is my order BR-1042?"}]
+}
+```
+
+**Respuesta 1:** el modelo pide una herramienta.
+
+```json
+{
+  "role": "assistant",
+  "stop_reason": "tool_use",
+  "content": [{"type": "tool_use", "id": "toolu_01", "name": "get_order_status",
+               "input": {"order_id": "BR-1042"}}]
+}
+```
+
+**Solicitud 2:** el historial *completo*, más el resultado.
+
+```json
+"messages": [
+  {"role": "user", "content": "Hi! Where is my order BR-1042?"},
+  {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01", "name": "get_order_status",
+                                      "input": {"order_id": "BR-1042"}}]},
+  {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01",
+                                 "content": "{\"status\": \"shipped\", \"shipment_id\": \"SH-5501\", …}"}]}
+]
+```
+
+**Respuesta 2:** `stop_reason: "end_turn"` con el texto final. El bucle termina.
+
+Los mensajes y descripciones de los ejemplos están en inglés, como el código, para que sean idénticos a lo que se ejecuta y se prueba.
+
+## stop_reason: la señal de control {#stop-reasons}
+
+Cada respuesta indica por qué se detuvo el modelo. La guía se centra en dos valores, que son el **núcleo del examen**. La documentación vigente enumera siete ([Handling stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons), consultada el 2026-11-25), y el SDK instalado (`anthropic` 2.14.0) expone el mismo conjunto. Algunos solo se aplican en condiciones concretas, indicadas en la tabla; los otros cinco son complementarios al foco del examen.
+
+| `stop_reason` | Significado | Qué debe hacer el bucle | Fuente |
+|---|---|---|---|
+| `tool_use` | El modelo solicita una o más llamadas a herramientas | Ejecutarlas, agregar los resultados y volver a llamar | Guía (núcleo del examen) |
+| `end_turn` | El modelo terminó su respuesta de forma natural | Devolver la respuesta: terminación normal | Guía (núcleo del examen) |
+| `max_tokens` | La salida alcanzó tu límite `max_tokens` | No ejecutar un `tool_use` posiblemente truncado; reintentar con un límite mayor o escalar | Documentación |
+| `stop_sequence` | El modelo emitió una de tus `stop_sequences` | Solo es relevante si configuraste secuencias de parada | Documentación |
+| `pause_turn` | Un bucle de herramientas **del lado del servidor** alcanzó su límite de iteraciones (solo con herramientas de servidor; las del cliente nunca lo producen) | Reenviar con el contenido pausado agregado y sin un nuevo mensaje de usuario | Documentación |
+| `refusal` | El modelo rechazó la solicitud (se devuelve con HTTP 200, no como error, en los modelos cuyos clasificadores de seguridad pueden intervenir; ver la [documentación sobre rechazos](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)) | No reenviarla sin cambios. Informarlo, o aplicar tu política alternativa; la documentación sugiere leer `stop_details` y reintentar con un modelo alternativo | Documentación |
+| `model_context_window_exceeded` | La generación alcanzó el límite de la ventana de contexto del modelo (modelos Claude 4.5 y posteriores; los anteriores requieren un encabezado beta) | La respuesta es válida pero está truncada: tratarla como incompleta, y reducir o resumir el contexto antes de continuar | Documentación |
+
+::: {.cch-key}
+**Idea clave.** `stop_reason` es una señal estructurada diseñada para el control de flujo. El texto de la respuesta es para las personas. Una respuesta puede contener una frase *y* una solicitud de herramienta a la vez («Déjame comprobarlo.» más `tool_use`), así que la presencia de texto no dice nada sobre si la tarea terminó.
+:::
+
+## El protocolo de herramientas {#tool-protocol}
+
+Un bloque `tool_use` tiene `type`, `id`, `name` e `input`. Se responde con un bloque `tool_result` que tiene `type`, `tool_use_id` (igual al `id`), `content` y, opcionalmente, `is_error: true` cuando la herramienta falló. Las reglas documentadas ([Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls); [Parallel tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use)):
+
+1. Los resultados van en un mensaje **`user`** que **sigue inmediatamente** al turno del asistente que contiene los bloques `tool_use`.
+2. **Cada** `tool_use` necesita un `tool_result`, también las herramientas que fallaron.
+3. En ese mensaje de usuario, los bloques `tool_result` van **primero**. Cualquier texto debe ir después de todos ellos.
+4. Cuando el modelo hace **llamadas paralelas** (varios bloques `tool_use` en una respuesta), se devuelven todos los resultados **juntos en un único mensaje de usuario**, uno por cada `tool_use_id`. La API combinaría dos mensajes de usuario consecutivos en un solo turno ([referencia de la Messages API](https://platform.claude.com/docs/en/api/messages/create), consultada el 2026-11-25), así que dividirlos no se rechaza. Sin embargo, la documentación advierte que enseña al modelo a evitar las llamadas paralelas.
+
+```{mermaid}
+%%| fig-cap: "Llamadas paralelas: un turno del asistente con dos bloques tool_use, respondido por un turno de usuario con dos bloques tool_result."
+sequenceDiagram
+  participant App as Tu aplicación
+  participant API as Messages API
+  participant T as Herramientas
+  App->>API: messages (historial), tools
+  API-->>App: stop_reason=tool_use · tool_use toolu_12 list_orders · tool_use toolu_13 get_order_status
+  par Llamadas independientes
+    App->>T: list_orders(CU-7731)
+    App->>T: get_order_status(BR-1043)
+  end
+  T-->>App: resultados
+  App->>API: historial + turno del asistente + UN turno de usuario con tool_result toolu_12 y toolu_13
+  API-->>App: siguiente decisión
+```
+
+Incumplir las reglas 1–3 produce un error HTTP 400 de la API. El cliente simulado de esta unidad impone esas reglas, y combina los turnos consecutivos del mismo rol como hace la API. Así, un bucle que incumple el contrato falla en los ejemplos con el mismo tipo de error que recibiría en producción.
+
+## Historial de la conversación {#history}
+
+El conocimiento K2 trata de la memoria dentro del bucle: cada resultado de herramienta **se suma al historial de mensajes**, que es como Claude conoce el resultado antes de decidir qué hacer. Los detalles importan:
+
+- **La API no guarda estado.** La lista `messages` que envías *es* la memoria del modelo. Si un resultado no está en ella, el modelo nunca lo vio, y normalmente volverá a pedir la misma herramienta.
+- **Agrega el turno del asistente exactamente como se recibió.** Conserva todos los bloques y su orden: texto, `tool_use` y bloques `thinking`. En Claude Opus 5.5 (el modelo usado aquí) y Haiku 5.5, el razonamiento adaptativo (*adaptive thinking*) está activado por defecto, y las respuestas pueden contener bloques `thinking` (a menudo con el texto vacío, porque por defecto no se muestra). Otros modelos pueden requerir activarlo explícitamente ([documentación de thinking](https://platform.claude.com/docs/en/build-with-claude/thinking), consultada el 2026-11-25). Reenvíalos completos y sin modificar; la documentación lo exige para el turno del asistente que contiene los bloques `tool_use`, y agregar la respuesta completa lo cumple automáticamente. Extraer solo el texto rompe el emparejamiento entre `tool_use` y `tool_result`, y descarta información de la que depende el modelo.
+- **Después agrega un turno de usuario con los resultados.** Eso es lo que permite al modelo incorporar la nueva información.
+- **El historial crece en cada iteración.** Cada llamada reenvía todo, así que los tokens de entrada y la latencia aumentan en tareas largas. Se puede recortar o resumir, pero manteniendo juntos cada `tool_use` y su `tool_result`. La gestión de contextos largos es el tema del TS 5.1.
+
+```python
+messages.append({"role": "assistant", "content": response.content})  # todos los bloques, sin cambios
+messages.append({"role": "user", "content": tool_results})            # un tool_result por cada tool_use
+```
+
+## Terminación normal frente a salvaguardas operativas {#termination}
+
+Dos mecanismos distintos terminan un bucle, y no deben confundirse:
+
+| | Terminación normal | Salvaguarda operativa |
+|---|---|---|
+| Disparador | `stop_reason == "end_turn"` | Se agota un presupuesto: llamadas al modelo, tokens, tiempo o costo |
+| Quién decide | El modelo, que considera que la tarea terminó | Tu infraestructura, que protege costo, latencia y usuarios |
+| Significado | Éxito: la respuesta está lista | Algo va mal: la tarea **no** terminó con normalidad |
+| Qué devuelve el bucle | La respuesta final | Un estado explícito de no éxito (por ejemplo `needs_human`), conservando la transcripción para el traspaso |
+| Con qué frecuencia debería activarse | En cada ejecución sana | Rara vez; si se activa con frecuencia, indica un problema de diseño |
+
+El antipatrón que evalúa el examen es que un **contador de vueltas decida el final** en lugar de `end_turn` (guía, TS 1.1, habilidades). Eso es distinto de tener una salvaguarda. Los sistemas en producción deben tener presupuestos y timeouts. Lo incorrecto es que un límite *sustituya* a `end_turn`, o presentar como respuesta el texto que haya cuando el límite se activa. [Ingeniería para producción](04-production.qmd#safeguards) explica cómo diseñar bien las salvaguardas.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Una respuesta trae un bloque de texto «Déjame comprobarlo.» y un bloque tool_use. ¿Qué hace el bucle?
+
+Mira `stop_reason`, que es `"tool_use"`. Ejecuta la herramienta, agrega el turno del asistente y el resultado, y vuelve a llamar al modelo. El texto es un preámbulo normal, no una respuesta.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El modelo pidió dos herramientas en paralelo. ¿Puedes enviar cada resultado en su propio mensaje de usuario?
+
+Devuelve ambos resultados en el único mensaje de usuario que sigue al turno del asistente, un `tool_result` por cada `tool_use_id`, colocados al principio. La API combinaría dos mensajes de usuario consecutivos, así que no sería un error. Sin embargo, la documentación advierte que repartir los resultados enseña al modelo a dejar de hacer llamadas paralelas, por lo que un solo mensaje es el patrón documentado.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Por qué no basta con agregar al historial solo el texto de la respuesta del asistente?
+
+Porque el siguiente mensaje de usuario contiene bloques `tool_result` que deben referirse a bloques `tool_use` del turno anterior del asistente. Sin ellos la solicitud es inválida, y además el modelo pierde el registro de sus propias acciones. Los modelos actuales también pueden devolver bloques `thinking` que deben reenviarse sin cambios.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="mechanics"}
+:::

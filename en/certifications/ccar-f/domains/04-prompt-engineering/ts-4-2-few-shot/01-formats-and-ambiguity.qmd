@@ -1,0 +1,135 @@
+---
+title: "1 · Formats and ambiguous cases"
+subtitle: "TS 4.2 · Why examples fix the output format, how many and how varied, showing the reasoning for a choice, and generalising against matching"
+description: "Why detailed instructions leave an output format open and worked examples close it, why two to four examples is the working range and what one example or one repeated severity does wrong, how examples that show why one action beats plausible alternatives let a model handle a case that was not listed, and why a list of matched cases fails on a new pattern."
+body-classes: cch-unit
+---
+
+## Why examples fix the format {#consistency}
+
+Suppose a review job tells the model: "Report each finding with its location, the issue, a severity (low, medium, high or critical) and a suggested fix." Every word is clear, and the output still varies: one run writes `path:line | issue | severity | fix`, another writes a sentence ("In the auth module there may be a problem with the comparison"), a third forgets the fix, a fourth calls the severity "serious". The instruction lists the **fields**, but it does not show the **shape**: the order, the separators, how the location is written, what a severity value looks like. A downstream script, a comment poster or a person scanning twenty findings needs the shape to be the same every time (K1, S2, guide p. 17).
+
+*Label: guide-backed for the claim that examples are the most effective technique when detailed instructions alone give inconsistent output. Why it works is an original explanation: an instruction narrows the outputs that satisfy it, but many shapes still satisfy it, while an example is one concrete member of the set that the model can copy.*
+
+Example 1 measures this on a mock reviewer. It has 12 issues and runs 5 times, so 60 findings. A finding **conforms** when it is `path:line | issue | severity: <level> | fix: <text>` with a level from the four allowed values. Without examples, the mock has no preferred shape: a fixed table of eight slots decides the style of each finding, and three of the eight slots happen to be the target (24 of the 60 findings). With examples, the mock reads the **style of each rendered example** and copies it. Both rules are **teaching choices**, not a claim about how a model works.
+
+```text
+== instructions: 'Report each finding with its location, the issue, a severity (low, medium, high or critical) and a suggested fix.'
+== sample of what instructions alone produced (run 0, first four issues)
+  src/orders.py:42 | Total is computed before the discount is applied | severity: medium | fix: Apply the discount first
+  src/auth.py:88 | Password compared with ==, which leaks timing | severity: high | fix: Use a constant-time comparison
+  In src/cache.py there may be a problem: cache key omits the locale. It might be worth a look.
+  In src/report.py there may be a problem: loop re-reads the file on every iteration. It might be worth a look.
+```
+
+*Real output of Example 1 (abridged).* The first two findings are in the target shape and the next two are prose with no line, no severity and no fix. Over the 60 findings, instructions alone conform in 40 %.
+
+What the examples show is the **format**, so each example is a finished finding with all four fields, for a case that is not in the test set. A finding with a location, an issue, a severity and a fix, written once in the shape you want, does more than a paragraph of description of that shape.
+
+| Instructions alone | With examples |
+|---|---|
+| "Give the location, the issue, a severity and a fix" | Three findings in the exact shape, each from a different file |
+| "Use a consistent format" | The same separators, the same field names and the same severity words in every example |
+| "Severity must be one of low, medium, high, critical" | One example per level, so the values are seen and not only named |
+
+## How many examples, and how varied {#how-many}
+
+The guide's range is **two to four** targeted examples. The reason is a trade-off, and Example 1 shows both sides of it.
+
+```text
+== by number of target-format examples (the first k of four, one per severity level, in order low to critical)
+  0 examples: conformance 0.40; severity equal to the issue's 0.68
+  1 example: conformance 0.80; severity equal to the issue's 0.13
+  2 examples: conformance 0.85; severity equal to the issue's 1.00
+  3 examples: conformance 1.00; severity equal to the issue's 1.00
+  4 examples: conformance 1.00; severity equal to the issue's 1.00
+```
+
+*Real output of Example 1 (abridged).* Conformance climbs from 0.40 to 0.80 with one example and reaches 1.00 with three, and the rates between are the mock's **lapse tables**: one example is ignored in two slots of eight, two in one slot, three or more in none. The slots do not hold equal numbers of findings (the lapsed ones hold 12 and 9 of the 60), which is why the rates are 0.80 and 0.85. That is a teaching choice that stands for a simple idea: a single demonstration looks like an accident, and several that agree look like a rule.
+
+The second column is the more instructive one. With **one** example the shape is mostly right and the severity is right on only 13 % of the findings. The mock copies the severity of a lone example onto every finding where it follows the example, because nothing in the prompt says the value is meant to vary. With no examples it is 0.68, because 41 of the 60 findings sit in slots that keep the issue's severity: one example makes that column worse, not better. This is the first form of a risk that returns later in the unit: the model takes **a surface feature of the examples** (here a repeated value) as part of the pattern.
+
+Two more cases, from the same example:
+
+```text
+== three examples that disagree: two in the target format, one without a fix
+  conformance 0.67
+== three examples that agree on format but all show severity 'high'
+  conformance 1.00; severity equal to the issue's 0.33
+```
+
+*Real output of Example 1 (abridged).* If the examples **disagree**, the output disagrees: one third follows the odd example, so conformance falls to 0.67. If they agree on format but **all show the same severity**, the shape is perfect and the severity is right on a third of the findings, because the model reads "high" as part of the format.
+
+Three working rules follow, and they are judgement, not rules from the guide:
+
+- **Two to four, chosen to cover the variation.** Fewer than two looks accidental; many more cost tokens, push out other context and make it likelier that some accident of the examples is copied. Add an example only when it shows something the others do not.
+- **Make them agree on what must be constant and differ in what must vary.** The shape is constant. The severity, the file and the wording of the issue vary: one example per severity level removes the copied-value failure.
+- **Keep them out of the test set.** An example that is also an input teaches nothing about new inputs and makes the measurements look better than they are.
+
+*Label: the two-to-four range is guide-backed; the rules and the mock's lapse figures are an original explanation and a teaching choice.* In Claude Code the same idea appears as input/output examples and test cases ([TS 3.5, how many examples and which](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#how-many)); here the target is the format of a prompt's output.
+
+## Showing the reasoning for an ambiguous case {#ambiguous}
+
+Format is the easy case, because the right answer is one shape. The harder case is a request where **two actions are plausible** and the prompt does not say which wins. A support agent has three tools: `lookup_customer`, `lookup_order` and `check_policy`. The request "Can I return the kettle from ORD-4012 after 40 days?" mentions an order, so the order tool looks right, and it asks about a return, so the policy tool looks right too. Instructions that describe each tool do not settle it, because each description matches (K2, S1).
+
+The same kind of case appears in review work: a branch that can be reached only in an odd combination of conditions, where the question is whether the missing test is a coverage gap or an unreachable path. In both, what the model lacks is not a definition but a **ruling**, and an example is a ruling.
+
+The guide's skill is to write **targeted** examples for these cases, and to show **why** one action was chosen over the plausible alternatives. An example that only gives the answer ("use `check_policy`") teaches one answer. An example that gives the answer and the reason teaches how to decide:
+
+> **Request:** "Can I return the blender from ORD-2210 after 40 days?"
+> **Chosen:** `check_policy`. **Rejected:** `lookup_order`.
+> **Why:** the question is about a rule, not about what the order contains; the order can be read after the rule allows a return.
+
+*Label: guide-backed for the skill and for ambiguous-case examples. The tools, the cues and the ground truth are an original exercise and a teaching choice.*
+
+Example 2 gives the mock three such examples, each naming the cue that decided and the cue that lost, and ten new requests. The mock keeps the **precedence** each example shows (an order reference beats an account reference; a policy question beats an order reference and an account reference) and applies it to the cues it finds in a new request. When the surviving cues point to more than one tool, it asks a clarifying question and does not guess.
+
+## Generalising against matching {#generalise}
+
+Per the guide (K3), examples do more than help the model recognise cases it has already seen: it can carry their judgement into situations nobody anticipated. The contrast is between two ways of reading the same examples:
+
+- **Read as a lookup table:** a request that looks like an example gets that example's answer, and anything else gets whatever the instructions alone would give.
+- **Read for the reasoning:** the example's *why* becomes a rule that applies to a new combination of the same cues.
+
+Example 2 runs both readers on the same ten requests, with the same three examples, and compares them with instructions alone:
+
+```text
+== totals (correct / wrong / asked)
+  instructions alone: 3 / 7 / 0
+  3 examples, read literally: 5 / 5 / 0
+  3 examples, read for reasoning: 7 / 0 / 3
+  4 examples, read for reasoning: 10 / 0 / 0
+```
+
+*Real output of Example 2 (abridged).* Instructions alone take the first plausible tool in the list and are right on 3 of 10. Read literally, the examples fix the two requests that nearly copy an example (their words overlap by 0.78 and 0.67 against the 0.50 the literal reader needs) and, by luck, on three of the other eight where the fallback default happens to be right: 5 right, 5 wrong. Read for their reasoning, the same three examples get 7 right and **no wrong answer**. The 3 that are not right are clarifying questions, because those requests combine a cue that no example ranked.
+
+That is the shape of generalisation, and its limit. The reasoning reader gains the answers to requests whose **wording is new** and whose **cues are known**. For requests with a combination of cues that no example ranks, it asks rather than guesses, which is the safe failure. A fourth example, targeted at exactly that gap (a status question with only an account reference), closes all three on these ten requests: 10 right, 0 wrong, 0 asked. That is a fit, not a forecast: the fourth example was chosen from these requests, so re-measure on requests it was not chosen from. The lesson for authoring is to read the failures of a few-shot prompt as a list of **missing rulings** and to add the example that supplies one. More of the same example does not.
+
+::: {.callout-note}
+## Why a list of cases is not a rule
+
+A list of cases is a statement about those cases. "When the request says 'Where is ORD-1021', use `lookup_order`" is true and useless for 'Has ORD-6001 shipped yet?'. A reason is a statement about a **type** of case: "a reference that identifies one record beats a lookup that returns many". The first example only matches when the words match; the second applies whenever the same cues appear. If your examples have no reasons, a model can still extract some of the pattern, but you have given it less to extract, and you cannot tell afterwards which part it extracted.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A prompt lists the four fields of a finding and the output is right on 6 runs of 10 and has no severity on the other four. Would you add examples, and how many?
+
+Yes, because the instruction already names the fields and the output still varies: the shape is under-determined, not the content. Two to four findings in the exact shape, each from a different file and with a different severity, are the working range. Check on a fresh set of inputs that conformance rose, and look at the severities as well as the shape, because a single repeated severity would be copied.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Two examples show the format, and both have severity "medium". Conformance is perfect, but reviewers say that almost everything is "medium". What happened and what is the fix?
+
+The examples agree on a value that was meant to vary, so the model reads "medium" as part of the format. This is the repeated-value failure of the mock in Example 1. Replace one of the examples with a finding of a different level, so that the values are seen to vary, and keep the shape identical. Defining each level in the instruction as well is [TS 4.1's severity examples](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#severity).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Your examples all say "use the order tool when the message contains an order number", and the agent still picks the wrong tool for "Can I return ORD-4012?". Why?
+
+The examples give the answer for the cue "order number" and nothing about what to do when a **second** cue competes. A request with an order number and a policy question matches two plausible actions, and no example ranked them. Add an example in which the two cues compete, with the reason ("the question is about a rule, not about the order"). The fix is a new ruling, not another copy of the first one.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="formats"}
+:::

@@ -1,0 +1,87 @@
+---
+title: "TS 3.1 · CLAUDE.md files: hierarchy, scoping and modular organisation"
+subtitle: "Where CLAUDE.md instructions live · Which instructions belong at which level, how files load together, how to keep them modular, and how to find out what a session really loaded"
+description: "Learning unit for CCAR-F task statement 3.1: the CLAUDE.md levels and who receives each, personal versus team instructions, concatenation and on-demand loading, @ imports with selective use per package, the .claude/rules/ directory, splitting a monolith, the /memory command, diagnosing configuration problems, code, exercises and eleven practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 3 · 20 %]{.cch-pill} [Guide v1.1, pp. 12–13]{.cch-pill} [≈ 2.3 hours]{.cch-pill} [Builds on TS 1.3 and TS 2.4]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+A `CLAUDE.md` file is the cheapest way to make Claude Code behave the way your team works, and the easiest to get quietly wrong. The mistakes are not in the wording of an instruction but in **where it lives and how it is organised**.
+
+- **The rule that only you have.** A convention written in your personal file works perfectly in your sessions. A new teammate clones the repository and gets none of it, and nothing tells them why their results differ.
+- **The instruction in the wrong place.** Web rules in the root file load for every backend session. A personal preference in the project file imposes one person's taste on everyone.
+- **Two files that disagree.** All the files are loaded, none overrides another, and the documentation says conflicting instructions may be resolved arbitrarily. The symptom is behaviour that varies from session to session.
+- **The monolith.** One file grows to hundreds of lines, nobody can review it, and a secret pasted into it is committed and read by every session.
+- **Guessing instead of looking.** People rewrite instructions for hours when one command shows what is actually loaded.
+
+This unit teaches the **judgement** behind those choices, with a small in-memory file tree you can run. The sharing idea also appears in MCP configuration ([TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config)), and what a subagent inherits from the project file is covered in [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context).
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+The guide teaches **three levels**: user (`~/.claude/CLAUDE.md`, only you), project (`./CLAUDE.md` or `./.claude/CLAUDE.md`, shared through version control) and directory (`CLAUDE.md` files in subdirectories) (guide §6, TS 3.1, p. 12–13). This unit teaches that for the exam. **Current Claude Code documentation (consulted 2026-11-29) adds**, logged as discrepancy X-06:
+
+- a **managed policy** level, set by an organisation;
+- **`./CLAUDE.local.md`**, which is yours only and applies to the current project (the documentation asks you to add it to `.gitignore`, as it does not do so by itself);
+- **on-demand loading**: a subdirectory file loads when Claude reads, writes or edits a file in that subdirectory.
+
+The documentation also says that files are concatenated and not overriding, that `@` imports follow a limit of four hops, and that `.claude/rules/` files without a `paths` field load at launch (X-05). See [page 1](01-hierarchy.qmd#levels) and [page 2](02-modular-organisation.qmd#imports).
+
+The **file trees, the loader, the report and the splitter** in this unit's code are teaching models. The documented rules are reproduced; the order of managed and user files, cycle handling and the layout of the report are **teaching choices**, labelled where they appear.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-3.1"}
+1. Name the user, project and directory levels of CLAUDE.md, with the extra levels of the current documentation, and say who receives each and whether it travels with the repository.
+2. Place an instruction at the right level by asking who must follow it and where, separating personal preferences from team conventions.
+3. Explain that memory files are concatenated and not overriding, when subdirectory files load, and why contradictory levels are a defect.
+4. Write `@` imports with paths relative to the importing file, state the four-hop limit and the code-span rule, and import only the standards each package needs.
+5. Choose between an import and a `.claude/rules/` file, and split a monolithic CLAUDE.md safely, checking content, size and secrets.
+6. Use `/memory` to compare what two sessions loaded and diagnose a rule that a teammate does not receive.
+7. Recognise the anti-patterns (secrets, contradictory levels, a monolith over the size target, a team rule at user level) and give the fix for each.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| What a subagent receives from the project, including the project `CLAUDE.md` | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) |
+| How a team shares configuration (`.mcp.json`) and keeps secrets out of it | [TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config) |
+| Python 3.10+ and basic string handling | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and four skills for TS 3.1 (guide p. 12–13), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Memory files are layered by where they live: one that follows you across projects, one in the repository for the team, and files in particular subdirectories | [Three levels](01-hierarchy.qmd#levels) | 1 | Basic 1, Intermediate 3 | 131, 138 |
+| K2 | What you put in your own user-level file reaches only you; version control does not carry it to teammates | [Personal versus team](01-hierarchy.qmd#sharing) | 3 | Basic 1, Intermediate 1 | 132, 139 |
+| K3 | A memory file can refer to other files with an `@` reference, which keeps it modular, for example by pulling in the standards document that matters for one package | [The @ import](02-modular-organisation.qmd#imports) | 2 | Basic 2, Intermediate 2 | 133, 134, 141 |
+| K4 | Know that instructions can be spread over several topic files in `.claude/rules/` instead of growing a single CLAUDE.md | [The rules directory](02-modular-organisation.qmd#rules-directory) | 1, 4 | Basic 2, Intermediate 4 | 135, 140, 141 |
+| S1 | Work out why configuration behaves differently for different people, such as a newcomer who lacks an instruction placed in a personal file instead of a shared one | [Diagnosing configuration problems](02-modular-organisation.qmd#diagnosis) | 3 | Intermediate 1, Advanced 1 | 132, 137, 139 |
+| S2 | Use references so that each package's memory file includes only the standards that apply to it, a choice that rests on knowing the package's domain | [Selective imports per package](02-modular-organisation.qmd#imports-per-package) | 2 | Intermediate 2 | 133, 141 |
+| S3 | Split a CLAUDE.md that has become hard to maintain into one rule file per subject, for instance testing or deployment | [Splitting a monolith](02-modular-organisation.qmd#splitting) | 4 | Intermediate 4, Advanced 1 | 136, 140 |
+| S4 | Run `/memory` to see which memory files a session has loaded, in order to explain behaviour that varies from one session to another | [The /memory command](02-modular-organisation.qmd#memory-command) | 3 | Intermediate 1, Intermediate 3 | 137 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.1"}
+1. [The hierarchy and what belongs where](01-hierarchy.qmd)
+2. [Modular organisation: imports, rules files and /memory](02-modular-organisation.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). The managed-policy and local-file levels, on-demand loading of subdirectory files, the import rules, the rules directory, `/memory` and the 200-line target come from the current Claude Code memory documentation (*docs-backed*, with dates on each page). The judgement about levels, imports versus rules files, splitting and anti-patterns is an **original explanation**. The file trees, the loader, the report, the splitter and every count in the code are teaching models, and anything the documentation does not state is marked as a teaching choice.

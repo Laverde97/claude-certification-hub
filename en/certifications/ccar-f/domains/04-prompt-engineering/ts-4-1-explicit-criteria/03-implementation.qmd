@@ -1,0 +1,141 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 4.1 · A mock reviewer under three prompts, a trust model, category triage and severity classifiers, all offline"
+description: "Python teaching model of explicit review criteria: a mock reviewer over fixed cases with ground truth compared under a vague, a confidence and an explicit prompt, a trust model, a category triage that disables and re-enables a noisy category, and severity classifiers with and without code examples, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (40 cases with ground truth), `reviewer.py` (three prompts, precision and recall), `trust.py` (the trust model), `triage.py` (disable and re-enable rules), `severity.py` (two classifiers, with and without examples) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts41_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_1.ex1_prompts
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude and not a model of how Claude reviews code. Terms used below: *precision* is the share of reports that are real; *recall* is the share of real issues that are reported; a *false positive* is a report of something the team's policy does not consider worth reporting; *trust* is the team's single level of confidence in the reviewer; a *shadow trial* runs a disabled category and measures it without posting. **Everything quantitative is a teaching choice or an illustrative assumption:** the 40 cases and the policy that decides which are real, the self-reported confidences, the rule each prompt follows, the two marked cases that the explicit prompt gets wrong, the trust model (initial value 0.80, learning rate 0.5), the disable rule (0.60) and the re-enable bar (0.80), the impact figures, the two classifiers' personal lines and the drift between runs.
+
+The tests prove structure: the counts of each prompt, that the confidence prompt lowers volume without raising precision in the comment category, that trust and acted-on findings fall with a noisy category and recover when it is disabled, the stages of the triage and its rules, the agreement figures with and without examples, and the claims made by the exercise solutions. They do **not** prove that real Claude behaves this way, that confidence fails to track correctness in any real reviewer, or that examples give any particular agreement in practice.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (40 cases with ground truth)
+
+{{< include /_generated/code/ccar_f/ts_4_1/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: reviewer.py (three prompts, precision and recall)
+
+{{< include /_generated/code/ccar_f/ts_4_1/reviewer.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: trust.py (the trust model)
+
+{{< include /_generated/code/ccar_f/ts_4_1/trust.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: triage.py (disable and re-enable rules)
+
+{{< include /_generated/code/ccar_f/ts_4_1/triage.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: severity.py (two classifiers, with and without examples)
+
+{{< include /_generated/code/ccar_f/ts_4_1/severity.md >}}
+:::
+
+## Example 1 — three prompts on the same cases {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex1_prompts.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex1_prompts.md >}}
+
+**What to notice:**
+
+- The vague prompt misses nothing and is wrong in 22 of 40 reports; the comment category is the noisiest, with 12 false positives in 20.
+- The confidence prompt drops 10 reports and its precision does not move (0.45 to 0.43). It also loses 5 real findings, so recall falls to 0.72.
+- In the comment category the mean confidence of true and false findings is 88 and 87: a threshold cannot separate them. That is a property of this mock's made-up confidences.
+- Sweeping the threshold from 60 to 90 moves precision from 0.45 to 0.62 only by dropping recall to 0.44.
+- The explicit prompt reports 18 and is right in 17. Its two errors are marked in the fixture, so the model does not pretend the criterion is an oracle.
+
+## Example 2 — a noisy category and trust {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex2_trust.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex2_trust.md >}}
+
+**What to notice:**
+
+- The bug and security findings are the same, and all correct, in the three scenarios.
+- With the comment category on the vague prompt, the posted precision is 0.60, trust falls from 0.80 to 0.61 and the accurate findings acted on fall from 8.0 to 6.1 a week.
+- With the category disabled, trust rises to 0.99 and 9.9 findings are acted on, the same as in A. In this model the noise lowers the trust applied to the accurate category's findings (and, in B, to the 8 real comment findings as well).
+
+## Example 3 — triage, disable and re-enable {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex3_triage.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex3_triage.md >}}
+
+**What to notice:**
+
+- Reporting bugs and security and skipping style and patterns (weeks 3 and 4) lifts the posted precision from 0.45 to 0.60, and the comment category on the vague prompt is still at 0.40.
+- The disable rule fires for the comment category (0.40 is under 0.60). In weeks 5 and 6 it is not posted; the two prompts are measured in shadow on its 20 cases.
+- The confidence prompt (0.40) fails the re-enable bar and the explicit prompt (0.88) passes it, so the category returns in week 7.
+- The pause has a visible cost: week 5 acts on fewer real findings than week 4 because the 8 real comment contradictions are not posted. Disabling without repairing (77.8 over the eight weeks) barely beats doing nothing (77.4); repairing gives 90.2.
+
+## Example 4 — severity with and without examples {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_1/ex4_severity.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_1/ex4_severity.md >}}
+
+**What to notice:**
+
+- With adjectives only, A and B disagree on 6 of the 12 findings, mostly where the classifier's own line falls between two levels.
+- With one example per level they share the lines (3.5, 6.0 and 8.0, the midpoints between the examples) and agree on all 12.
+- Agreement across runs does not reach 100 %: findings f05 and f09 each sit 0.1 above a line, so a small drift flips them. Anchors reduce inconsistency; they do not remove it.
+- This is an **illustrative assumption**: the classifiers perceive the same impact and differ only in their lines.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1 the confidence prompt keeps 30 of 40 reports and has the same precision as the vague prompt. A colleague says "so the model is just bad at confidence". What do you say?
+
+The model is a mock whose confidences were written for the unit, so it says nothing about any real model. What it shows is the argument: a confidence figure measures how sure the reviewer is of its observation, and the unwanted observations here were confident ones. Whether a real reviewer's confidence separates true from false findings is something to measure on labelled cases; the explicit criterion does not depend on the answer.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 3 the explicit prompt passes the bar with a precision of 0.88 on the comment cases. Is 20 cases enough to re-enable a category?
+
+It is enough to show the mechanism and thin for a real decision. One misjudged case moves precision by 0.05 or more, so a real bar should be checked on a larger labelled set, and the first weeks after re-enabling should be watched, with the category easy to pause again. The model's bar of 0.80 is a teaching choice.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. In Example 4, agreement between the classifiers reaches 100 % with examples. Does that prove examples fix inconsistent severity?
+
+No. It follows from the rule that both classifiers place a finding with the nearest example and see the same impact, which is an illustrative assumption. The across-runs figure (92 %) shows that borderline findings still flip. What carries over is the practice: concrete examples near the lines give reviewers shared anchors, and agreement should be measured on your own findings.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="implementation"}
+:::

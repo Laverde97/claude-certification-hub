@@ -1,0 +1,96 @@
+---
+title: "1 · Schema contracts"
+subtitle: "TS 4.3 · Why tool use removes syntax errors, how to define the tool, required and optional fields, nullable values, enums and semantic errors"
+description: "Why a tool with a JSON schema removes JSON syntax errors, how to define an extraction tool and read the tool_use response, how required, optional and nullable fields change fabrication, how enums with other and detail handle new categories, and why a schema-valid extraction can still be wrong."
+body-classes: cch-unit
+---
+
+## Why a schema removes syntax errors {#syntax}
+
+A model asked for JSON in prose is doing two jobs at once: deciding the values and serialising them. The second job is the one that fails in ways a parser notices. In Example 1 the same twelve invoices are extracted twice: once with the instruction "return JSON with `invoice_id`, `line_items` and `total`", and once through a tool whose input parameters are a JSON schema.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex1_syntax.md >}}
+
+The free-form runs lose four documents to four different syntax faults: a trailing comma, single quotes, a missing closing brace and an unquoted key. Each fault is trivial and each one breaks the parse. The tool call loses none, because the value that arrives is already a **parsed object** (in the mock, built to fit the schema); there is no string to parse again. This is the guide's central claim for this task statement (K1, p. 17): when output arrives as the arguments of a schema-backed tool, a whole class of failure, malformed JSON, disappears.
+
+The last line of the output is the other half of the contract. A missing `line_items` field is a **schema** error, one that a check of the object against the schema reports by path. What the schema cannot catch is covered under [Valid is not correct](#semantic).
+
+## Guide wording and current documentation {#current-docs}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** tool use with a JSON schema is the most reliable way to get guaranteed schema-compliant output, and it eliminates JSON syntax errors. Answer that way.
+
+**In the current documentation** (consulted 2026-12-04; discrepancy X-21), the schema guarantee requires `strict: true` on the tool definition: without strict mode, Claude might return incompatible types or omit required fields. Two further limits apply. The structured outputs documentation says that a refusal or a `max_tokens` stop may yield output that does not conform. Strict mode also rejects some JSON Schema keywords, among them numeric and string-length constraints. So set `strict: true`, check `stop_reason`, and keep validating in your code. The teaching model behaves like a strict tool. Optional and nullable are different things: an *optional* property is one left out of `required`; a *nullable* one may hold `null`. Strict mode supports both: `null` is a supported type, and the documentation counts type arrays such as `["string", "null"]` as union-typed parameters (at most 16 across the strict schemas of a request; at most 24 optional parameters). `due_date` and `tax` in this unit are optional and nullable. These schemas were checked against the documentation, not sent to the API.
+:::
+
+## Defining the tool {#tool-use}
+
+An extraction tool has a name, a description and **input parameters described by a JSON schema**. The model's response contains a `tool_use` block whose `input` is an object shaped by that schema. Your code reads the object; it does not run a model again to "fix the JSON".
+
+The teaching model in `tooluse.py` uses three tools: `extract_invoice`, `extract_receipt` and `extract_metadata`. The invoice schema requires `document_type`, `invoice_id`, `line_items` and `total`, and allows an optional `due_date`. The array items are themselves objects with `description` and `amount`, so a missing amount is a schema error at `$.line_items[0].amount`. The schema validator in `schema.py` is a deliberately small subset: type, `required`, `enum`, array `items` and `additionalProperties`. It is enough to show which failures belong to the schema and which do not.
+
+::: {.callout-tip}
+## Reading the response
+
+Ask for the structured value, not for a string that contains it. If the response is a `tool_use` block, the value is `block.input`; if the response is text, the model did not call the tool and your contract has already failed. That is why the tool choice in the next page matters as much as the schema.
+:::
+
+## Designing the schema {#schema-design}
+
+Three decisions do most of the work:
+
+- **Required against optional.** A field is required only when every document in the corpus has it. Marking a field required to "make the model try harder" is how invented values enter the output.
+- **Nullable against absent.** A field that is genuinely absent needs a legal way to say so. If the schema has no `null` and the field is required, the only schema-valid answer is a value, and the model supplies one.
+- **Enum plus escape hatch.** An *enum* is a closed list of allowed values. A fixed enum is honest only while the categories are fixed. Add `other` with a detail string, and `unclear` where the document itself is ambiguous, or the first new category is forced into a wrong member.
+
+Example 4 measures these decisions on a twelve-document corpus with eighteen absent values.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex4_design.md >}}
+
+## Absent values and fabrication {#nullable}
+
+With required fields the mock fills all eighteen absent values with a plausible value: zero nulls and eighteen inventions. With optional nullable fields it returns null eighteen times and invents nothing. The schema did not become smarter; it stopped forcing a choice between a value and a schema violation. This is the same failure that [TS 4.2](../ts-4-2-few-shot/02-precision-and-extraction.qmd#null-fabrication) showed with examples, expressed as a schema decision.
+
+A nullable field is not a licence to return null everywhere. If a value is present in the document and the extraction returns null, that is a **recall** failure, and the fix is a normalisation rule or a better description, not a looser schema. The judgement is whether the source can genuinely lack the field.
+
+## Categories that grow {#enums}
+
+Example 4 has twelve category values: nine fall inside the fixed enum and three do not (`corrected-statement`, `credit-note`, `proforma`). Without an escape hatch the mock forces all three into a wrong known value, and the output looks schema-valid while the classification is wrong. With `other` plus a detail string, all three become `other` with the original value preserved, and nothing is mislabelled. `unclear` is the same idea for a different failure: the document is ambiguous, so the honest answer is that the category cannot be decided.
+
+The cost is real. An `other` value moves work downstream: someone has to read the detail strings and decide whether the enum should grow. That is cheaper than a silent wrong category, but it is not free, and the unit's exercises ask you to say when a fixed enum is still the right choice.
+
+## Valid is not correct {#semantic}
+
+Example 3 sends twelve invoices through the invoice tool. Every call is schema-valid. Three are still wrong: two have line items that do not sum to the stated total, and one has a due date written `4 May 2026` instead of an ISO date.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex3_semantic.md >}}
+
+This schema cannot see any of the three. The fields exist, the types are right, and the object conforms. The same holds for a value in the wrong field: a merchant name written into `receipt_id` is still a string. Semantic checks are a **second pass**: sum the line items and compare, parse the date, compare a value against an allowed set, or cross-check two fields that must agree. The schema's job is to make that second pass possible without defensive parsing; it is not to replace it.
+
+::: {.callout-warning}
+## The expensive mistake
+
+Teams often treat "the JSON parsed" as "the extraction worked". The failure is invisible in dashboards that count syntax errors and expensive in the spreadsheet that adds the totals. Measure schema validity and semantic correctness separately, or the first number will hide the second.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An extractor returns every invoice as schema-valid, but on one supplier's layout the net amount lands in `gross` and the gross amount in `net`. What do you add, and would a looser schema help?
+No type check can see it: both fields are numbers. Say in each field description which printed label it takes, and add a semantic check, for example that gross equals net plus tax. Loosening the schema would not help: it would only weaken the shape checks without catching the swap.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A document type appears that the enum does not list. The team widens the enum to include it. What should they have done instead, and when is widening right?
+Add `other` plus a detail string (or `unclear` if the document is ambiguous), so the new category is reported honestly without a code change. Widening the enum is right once the category is stable, understood and worth listing; until then the escape hatch preserves the information and makes the gap visible.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A required `tax` field is absent from a receipt and the extractor returns `0.00`. The schema accepts it. What went wrong, and what are the two possible fixes?
+The schema forced a value where the source had none, so the model chose a plausible one. Either make `tax` optional and nullable so null is legal, or, if the business needs a number, add a normalisation rule that says how a missing tax is derived and label the derived value. The first reports the absence; the second fills it deliberately.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="schemas"}
+:::

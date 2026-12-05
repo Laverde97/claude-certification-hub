@@ -1,0 +1,145 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 3.3 · Un comparador de globs, un cargador de reglas que informa de lo que hay en el contexto, una comparación de una regla con alcance por ruta con archivos CLAUDE.md por directorio, y una herramienta de diagnóstico, todo sin conexión"
+description: "Modelo didáctico en Python de las reglas con alcance por ruta: un comparador de globs con **, * y llaves, un analizador y cargador de reglas que informa de las reglas activas y sus tokens frente a un monolito siempre cargado, una comparación de una regla con glob con archivos CLAUDE.md por directorio, y un diagnóstico de reglas que nunca se activan, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (repositorios inventados y reglas rotas), `globmatch.py` (el comparador), `rules.py` (analizador, *lint*, cargador, estimación de tokens), `compare.py` (una regla frente a archivos por directorio), `diagnose.py` (diagnóstico de cero coincidencias y reescrituras sugeridas) |
+| Datos | Cadenas en memoria; no se lee ni se escribe ningún archivo, y no se usa ningún *shell*, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts33_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_3.ex1_glob
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no Claude Code. Términos que se usan a continuación: un *glob* es un patrón de ruta con comodines, una *regla con alcance por ruta* es un archivo de reglas cuyo campo `paths` lista globs, y un *token* es la unidad en que se mide el contexto de un modelo. Los comportamientos documentados que reproduce son los que se nombran en las páginas: `paths` es el único campo que se lee de una regla y recibe una lista YAML o una cadena separada por comas de globs, cualquier otro campo se ignora sin error, y un frontmatter que no se analiza deja la regla sin alcance; los patrones son relativos al directorio base de la regla, `*.md` coincide en cualquier lugar bajo él, `/*.md` solo directamente en él y `src/components/*.tsx` solo directamente en esa carpeta; la expansión de llaves tiene un presupuesto de 1.000 patrones expandidos, pasado el cual las llaves son literales; los archivos de reglas se descubren de forma recursiva; las reglas sin `paths` se cargan al iniciar; las reglas con alcance por ruta se cargan cuando Claude lee, escribe o edita un archivo que coincide, o lo lee mediante Bash (`cat`, `head`); un `CLAUDE.md` de subdirectorio se carga cuando se toca un archivo de su directorio. **Decisiones didácticas que no son afirmaciones sobre el producto:** qué significan exactamente `*`, `**` y `?`, que un solo `*` nunca cruce una `/` y que `**` pueda coincidir con cero directorios (la fila `src/components/*.tsx` es la única evidencia), que la base sea la raíz del proyecto, que `./src/**` no se normalice, que una llave sin cerrar sea texto literal, que un archivo cargado se quede cargado, el pequeño analizador de frontmatter (escalares, listas planas y lo que cuenta como no analizable; no es YAML), las reglas del *lint*, la estimación de tokens (caracteres divididos entre cuatro), todos los tamaños de los datos de prueba y las reescrituras que prueba el diagnóstico.
+
+Las pruebas demuestran estructura: los casos difíciles de los globs, incluidos los casos en que se apoyan las soluciones de los ejercicios; que solo se lee `paths` y que una clave distinta deja la regla incondicional; la salida del cargador tras cada contacto y sus totales; los conteos de la comparación, incluidos el hueco en un directorio nuevo, la carga sobre archivos ajenos y el efecto de un cambio de nombre; y cada diagnóstico con su reparación sugerida. **No** demuestran que Claude Code real compare globs exactamente así.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (repositorios inventados)
+
+{{< include /_generated/code/ccar_f/ts_3_3/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: globmatch.py (el comparador)
+
+{{< include /_generated/code/ccar_f/ts_3_3/globmatch.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: rules.py (analizador, lint, cargador)
+
+{{< include /_generated/code/ccar_f/ts_3_3/rules.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: compare.py (una regla frente a archivos de directorio)
+
+{{< include /_generated/code/ccar_f/ts_3_3/compare.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: diagnose.py (diagnóstico y reescrituras sugeridas)
+
+{{< include /_generated/code/ccar_f/ts_3_3/diagnose.md >}}
+:::
+
+## Ejemplo 1 — un comparador de globs {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex1_glob.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex1_glob.md >}}
+
+**Qué observar:**
+
+- `src/**/*.{ts,tsx}` se expande en dos patrones, las llaves anidadas se expanden en seis, y una llave de apertura sin cierre se conserva tal cual.
+- `**/*.test.tsx` coincide con una prueba en la raíz y con una prueba a cualquier profundidad, y rechaza `Cart.test.ts` y `Cart.tsx`. El mismo patrón de nombre con `src/*.` en lugar de `**/` solo coincide con pruebas directamente en `src`.
+- Un patrón con barra está anclado en la base: `terraform/**/*` no coincide con `infra/terraform/main.tf` ni con el propio directorio `terraform`. `src/components/*.tsx` coincide con `Button.tsx` y no con un archivo de una subcarpeta.
+- `*.md` coincide con `README.md` y con `docs/guide.md`: un patrón sin barra coincide en cualquier lugar bajo la base (documentado). `/*.md` coincide solo con `README.md`, porque una `/` inicial lo ancla a la base (documentado).
+- Dos patrones no coinciden con nada: una llave sin cerrar y un `./` inicial. Ambos son errores que informa el *lint*. La última entrada, `/src/**/*.ts`, sí coincide: una `/` inicial está documentada y ancla el patrón a la base.
+
+## Ejemplo 2 — qué reglas están en el contexto {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex2_loader.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex2_loader.md >}}
+
+**Qué observar:**
+
+- Ocho archivos del repositorio inventado llevan instrucciones: un archivo principal, una regla incondicional, cinco reglas con alcance por ruta y un `CLAUDE.md` en `packages/billing`. Al iniciar solo se cargan el archivo principal y la regla incondicional: 78 tokens, frente a 483 para las mismas instrucciones en un solo archivo.
+- Se **lee** `src/cart/Cart.tsx` y se carga la regla de componentes. Se **edita** `Cart.test.tsx` y se carga la regla de pruebas. La regla de componentes ya estaba cargada desde la primera lectura, así que solo es nueva la de pruebas, aunque el glob de componentes `src/**/*.{ts,tsx}` también coincide con este archivo. El solapamiento es normal.
+- Se **escribe** `terraform/network/main.tf` y se carga la regla de Terraform, así que se carga tanto al escribir como al editar.
+- Se edita `README.md` y no se carga nada. La última línea muestra una sesión que solo edita un README: 78 tokens.
+- `packages/billing/ledger.py` carga el `CLAUDE.md` del paquete mediante el mecanismo de directorio, no mediante un glob.
+- Tocar un archivo cuyas reglas ya están cargadas no cambia nada. Al final la sesión está en 431 tokens, el 89 % del monolito: el ahorro depende de cuánto del repositorio toque la sesión.
+
+## Ejemplo 3 — una regla frente a archivos por directorio {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex3_compare.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex3_compare.md >}}
+
+**Qué observar:**
+
+- Ambos diseños cubren los seis archivos de prueba existentes. Lo que difiere es el **costo**: uno o seis archivos, y 0 o 378 tokens cargados por ediciones de componentes que no son pruebas.
+- Aparece un séptimo directorio. La regla cubre su prueba sin cambios. El diseño por directorio necesita un archivo nuevo, y hasta que alguien lo agregue la prueba no tiene convenciones en el contexto: un **hueco**, y nada lo informa.
+- Para convenciones de un solo paquete, ambos diseños mantienen un archivo y no tienen huecos. Cambiar el nombre del paquete deja a la regla con tres huecos y al archivo de directorio con ninguno, porque el archivo se movió con su directorio.
+
+## Ejemplo 4 — una regla que nunca se activa {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_3/ex4_diagnosis.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_3/ex4_diagnosis.md >}}
+
+**Qué observar:**
+
+- Un glob con un solo `*` no alcanza ninguna de las tres pruebas anidadas, y la herramienta sugiere la forma con `**`.
+- La clave mal escrita alcanza **todos** los archivos: la regla no tiene alcance, así que el informe dice que se carga al iniciar. Es el único caso en que «coincide con demasiado» es el síntoma.
+- Un patrón escrito desde el directorio padre (`shop/src/...`) y uno con `./` inicial no alcanzan nada; se sugiere la primera reescritura que alcanza todos los archivos previstos. La razón se imprime con ella, porque una reescritura que no entiendes es una conjetura.
+- Una llave sin cerrar no alcanza nada, y la sugerencia la cierra.
+- Un frontmatter con un corchete sin cerrar no se analiza, así que se ignora: la regla no tiene `paths` y se carga al iniciar, como la clave mal escrita.
+- La regla de control alcanza exactamente las tres pruebas y no recibe ninguna sugerencia.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. El cargador informa de que una sesión que toca todas las áreas termina en 431 tokens, frente a 483 del monolito. Un gerente concluye que las reglas con alcance por ruta ahorran solo un 11 %. ¿Es correcto?
+
+No. 431 es el **peor caso realista**, una sesión que toca todas las áreas. Una sesión que solo edita un README se queda en 78. El ahorro es una distribución sobre las sesiones, y la mayoría toca una o dos áreas. Además ignora la atención: las instrucciones que están en el contexto pero son irrelevantes siguen compitiendo con las que importan.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El Ejemplo 3 muestra 0 huecos en ambos diseños antes de que aparezca el séptimo directorio. Un colega dice que eso demuestra que los dos diseños son equivalentes. ¿Qué respondes?
+
+Demuestra que son equivalentes **hoy**. La comparación cuenta lo que cuesta mantenerlos verdaderos: seis archivos en lugar de uno, un hueco en cada directorio nuevo y convenciones de pruebas cargadas al editar componentes. Una cobertura equivalente con un mantenimiento desigual no es un diseño equivalente.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. El diagnóstico sugiere `src/**/*.tsx` para una regla que debía cubrir todo componente. ¿Lo aceptas?
+
+Solo después de comprobar con qué coincide. La sugerencia es la primera reescritura que coincide con todos los archivos que el autor **pretendía**, y también puede coincidir con archivos que no pretendía, como `Button.test.tsx`. Ejecuta el comparador sobre todo el repositorio, como hace la herramienta, y lee el conteo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="implementation"}
+:::

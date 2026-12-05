@@ -1,0 +1,73 @@
+---
+title: "TS 2.1 · Interfaces de herramientas: descripciones y límites"
+subtitle: "Descripciones que orientan la elección de herramientas · Herramientas que Claude sabe distinguir"
+description: "Unidad de aprendizaje del task statement 2.1 de CCAR-F: por qué las descripciones guían la selección de herramientas, qué contiene una buena descripción, cómo el solapamiento causa un enrutamiento erróneo, renombrar y dividir herramientas, prompts del sistema sensibles a palabras clave, código, ejercicios y diez preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 2 · 18 %]{.cch-pill} [Guía v1.1, p. 9]{.cch-pill} [≈ 2,3 horas]{.cch-pill} [Se apoya en el TS 1.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Claude nunca ve tu código. Cuando decide llamar a una herramienta, tiene su **nombre**, su **descripción** y su **esquema de entrada**, además de la solicitud y del prompt del sistema. Todo lo que el modelo sabe sobre cuándo usar una herramienta tiene que estar en esas pocas líneas. Eso convierte la interfaz de la herramienta en un problema de diseño con consecuencias reales:
+
+- **Dos herramientas con descripciones escuetas y parecidas se confunden.** Un asistente de tienda que elige `check_stock` para una pregunta sobre el horario de una sucursal, o un agente de investigación que envía una página web a la herramienta de documentos, normalmente no «se equivoca»: las definiciones no le dieron motivo para elegir otra cosa.
+- **El arreglo suele ser de edición, no de ingeniería.** Renombrar una herramienta, decir qué recibe y para qué no sirve, dividir una herramienta que hace tres trabajos. Son cambios baratos con efectos grandes.
+- **Un prompt del sistema puede deshacerlo todo.** Una instrucción que se apoya en una palabra común puede arrastrar solicitudes no relacionadas hacia una herramienta, digan lo que digan las descripciones.
+
+Esta unidad trata de redactar la interfaz para que la selección sea confiable. Cómo fallan las herramientas y cómo informan los errores es el [TS 2.2](../ts-2-2-structured-errors/index.qmd); cuántas herramientas debe tener cada agente, y forzar una elección con `tool_choice`, es el [TS 2.3](../ts-2-3-tool-distribution/index.qmd). El bucle en el que se llama a las herramientas es el [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd).
+
+::: {.callout-note}
+## Redacción de la guía y documentación actual
+
+No se encontró ninguna contradicción. La guía trata la descripción como el mecanismo principal de selección de herramientas; la documentación actual sobre cómo definir herramientas aconseja al menos tres o cuatro frases por herramienta y presenta `input_examples` como un campo opcional. El **simulador** de selección de herramientas de esta unidad es un modelo didáctico: muestra por qué las descripciones solapadas no dejan nada con qué decidir, no cómo las pondera Claude en realidad.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-2.1"}
+1. Explicar por qué la descripción de la herramienta es el mecanismo principal de selección, y por qué las descripciones mínimas en herramientas parecidas la vuelven poco confiable.
+2. Redactar una descripción que indique propósito, formato de entrada, una solicitud de ejemplo, casos límite y un límite frente a herramientas parecidas.
+3. Diagnosticar el enrutamiento erróneo causado por descripciones solapadas, y eliminar el solapamiento renombrando una herramienta y reescribiendo su descripción.
+4. Partir una herramienta que hace varios trabajos en herramientas de un solo trabajo, y definir para cada una qué acepta y qué devuelve.
+5. Revisar un prompt del sistema en busca de instrucciones sensibles a palabras clave que crean asociaciones no deseadas con herramientas, y reescribirlas en torno a la intención.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| El bucle agéntico: el modelo pide una herramienta, tu código la ejecuta y devuelve un `tool_result` | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd) |
+| Imposición programática frente a guía en el prompt (el contraste que se retoma al hablar de la redacción del prompt del sistema) | [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd) |
+| Python 3.10+ y JSON básico | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cuatro habilidades para el TS 2.1 (guía p. 9), parafraseados aquí.
+
+| ID | Requisito (parafraseado de la guía) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Claude decide entre herramientas sobre todo por lo que dicen sus descripciones, así que, cuando herramientas parecidas se describen con demasiada brevedad, la elección entre ellas se vuelve errática. | [Las descripciones guían la selección](01-descriptions.qmd#primary-mechanism) | 1 | Básico 1 | 76 |
+| K2 | Una descripción debe mostrar formatos admitidos, peticiones de muestra, casos incómodos y dónde termina la función de la herramienta | [Qué contiene una descripción](01-descriptions.qmd#anatomy) | 4 | Básico 1, Intermedio 1 | 78, 82, 83 |
+| K3 | Cuando dos herramientas se describen casi igual (el caso de la guía: analyze_content y analyze_document), el modelo no tiene con qué separarlas y las solicitudes acaban en la equivocada | [Solapamiento y enrutamiento erróneo](01-descriptions.qmd#overlap) | 1 | Básico 2 | 77, 84 |
+| K4 | El prompt del sistema también orienta la selección: una regla atada a ciertas palabras puede llevar a Claude hacia la herramienta equivocada | [Prompts sensibles a palabras clave](02-boundaries.qmd#system-prompt) | 3 | Avanzado 1 | 80 |
+| S1 | Escribir para cada herramienta qué hace, qué recibe y qué devuelve, y en qué casos se elige ella y no su vecina | [Qué contiene una descripción](01-descriptions.qmd#anatomy), [Verificación](01-descriptions.qmd#lint) | 4 | Básico 1, Intermedio 1 | 78, 82 |
+| S2 | Cuando dos herramientas se pisan, darle a una un nombre y un texto que digan su trabajo (en la guía, analyze_content pasa a ser extract_web_results) | [Renombrar](02-boundaries.qmd#rename) | 2 | Básico 2 | 77, 84 |
+| S3 | Partir una herramienta que hace varios trabajos en varias de un solo trabajo, cada una con su propia forma de entrada y de salida | [Dividir](02-boundaries.qmd#split) | 2 | Intermedio 2 | 79, 85 |
+| S4 | Comprobar en el prompt del sistema las reglas activadas por palabras que pesarían más que unas descripciones bien escritas | [Revisión del prompt](02-boundaries.qmd#prompt-review) | 3 | Avanzado 1 | 80, 81 |
+{.cch-ks-table}
+
+**Etiquetas de contenido.** El material sobre K1–K4 y S1–S4 está *respaldado por la guía*. Las afirmaciones sobre los campos de la definición de herramienta y las opciones de `tool_choice` están *respaldadas por la documentación* y la citan. El simulador, los ejemplos y el verificador son *explicaciones originales* (un modelo didáctico); los ejercicios y la actividad integradora son *ejercicios originales*. La unidad no contiene material complementario (fuera del alcance).
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.1"}
+1. [Las descripciones guían la selección de herramientas](01-descriptions.qmd)
+2. [Límites: renombrar, dividir y revisar el prompt](02-boundaries.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::

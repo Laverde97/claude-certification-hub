@@ -1,0 +1,110 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 4.3 · A schema validator, a mock tool caller under three tool_choice settings, a semantic check and a design comparison, all offline"
+description: "Python teaching model of structured output: a small JSON Schema subset, a deterministic mock of three extraction tools under auto, any and forced selection, a second pass for semantic errors, and a comparison of required, nullable, enum and normalisation decisions, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `schema.py` (type, `required`, `enum`, `items`, `additionalProperties`), `tooluse.py` (three tools, three `tool_choice` settings, 12 documents per run) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts43_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_3.ex1_syntax
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude and not the API. **Everything quantitative is a teaching choice:** the four corruptions of the free-form text, which documents get a text answer or the wrong tool, the planted sum and date errors, the absent values and the defaults that fill them, the categories and the date formats. A tool call in the mock behaves like a call to a strict tool, so its payload fits the schema by construction; non-strict tool use is not modelled. The validator is a small subset of JSON Schema.
+
+The tests prove that the counts in the pages are what the code prints and that the claims made by the exercise solutions hold in the model. They do **not** prove how often a real model returns text, picks the wrong tool or invents a value.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: schema.py (the schema subset)
+
+{{< include /_generated/code/ccar_f/ts_4_3/schema.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: tooluse.py (the tools and the mock caller)
+
+{{< include /_generated/code/ccar_f/ts_4_3/tooluse.md >}}
+:::
+
+## Example 1 — JSON in prose against a tool call {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_3/ex1_syntax.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex1_syntax.md >}}
+
+**What to notice:**
+
+- The four syntax faults are planted by `free_form`; the point is the kind of failure, not its rate.
+- The tool path never parses a string: your code reads an object.
+- The last line is a schema error found by checking an object against the schema, with the path of the missing field.
+
+## Example 2 — three tool_choice settings {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_3/ex2_choice.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex2_choice.md >}}
+
+**What to notice:**
+
+- `auto`: 3 text answers; 8 of the 9 calls use the right tool.
+- `any`: no text, 10 of 12 right. The two misses are the notes.
+- Forced invoice: 12 schema-valid calls, 6 right. Schema validity does not reveal the other 6.
+
+## Example 3 — valid and wrong {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_3/ex3_semantic.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex3_semantic.md >}}
+
+**What to notice:**
+
+- `semantic_errors` is ordinary code that runs after extraction: a sum and a date parse.
+- It reports which document and why, which is what a review queue or a retry needs ([TS 4.4](../index.qmd#task-statements) takes up the retry).
+
+## Example 4 — design decisions {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_3/ex4_design.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex4_design.md >}}
+
+**What to notice:**
+
+- Example 4 uses its own small records, not the documents of Examples 1 to 3.
+- The fabrication count follows from the mock's rule (fill when null is not legal); it shows the pressure a required field creates, not a measured rate.
+- `to_iso` stands in for the normalisation instruction. It reads `03/04/2026` as day first.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team copies the 6-of-12 figure of the forced run into a design review as the error rate of forced selection. What is wrong with that?
+The figure follows from the mix the mock was given: six invoices out of twelve documents. With a different mix the figure changes. What carries over is that a forced tool is right only for documents of the kind it was written for.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A new check compares the tax of a receipt with 19 % of its total. Does it belong in the schema or in the second pass?
+In the second pass. It relates two values of the same object, which a type declaration does not express. Whether 19 % is the right rule is a business question: some documents have other rates, so a mismatch should be routed to review and not silently corrected.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="implementation"}
+:::

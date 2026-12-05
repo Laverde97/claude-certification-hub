@@ -1,0 +1,180 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 4.1 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 4.1."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: *precision* is the share of reports that are real; *recall* is the share of real issues that are reported; a *false positive* is a report the team's policy does not consider worth making; a *shadow trial* runs a disabled category and measures it without posting.
+
+### Basic 1 — Vague or explicit? {#ex-basic-1}
+
+Say for each instruction whether it is explicit or vague, and rewrite the vague ones: (a) "Flag a function only when its name says it is read-only and its body writes to a file or a database." (b) "Look for risky code." (c) "Report only issues you are confident about." (d) "Report bugs and security issues; skip minor style and differences from a file's local pattern."
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Explicit**: a condition that names a contradiction between claim and behaviour. (b) **Vague**: "risky" is a quality; rewrite it as a pattern and a consequence, for example "report a change that can lose or duplicate a payment, and say how". (c) **Vague**, and not a category at all: confidence measures the reviewer's certainty, not whether the finding is wanted. Replace it with a report list and a skip list. (d) **Explicit**: it names categories to report and categories to skip. It could still be sharpened by giving each reported category its qualifying condition. The test for all four is whether two readers would apply the instruction to a new case and agree.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Precision and recall by hand {#ex-basic-2}
+
+Example 1 reports, for 40 cases of which 18 are worth reporting: the vague prompt flags 40 (18 correct), the confidence prompt at threshold 80 flags 30 (13 correct), and the explicit prompt flags 18 (17 correct). Compute precision, recall and the number of false positives for each, and say which number the confidence prompt improved.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Vague:** precision 18/40 = 0.45, recall 18/18 = 1.00, 22 false positives. **Confidence:** precision 13/30 = 0.43, recall 13/18 = 0.72, 17 false positives. **Explicit:** precision 17/18 = 0.94, recall 17/18 = 0.94, 1 false positive. The confidence prompt improved only the **volume** (40 to 30) and the false-positive count (22 to 17), and it did so by also losing 5 real findings; its precision is not higher than the vague prompt's. Reading a report with only the number of false positives would have hidden that.
+
+The unit's tests assert the three rows.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — What the confidence threshold removes {#ex-int-1}
+
+In Example 1, (a) which kinds of real finding does the confidence prompt at 80 lose, and why those? (b) What do the precision and recall become at threshold 90? (c) Does a threshold of 90 solve the problem of the comment category? (d) Under what condition would a confidence threshold be the right tool?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Five** real findings with a self-reported confidence under 80: the thread-safety claim, the idempotency claim, the cache key without the locale, the timeout unit and the unprotected admin route. They are the subtle ones, which are exactly what a team wants a reviewer to catch. (b) At 90: 13 flagged, precision **0.62**, recall **0.44**. (c) **No.** The comment category at 90 has 5 reports and precision 0.60, bought with recall that falls to 0.44 overall, and the explicit prompt gets 0.94 and 0.94. (d) When labelled cases show that the reviewer's wrong findings are the ones it is unsure about, so confidence really separates true from false; that is something to measure, and in the mock it does not hold in the comment category (88 for true, 87 for false).
+
+The unit's tests assert the five lost findings, the threshold sweep and the mean confidences.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Pause, repair, return {#ex-int-2}
+
+In Example 2 the bug and security findings are always correct. (a) How many of them are acted on in week 6 with and without the vague comment category? (b) In Example 3, what does the pause cost in week 5, and what are the three totals over eight weeks? (c) State the exit condition for the pause. (d) Name one case in which you would not disable a noisy category.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) About **6.1** with the category on, and **9.9** with it disabled, out of 10 a week. (b) Week 5 acts on **5.8** real findings, against 10.2 in week 4, because the 8 real comment contradictions are not posted. Over the eight weeks: **90.2** for triage and repair, **77.4** for leaving everything on the vague prompt, and **77.8** for disabling and never repairing. (c) A shadow trial of a repaired prompt reaches the re-enable bar (0.80 in the model) on labelled cases, with an owner who runs it. (d) When the category carries real risk, as a security category does: keep it posting at lower visibility (a summary line) while it is repaired. Also when the noise comes from one rule inside the category, in which case remove that rule.
+
+The unit's tests assert the weekly figures, the three totals and the two shadow results.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Severity that stays put {#ex-int-3}
+
+In Example 4, (a) how much do classifiers A and B agree with adjectives only, and with one example per level? (b) What do they agree with across three runs in each case? (c) Why is the last figure not 100 % with examples? (d) A new finding is "a retry loop swallows an exception and the order is silently lost". At which level would you put it, by comparison with the four examples, and why?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **50 %** (6 of 12) with adjectives only; **100 %** with examples. (b) Classifier A agrees with itself on **75 %** across runs with adjectives only and on **92 %** with examples. (c) Two findings (f05 and f09) sit 0.1 above a line, so a small drift flips them; anchors reduce inconsistency without removing it, and borderline findings are where it remains. (d) **Medium**, because it is closest to the `except Exception: pass` anchor: a failure is hidden, and the damage is possible but depends on what is lost. It rises to **high** if the lost order means a customer is charged and nothing is shipped, which makes it a wrong state under valid use. The reasoning that matters is the comparison with the written effect of each level.
+
+The unit's tests assert the agreement figures and the two borderline findings.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Design the criteria for a CI reviewer {#ex-adv-1}
+
+A team's reviewer posts on every pull request of a payments service and developers have started to ignore it. It reviews comments, code changes and tests. Design the prompt's criteria: which categories to report with their qualifying conditions, which to skip, the severity levels and their examples, how you would find the noisy category, what you would pause and for how long, and where a wide prompt still has a place.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Measure first.** Label a set of past comments and compute precision per category, not overall. **Report:** a comment that contradicts the code; a bug (wrong result or an exception on valid input); a security issue (outside input reaching a query, command, path or log). **Skip:** minor style (a formatter's job), differences from a file's local pattern (a convention's job), comment wording that contradicts nothing. **Severity:** four levels, each with one concrete example and its effect, chosen near the lines (an unvalidated query on a public route is critical; a refund that can exceed the payment is high; a swallowed retry failure is medium; a wrong variable in a log line is low). **Noise:** the category with the lowest precision, probably comment wording, is paused. Run it in shadow against the labelled cases, repair the prompt, and bring it back at a written bar with an owner. Do not pause the security category; if it is noisy, lower its visibility while repairing it. **Not confidence:** do not add a threshold in place of criteria. **Wide prompt:** a separate, on-request audit of an unfamiliar module, never posted to pull requests, whose findings seed new categories. **Check:** precision per category and resolved against dismissed comments, a month later.
+
+The unit's tests assert the claims behind it: the per-category precisions, the disable rule and the explicit prompt's counts.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Repair a team's reviewer {#ex-adv-2}
+
+A team reports five symptoms: (1) developers dismiss most comments, including security ones that are correct; (2) after "only report high-confidence findings" the volume fell and the complaints stayed; (3) the comment category was disabled and has been off for three months; (4) the same unvalidated input is critical on some pull requests and medium on others; (5) a defect of a kind the prompt never listed shipped. Give the diagnosis, the order of the fixes and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) A noisy category lowers trust in the accurate ones; trust is shared. (2) A confidence instruction removes volume and real findings and leaves the confident wrong ones. (3) A pause with no owner, bar or date. (4) Severity by adjective: no concrete example per level. (5) Explicit criteria find only what they name.
+
+**Order.** Measure precision and recall per category on labelled cases, so the fixes are judged against something. Then (2): remove the confidence reliance and write the report and skip lists. Then (1) and (3) together: pause the noisy category in shadow if it is still posting, or restart the stalled pause by repairing its prompt and setting a bar. Then (4), with one example per level. Last (5): a periodic wide audit to find the next category.
+
+**Verification.** Precision per category on the same labelled set before and after; trust in the form of resolved against dismissed comments; agreement of severity across runs on a fixed set; a disabled category with a date; and an audit result that adds or rejects a category.
+
+The unit's tests assert the claims behind it: the confidence sweep, the disable and re-enable rules and the agreement figures.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.1" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a review-criteria lab {#integrative}
+
+Build a small module, reusing the ideas of `reviewer.py`, `trust.py`, `triage.py` and `severity.py`:
+
+1. Write at least **30 labelled cases** of your own across at least four categories, with a policy that says which are worth reporting. Write three mock prompts (vague, confidence, explicit) and report precision, recall and false positives for each, per category and overall. Show that the confidence prompt lowers volume without raising precision in your noisiest category. Mark at least one case that your explicit prompt gets wrong.
+2. Write a **trust model** with stated teaching choices, and show that a noisy category lowers what is acted on in an accurate one that is identical across scenarios.
+3. Write a **triage** that applies a report and skip split, disables a category by a stated rule, runs a repaired prompt in shadow, and re-enables it at a stated bar. Show the cost of the pause.
+4. Write a **severity comparison** with two classifiers, with and without one concrete example per level, and report the agreement between classifiers and across runs. Label the model an illustrative assumption.
+5. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-4.1"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 4.1 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-4.1"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.1"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.1" data-unit="ts-4.1"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 4.1 when you can, without notes:
+
+- rewrite a vague review instruction as an explicit criterion and test it by asking whether two readers would agree on a new case;
+- explain why "be conservative" and "only high-confidence findings" do not raise precision like categorical criteria, and what they cost in recall;
+- write a report list and a skip list (bugs and security against minor style and local patterns) in place of a confidence filter;
+- explain how a noisy category lowers trust in accurate ones, and recognise alert fatigue;
+- disable a noisy category temporarily, repair its prompt against labelled cases and re-enable it at a stated bar, and say what the pause costs;
+- define four severity levels with one concrete code example and its effect each, and measure agreement between runs;
+- say when the opposite choice wins (an exploratory audit where recall matters more), and name the anti-patterns and failure symptoms with their fixes.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.1, p. 16 | Official exam guide | Knowledge K1–K3, skills S1–S3 | 2026-11-29 |
+| [TS 3.6, review quality, cost and noise](../../03-claude-code/ts-3-6-ci-cd/02-review-quality.qmd#worth-it) | This hub | When CI review pays and how noise is controlled | 2026-11-29 |
+| [TS 3.6, schema-checked findings](../../03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.qmd#structured) | This hub | A findings schema with a severity | 2026-11-29 |
+| [TS 1.4, enforcement against guidance](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd#enforcement-vs-guidance) | This hub | What a prompt can and cannot guarantee | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope: explicit criteria over vague instructions, the failure of general confidence instructions, the effect of false positives on trust, temporarily disabling a noisy category, explicit report and skip criteria, and severity levels with concrete examples. This unit relies on no product documentation and makes no product claim. The cases, the ground truth, the confidences, the trust model, the disable rule, the re-enable bar and the severity figures are a teaching model, and the shared-impact model of the severity classifiers is an illustrative assumption. The judgement on when the opposite choice wins, the anti-patterns and the failure symptoms are an original explanation.
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="practice"}
+:::

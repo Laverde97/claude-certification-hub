@@ -1,0 +1,136 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 2.5 · Un repositorio en memoria con Grep, Glob, Read, Write y Edit, un selector de herramientas con el conjunto por defecto, un explorador incremental y un rastreador de envoltorios, todo sin conexión"
+description: "Modelo didáctico en Python de las herramientas integradas: búsqueda por contenido y coincidencia de rutas sobre un repositorio en memoria, un simulador de Edit con las reglas del ancla única y de lectura, la alternativa de Read más Write y su riesgo con lecturas parciales, exploración incremental frente a una base de leerlo todo, y rastreo de una función a través de módulos envoltorio, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (un repositorio sintético de 27 archivos y un archivo de ajustes con valores repetidos), `repo.py` (Grep, Glob, Read, Write, Edit y un registro de llamadas), `selector.py` (qué herramienta para qué tarea, y el conjunto de herramientas por defecto según la plataforma), `explorer.py` (exploración incremental, la base de leerlo todo y el rastreo de envoltorios) |
+| Datos | Cadenas en memoria; no se lee ni se escribe ningún archivo y no se usa shell, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts25_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_5.ex1_select_search_tool
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no es Claude Code ni son las herramientas reales. Los comportamientos documentados que reproduce son los nombrados en las páginas: Edit necesita que su ancla aparezca exactamente una vez salvo que se use una cadena más larga o `replace_all`; Write reemplaza el archivo completo; Grep busca contenido y Glob compara rutas; y en macOS, Linux y WSL Glob y Grep no están en el conjunto de herramientas por defecto y vuelven en las condiciones indicadas. **Decisiones didácticas que no son afirmaciones sobre el producto:** el formato de salida de Grep (el modelo devuelve la forma `content`; el modo predeterminado devuelve solo rutas) y de Glob (ordenado alfabéticamente aquí, por fecha de modificación en la herramienta), la regla de lectura conservadora (una lectura *completa* antes de Edit o Write sobre un archivo existente), las reglas del selector, el análisis solo de Python del explorador y todos los conteos y totales de caracteres (el repositorio es diminuto, así que lee las proporciones y no los tamaños). Los datos de prueba no contienen código real, secretos ni direcciones.
+
+Las pruebas demuestran estructura: Grep halla la línea y Glob nunca mira dentro de un archivo; el selector devuelve la herramienta de la guía para cada tarea; el conjunto de herramientas por defecto sigue las condiciones documentadas; Edit rechaza un ancla repetida con su conteo y acepta una más larga y `replace_all`; una lectura parcial no satisface la regla de lectura y un Write tras una pierde líneas; la exploración incremental y la base devuelven los mismos llamadores mientras la primera lee 8 archivos y la segunda 19; la búsqueda de un solo nombre halla 2 de 5; y las afirmaciones que hacen las soluciones de los ejercicios se cumplen. No dicen nada sobre con qué frecuencia un agente real comete estos errores.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (un repositorio sintético)
+
+{{< include /_generated/code/ccar_f/ts_2_5/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: repo.py (las herramientas y su registro de llamadas)
+
+{{< include /_generated/code/ccar_f/ts_2_5/repo.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: selector.py (elección de herramienta y conjunto por defecto)
+
+{{< include /_generated/code/ccar_f/ts_2_5/selector.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: explorer.py (exploración incremental y rastreo de envoltorios)
+
+{{< include /_generated/code/ccar_f/ts_2_5/explorer.md >}}
+:::
+
+## Ejemplo 1 — Grep, Glob y el conjunto de herramientas por defecto {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex1_select_search_tool.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex1_select_search_tool.md >}}
+
+**En qué fijarse:**
+
+- Las ocho tareas se asignan a Grep (dos), Glob, Read, Edit, Read + Write, Write y Bash. Las dos tareas de contenido comparten herramienta porque comparten pregunta: la respuesta está dentro de los archivos.
+- `card declined` se halla en un solo lugar con su número de línea. El mismo mensaje preguntado a Glob devuelve una lista vacía, y la línea impresa junto dice por qué: el mensaje está *dentro* de `billing/charge.py`, cuyo nombre no lo contiene.
+- `**/*charge*` lista tres archivos por nombre, entre ellos `legacy/old_charge.py`, que Glob no puede saber que es un callejón sin salida.
+- Las líneas de plataforma modelan las condiciones documentadas. Solo en Windows está Glob presente por defecto; en las líneas de `--allowedTools` y `wsl, Bash removed` ambas herramientas están presentes por cómo se configuró la sesión. La última columna muestra que, sin herramienta dedicada, una tarea de Grep se ejecuta como `find/grep` a través de Bash. `--tools` lista exactamente lo que nombra, y `--allowedTools` restaura las dos herramientas si nombra cualquiera de ellas.
+
+## Ejemplo 2 — un ancla única, tres salidas y el riesgo de la lectura parcial {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex2_edit_and_fallback.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex2_edit_and_fallback.md >}}
+
+**En qué fijarse:**
+
+- Con el ajuste estricto, el primer Edit se rechaza con `read-required`, y el mismo Edit tras un Read completo funciona. Un rechazo es información sobre qué hacer a continuación, y la pista lo dice.
+- `timeout = 30` aparece tres veces, así que Edit rechaza con `matches: 3`. No cambió nada: el rechazo es seguro.
+- De las tres salidas, el ancla más larga y Read + Write cambian exactamente una línea, y `replace_all` cambia seis líneas (tres quitadas, tres agregadas), lo cual es correcto solo si se querían las tres secciones.
+- El registro de llamadas de la alternativa es `Read` y luego `Write`: dos llamadas, con el archivo completo pasando por cada una.
+- La sección 4 es el riesgo: un Write a partir de una lectura parcial de cuatro líneas deja cuatro líneas de un archivo de once. La sección 5 muestra que el modelo estricto rechaza un Write tras leer las líneas 1 a 4, lo cual es un **supuesto didáctico** (la documentación solo dice que una lectura cortada con un aviso `PARTIAL view` no cuenta), y acepta un Write a un archivo **nuevo**. Que una regla de lectura más relajada no te protegería de la pérdida es una **inferencia**, no una afirmación documentada; en cualquier caso, la lectura completa es tu protección.
+
+## Ejemplo 3 — exploración incremental frente a leerlo todo {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex3_incremental_exploration.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex3_incremental_exploration.md >}}
+
+**En qué fijarse:**
+
+- El registro de llamadas se lee como una investigación corta: Grep del punto de entrada, Read de los seis archivos de código que coinciden, Grep de cada nombre nuevo, y Read de un archivo solo cuando una búsqueda apunta a él. Se leyeron ocho de diecinueve archivos de código; los otros once nunca entraron al contexto.
+- La ejecución incremental halló los mismos cinco llamadores que la base, así que el ahorro no se compra con exactitud.
+- No todas las lecturas fueron útiles: se leyó `legacy/old_charge.py` y solo tenía un comentario. Una coincidencia es una pista.
+- Las líneas finales son el contraejemplo honesto. Con tres archivos, lo incremental hace más llamadas (5 frente a 3) y lee los mismos 497 caracteres. La estrategia rinde cuando la mayor parte del repositorio es irrelevante.
+
+## Ejemplo 4 — módulos envoltorio y la lista de trabajo de nombres {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex4_wrapper_modules.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex4_wrapper_modules.md >}}
+
+**En qué fijarse:**
+
+- Una búsqueda de `charge_customer(` halla dos de cinco llamadores. Los tres que omite llegan a la función mediante `take_payment`, `pay_invoice` y `finish_checkout`, nombres que nunca contienen el original.
+- El paso de nombres exportados muestra de dónde salen los nombres nuevos: `payments/gateway.py` exporta `pay_invoice` y el alias `take_payment`; `checkout/flow.py` exporta `finish_checkout`.
+- La lista de búsqueda crece de un nombre a siete. Cada envoltorio hallado agrega su propio nombre. La lista termina cuando una pasada no agrega nada.
+- Las últimas líneas listan coincidencias que no son llamadores: una línea de documentación y un comentario. Una búsqueda por nombre siempre las devuelve.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un compañero quiere que `Repo.edit` aplique la primera coincidencia cuando el ancla no es única, «para que las ediciones no fallen». ¿Qué cambia y lo aceptarías?
+
+Convertiría un rechazo visible en una elección silenciosa. En el Ejemplo 2 el primer `timeout = 30` pertenece a la sección del primario, así que el valor de la réplica seguiría en 30 mientras el del primario cambiaría, y la herramienta informaría éxito. Una herramienta que no puede saber qué lugar querías debe decirlo. Conserva el rechazo, y deja que quien llama decida entre un ancla más larga, `replace_all` y la alternativa.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El Ejemplo 3 lee 8 de 19 archivos frente a 19 de 19. Un gerente quiere que el informe diga «el enfoque incremental ahorra el 75 % del contexto». ¿Qué respalda el ejemplo?
+
+Respalda el *mecanismo*: con un asa que buscar, el agente carga los archivos a los que apuntan las coincidencias y omite el resto. No respalda una tasa para repositorios reales, que depende de cuántos archivos toca cada búsqueda, de su tamaño y de la profundidad de la cadena de llamadas (y el caso de tres archivos no muestra ahorro). Mide en tus propias tareas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. El rastreador informa cinco llamadores y un revisor dice que omitió un sexto. ¿Cómo decidirías si el revisor tiene razón?
+
+Pregunta cómo llega el sexto llamador a la función. Si usa un nombre que la lista de trabajo nunca contuvo (un alias creado en un archivo al que la búsqueda nunca llegó, un `getattr` dinámico, un registro indexado por cadena), el rastreador no puede verlo, como en el Avanzado 1. Haz Grep de los fragmentos que ese código debe contener (`getattr(`, el nombre de un registro) y confírmalo. El rastreo es evidencia construida con nombres, no una prueba de que esté completo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="implementation"}
+:::

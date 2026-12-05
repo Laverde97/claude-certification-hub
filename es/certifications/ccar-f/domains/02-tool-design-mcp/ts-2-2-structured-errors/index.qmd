@@ -1,0 +1,79 @@
+---
+title: "TS 2.2 · Resultados de error útiles en herramientas MCP"
+subtitle: "Fallos sobre los que un agente puede actuar"
+description: "Unidad de aprendizaje del task statement 2.2 de CCAR-F: la marca isError de MCP, categorías de error, fallos reintentables y no reintentables, explicaciones seguras para el cliente ante reglas de negocio, recuperación local con resultados parciales, resultados vacíos válidos frente a fallos de acceso, código, ejercicios y diez preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 2 · 18 %]{.cch-pill} [Guía v1.1, p. 10]{.cch-pill} [≈ 2,3 horas]{.cch-pill} [Se apoya en el TS 2.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Tarde o temprano una herramienta fallará: un servicio agota el tiempo de espera, un argumento viene mal formado, una política dice que no, quien llama no tiene permiso para ver un registro. Lo que el agente haga después depende casi por completo de lo que el fallo **dice**. El modelo no puede mirar tus registros ni tu traza de pila; tiene el texto del resultado.
+
+- **Un «Operation failed» uniforme elimina toda decisión.** El agente no puede distinguir un tiempo de espera agotado (que vale la pena repetir) de una regla de límite de reembolso (que nunca vale la pena repetir) o de un permiso ausente (donde debe actuar una persona). O reintenta todo o se rinde ante todo, y ambas cosas suelen ser un error.
+- **Una regla no es una caída, y el cliente merece oír cuál de las dos fue.** «Inténtalo de nuevo más tarde» después de que una política rechazó un reembolso es incorrecto y engañoso. Un fallo por regla de negocio necesita una explicación segura que el agente pueda transmitir.
+- **«No se encontró nada» y «no se pudo mirar» se ven iguales a menos que se diseñen por separado.** Un agente que lee un fallo de acceso como un resultado vacío le dice a un cliente que no tiene pedidos, o a un investigador que no existen fuentes.
+
+Esta unidad trata de la **respuesta** de una herramienta MCP: su categoría, su indicador de reintento, su descripción, su redacción segura para el cliente, lo que lleva cuando solo parte del trabajo tuvo éxito y cómo mantiene los resultados vacíos separados de los fallos. Cómo se describe la interfaz para la selección es el [TS 2.1](../ts-2-1-tool-interfaces/index.qmd). Lo que hace un coordinador con los errores que le llegan es el [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) y, en profundidad, el TS 5.3 (en preparación); aquí solo ves la forma de lo que un subagente entrega hacia arriba.
+
+::: {.callout-note}
+## Redacción de la guía y documentación actual
+
+La **especificación MCP** (versión 2026-07-28, consultada el 2026-11-28) separa dos tipos de fallo: los *errores de protocolo* son errores JSON-RPC (una herramienta desconocida, una solicitud mal formada), mientras que una herramienta que fue alcanzada y falló mientras se ejecutaba lo informa en su resultado normal con `isError: true`. La Messages API tiene el equivalente `is_error: true` en un bloque `tool_result`.
+
+La especificación **no** define `errorCategory`, `isRetryable`, `retriable` ni un mensaje dirigido al cliente. Esos campos son una **convención a nivel de aplicación que enseña la guía del examen** (guía §6, TS 2.2, p. 10). Esta unidad los enseña como los espera el examen y los etiqueta como convención cada vez. Observa además que la guía escribe el indicador de reintento de dos maneras (`isRetryable`, y `retriable: false` para las reglas de negocio); en tu propio servidor, elige un nombre y úsalo en todas partes.
+
+El **servidor simulado y la política del agente** de esta unidad son modelos didácticos. Muestran por qué los metadatos estructurados cambian las decisiones; no son la forma en que decide Claude, y no llaman a ningún servicio real.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-2.2"}
+1. Explicar cómo una herramienta informa un fallo con `isError`, y distinguir los errores de protocolo de los errores de ejecución de la herramienta.
+2. Clasificar un fallo como transitorio, de validación, de negocio o de permisos, y decir cuál de ellos vale la pena reintentar.
+3. Explicar por qué una respuesta de error uniforme impide las decisiones de recuperación, y diseñar una estructurada con una categoría, un indicador de reintento y una descripción.
+4. Redactar una explicación segura para el cliente ante un fallo por regla de negocio, marcado como no reintentable.
+5. Diseñar lo que un subagente propaga cuando la recuperación local no basta: el fallo, los resultados parciales y lo intentado.
+6. Distinguir un resultado vacío válido de un fallo de acceso, y explicar qué sale mal cuando se confunden.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| El bucle agéntico y el bloque `tool_result`, incluido `is_error` | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd) |
+| La recuperación local de un subagente y la propagación a un coordinador (el otro lado de esta unidad) | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) |
+| Cómo se describen las herramientas y cómo se distinguen entre sí | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Python 3.10+ y JSON básico | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cuatro habilidades para el TS 2.2 (guía p. 10), parafraseados aquí.
+
+| ID | Requisito (parafraseado de la guía) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Cómo se le señala al agente, con la marca de error de MCP, que la ejecución de una herramienta falló. | [La marca isError](01-error-responses.qmd#iserror) | 2 | Básico 1 | 90 |
+| K2 | Distinguir los fallos causados por el momento o la disponibilidad, por una entrada incorrecta, por una política de negocio y por falta de acceso. | [Las cuatro categorías](01-error-responses.qmd#categories) | 1, 2 | Básico 1, Intermedio 1 | 91, 98 |
+| K3 | Por qué un único mensaje de fallo genérico para toda causa deja al agente sin poder elegir una recuperación. | [Por qué fallan los errores uniformes](01-error-responses.qmd#uniform-errors) | 1 | Básico 2 | 92 |
+| K4 | Qué fallos vale la pena repetir, y cómo avisárselo al agente evita repeticiones inútiles. | [Reintentabilidad](01-error-responses.qmd#retryability) | 1, 2 | Básico 2, Intermedio 1 | 91, 96 |
+| S1 | Adjuntar a cada fallo una categoría, un indicador de reintento de sí o no y una descripción en lenguaje claro sobre la que el agente pueda actuar. | [Los metadatos](01-error-responses.qmd#metadata) | 2 | Intermedio 1 | 96, 99 |
+| S2 | Marcar los rechazos por reglas como no aptos para repetir y suministrar una redacción que el agente pueda transmitir sin riesgo al cliente. | [Reglas de negocio](01-error-responses.qmd#business-errors) | 1, 2 | Intermedio 2 | 93 |
+| S3 | Dejar que un subagente absorba por sí mismo los fallos pasajeros y pase hacia arriba solo lo que no pudo arreglar, con el trabajo completado y los intentos realizados. | [Recuperación local](02-recovery-and-empty.qmd#local-recovery) | 3 | Avanzado 1 | 94 |
+| S4 | Distinguir una consulta que no pudo realizarse, que exige decidir si reintentar, de una que se ejecutó y no encontró nada, que es una respuesta válida. | [¿Vacío o fallido?](02-recovery-and-empty.qmd#empty-vs-failure) | 4 | Intermedio 3 | 95, 97 |
+{.cch-ks-table}
+
+El S1 de la guía nombra como valores de categoría transient, validation y permission; esta unidad usa además `business` como cuarto valor, porque K2 enumera los errores de negocio como un tipo propio. Esa decisión es de la unidad, no de la redacción de la guía.
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.2"}
+1. [Respuestas de error estructuradas](01-error-responses.qmd)
+2. [Recuperación local, resultados parciales y resultados vacíos](02-recovery-and-empty.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::

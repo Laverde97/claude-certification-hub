@@ -1,0 +1,173 @@
+---
+title: "1 · How hooks intercept tool calls"
+subtitle: "TS 1.5 · Code that runs before a tool executes and after it returns, outside the model's control"
+description: "The hook model in the Agent SDK: registration, PreToolUse decisions, PostToolUse result rewriting, matchers and MCP tool names, and common misconceptions."
+body-classes: cch-unit
+---
+
+## The hook model {#hooks-model}
+
+A **hook** is a callback your application registers for an event in the agent loop. When the event fires and the hook's matcher fits the tool, the SDK runs your code. Hooks do not ask the model; the model neither writes them nor sees them, only their effects.
+
+Two events matter for this task statement:
+
+- **PreToolUse** fires after the model has requested a tool call and **before the tool executes**. The hook can allow, deny, ask or defer the call, or rewrite its input.
+- **PostToolUse** fires **after the tool has run** and **before the result reaches the model**. The hook can replace what the model sees or add context.
+
+```{mermaid}
+%%| fig-cap: "The loop with hooks. PreToolUse sits between the model's request and execution; PostToolUse sits between execution and the model's next turn."
+flowchart LR
+  M["Model: tool_use"] --> PRE{"PreToolUse hook"}
+  PRE -- "deny + reason" --> ERR["Tool result with the reason"]
+  PRE -- "allow, or no decision" --> EX["Tool executes"]
+  EX --> POST["PostToolUse hook"]
+  POST --> RES["tool_result the model sees"]
+  ERR --> RES
+  RES --> M
+```
+
+This is the same loop as [TS 1.1](../ts-1-1-agentic-loops/index.qmd); hooks add two interception points and do not change its stop conditions. The prerequisite gate of [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates) was code in your own tool executor. A PreToolUse hook is the same kind of rule, expressed through the SDK's extension point instead of inside the executor.
+
+::: {.callout-note}
+## The code in this unit is a teaching model
+
+`hooks.py` is a small offline model whose **shapes mirror the SDK**; it is not the SDK. The model turns are scripted, so the examples show structure (what a hook can change) and say nothing about how often a real model makes a given request.
+:::
+
+The runnable code of Examples 1 to 4 is in [Implementation in Python](03-implementation.qmd).
+
+## Registering hooks {#registration}
+
+In the Python SDK, hooks are passed in the agent options as a dictionary from event name to a list of matchers. Each `HookMatcher` pairs a `matcher` with the callbacks to run.
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+
+options = ClaudeAgentOptions(
+    hooks={
+        "PreToolUse": [HookMatcher(matcher="mcp__payments__process_refund", hooks=[block_large_refunds])],
+        "PostToolUse": [HookMatcher(matcher="^mcp__", hooks=[normalise_mcp_output])],
+    }
+)
+```
+
+In TypeScript the same registration is `options.hooks`, with object literals `{ matcher, hooks }`. A callback receives the event data, the tool-use identifier and a context object: `(input_data, tool_use_id, context)` in Python and `(input, toolUseID, { signal })` in TypeScript. It returns a dictionary; an empty one means **no decision**, so normal processing continues.
+
+Three properties of this design matter later:
+
+1. **Per event, per matcher.** A hook only runs for tools its matcher fits (see [Matchers](#matchers)).
+2. **Several hooks can match one call.** Their decisions are combined and the strictest wins: **deny > defer > ask > allow**. In the SDK the matching hooks run in parallel; the teaching model runs them in order and stops at the first deny, a simplification that has the same winner.
+3. **Hooks are ordinary code.** They can have bugs, raise exceptions and be slow, which is why [Failure modes](02-applications.qmd#failure-modes) is part of this unit.
+
+## PreToolUse: decide before execution {#pre-tool-use}
+
+A PreToolUse callback returns a `hookSpecificOutput` with the event name and, optionally, a decision.
+
+| Field | Meaning |
+|---|---|
+| `hookEventName` | `"PreToolUse"` |
+| `permissionDecision` | `"allow"`, `"deny"`, `"ask"` or `"defer"` |
+| `permissionDecisionReason` | Text explaining the decision; on `deny` it is **shown to Claude** |
+| `updatedInput` | A new input for the tool; it **replaces the whole input**, so copy every field you want to keep |
+
+The pattern for compliance is **deny with a reason that names the alternative**. This is the hook of Example 2:
+
+```python
+import math
+
+def deny(reason):
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                   "permissionDecision": "deny", "permissionDecisionReason": reason}}
+
+def block_large_refunds(input_data, tool_use_id, context):
+    amount = input_data["tool_input"].get("amount")
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount) or amount <= 0:
+        return deny("Refund request has no valid positive amount; ask for the amount or escalate_to_human.")
+    if amount > 500:
+        return deny("Refunds above 500 need a human. Call escalate_to_human "
+                    "with customer, order, amount and reason.")
+    return {}   # no decision: the normal flow applies
+```
+
+The denied call **never executes**. The model receives the reason in the tool result, so it can follow the redirect instead of retrying blindly, a recovery design like the `is_error` result in [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates). A bare `"denied"` would leave it to guess. The hook above **fails closed**: a missing, renamed, non-numeric or non-positive amount (booleans, NaN and infinities included) is denied with a reason and never treated as 0, which is what Advanced 1 asks for.
+
+A hook can also rewrite the input with `updatedInput`, which **replaces the whole input**. Suppose the tool receives `{"order_id": " A-1042 ", "amount": 180.0}` and the hook only wants to trim the identifier (decision fields omitted for brevity):
+
+```python
+# Wrong: returns only the changed field; amount is dropped from the call
+{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                        "updatedInput": {"order_id": "A-1042"}}}
+
+# Right: copy the full input and change one field
+{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                        "updatedInput": {**input_data["tool_input"], "order_id": "A-1042"}}}
+```
+
+The first version sends `{"order_id": "A-1042"}` and the tool never receives the amount; the second sends `{"order_id": "A-1042", "amount": 180.0}`.
+
+Returning `{}` for calls within the limit matters: a hook that only ever denies should say nothing otherwise, rather than approving everything and overriding other rules.
+
+## PostToolUse: rewrite after execution {#post-tool-use}
+
+A PostToolUse callback receives `tool_input` and `tool_response`. It can return, in `hookSpecificOutput`:
+
+| Field | Meaning |
+|---|---|
+| `updatedToolOutput` | Replaces what the model sees; works for built-in and MCP tools (the older `updatedMCPToolOutput` is MCP-only) |
+| `additionalContext` | Text added to the output the model sees |
+
+Two facts define this hook:
+
+- **The tool has already run.** A PostToolUse hook cannot prevent a side effect; it only shapes what the model learns about it. Anything that must be stopped belongs in PreToolUse.
+- **The tool is unchanged.** Only the model's view changes. The raw response still existed, and your logs can keep it.
+
+The main use is **normalisation**. When two MCP servers describe the same order with different conventions, one PostToolUse hook gives the model a single shape, so it never has to decide whether `3` means shipped or whether `1774003200` is seconds or milliseconds. [Normalisation](02-applications.qmd#normalisation) builds it.
+
+## Matchers and MCP tool names {#matchers}
+
+The `matcher` is a string tested against the tool name.
+
+- An **exact name** matches that tool: `"mcp__payments__process_refund"`.
+- A **list** separated by `|` or `,` matches any of its names.
+- **`"*"`, an empty string or an omitted matcher match every tool.**
+- **Anything else is an unanchored regular expression.** The rule: a matcher made only of letters, digits, `_`, `-`, spaces, `,` and `|` is an exact name (or a list of exact names); any other character makes it a regular expression. So `"^mcp__"` matches every MCP tool; `"process_refund"` matches only a tool named exactly `process_refund`, not `mcp__payments__process_refund`; and `"process_refund$"` (ends with) or `".*refund"` (contains) are regular expressions.
+
+MCP tools are named `mcp__<server>__<action>`, so the refund tool of a server called `payments` is `mcp__payments__process_refund` (MCP integration is taught in TS 2.x).
+
+::: {.callout-warning}
+## A matcher is not a prefix
+
+`"mcp__payments"` contains only letters, digits and underscores, so it is read as an **exact name**, and no tool has that name. The hook never fires and nothing reports it. To cover every tool of the server write the regular expression `"^mcp__payments__"`. Example 4 runs this case.
+:::
+
+## Common misconceptions {#misconceptions}
+
+- **"A PostToolUse hook can stop a harmful call."** It runs after execution. Use PreToolUse to prevent.
+- **"`updatedInput` adds a field."** It replaces the whole input; a hook that returns only the field it changed drops the rest.
+- **"A matcher with a server name covers the server."** Plain names are exact. Use a regular expression for prefixes.
+- **"The model sees my hook."** It sees the effects: the denial reason in the tool result, a rewritten result as the normal result.
+- **"A hook that returns `{}` blocks the call."** `{}` means no decision; the call goes ahead unless another rule decides otherwise.
+- **"Hooks and `tool_result` are the same thing."** A `tool_result` is the message sent to the model; a PostToolUse hook is the code that decides what goes in it.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Which hook can prevent a refund, and which can only change what the model reads about it?
+
+PreToolUse can prevent it, because it runs before execution and a denial means the tool never runs. PostToolUse runs after the refund has happened and can only change what the model sees.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A hook is registered with the matcher `"mcp__orders"`. Does it run for `mcp__orders__get_order`?
+
+No. A plain string is an exact name, so it matches only a tool called `mcp__orders`. Use `"^mcp__orders__"` to match the server's tools.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Why should a denial carry a reason?
+
+On deny the reason is shown to Claude. A reason that names the alternative ("call `escalate_to_human` with ...") lets the model recover; a bare refusal does not.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="hooks"}
+:::

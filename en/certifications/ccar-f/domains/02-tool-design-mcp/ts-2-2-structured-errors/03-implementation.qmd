@@ -1,0 +1,136 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 2.2 · A mock MCP-style server, an agent policy, local recovery and an empty-result check, all offline"
+description: "Python teaching model of structured error responses: generic versus structured errors, the four categories and a payload lint, local recovery with partial results, and valid empty results versus access failures, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `errors.py` (result shapes, categories, payload lint), `mock_server.py` (three tools, scripted outages, three failure modes), `agent.py` (decision policy, run loop), `recovery.py` (batch with local recovery and two anti-patterns) |
+| Data | Synthetic customers and orders; scripted timeouts; no network, no model, no real MCP server |
+| Tests | `uv run pytest tests/unit/test_ts22_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_2.ex1_generic_vs_structured
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an MCP server and not Claude. Results have the shape of an MCP `CallToolResult` (`isError` and `content`), and the error metadata is carried as JSON text in `content`, which is a convention of this unit (see the callout on the first page). `agent.py` is a deterministic decision table; Claude decides in context, and a real agent's choices are less rigid. Three numbers are **teaching assumptions**: the retry budget of three attempts, the refund limit of 500 and the return window of 30 days.
+
+The tests prove structure: the structured agent wastes no calls where a blind-retry agent wastes six; a business failure is explained, not retried; giving up abandons a recoverable failure; the lint rejects inconsistent payloads; the batch propagates exactly the unresolved failures with their attempts, while the two anti-patterns lose the work or hide the gap; and an empty search is told apart from a timeout and a permission refusal. They say nothing about how often a real model would pick the right action.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: errors.py (result shapes, categories and the payload lint)
+
+{{< include /_generated/code/ccar_f/ts_2_2/errors.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: mock_server.py (the tools and their failures)
+
+{{< include /_generated/code/ccar_f/ts_2_2/mock_server.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: agent.py (the decision policy)
+
+{{< include /_generated/code/ccar_f/ts_2_2/agent.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: recovery.py (local recovery and the two anti-patterns)
+
+{{< include /_generated/code/ccar_f/ts_2_2/recovery.md >}}
+:::
+
+## Example 1 — the same failures, generic and structured {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex1_generic_vs_structured.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex1_generic_vs_structured.md >}}
+
+**What to notice:**
+
+- The structured agent makes `1` call for each non-transient failure and `2` for the timeout that recovers. It has `0` wasted calls.
+- The blind-retry agent makes `3` calls on each of the validation, business and permission failures: `2` wasted calls each, `6` in all. It succeeds only on the timeout, because retrying is right for that one.
+- The give-up agent wastes nothing but abandons the timeout, marked `[recoverable failure abandoned]`.
+- Both generic agents say "Sorry, something went wrong. Please try again later." for every failure, including the refund rule and the permission refusal. The structured agent says something different and true in each case: correct the number, a person approves refunds of this size, I cannot access that from this account.
+- `wasted` is measured against the server's own record of the real category; the agent never sees it.
+
+## Example 2 — the four categories and the payload lint {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex2_categories_and_lint.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex2_categories_and_lint.md >}}
+
+**What to notice:**
+
+- Each failure is `isError=True`; what differs is the payload. Only the transient one has `isRetryable: true` and a `retryAfterSeconds`.
+- The business error has two texts: a `description` for the agent and the logs (the age of the order and the window) and a `customerMessage` meant to be relayed. The permission error does not say whose order it is.
+- The five rejected payloads are the typical mistakes: a business error marked retryable, no customer message, a customer message exposing internals, a category with no rule, and a transient error marked not retryable.
+- The lint checks consistency. It cannot know whether a description is true.
+
+## Example 3 — local recovery and what propagates {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex3_local_recovery.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex3_local_recovery.md >}}
+
+**What to notice:**
+
+- Five inputs cost `8` calls: `ORD-1002` needed two attempts, `ORD-1009` used the budget of three, and the permission and validation failures were not repeated.
+- All five inputs are accounted for in what the coordinator receives: two as completed results (`ORD-1001`, and `ORD-1002`, whose recovery is visible only in its attempt count) and three as unresolved failures, each with its category, `isRetryable` and the list of attempts.
+- `ORD-1009` keeps `isRetryable: true` after three failed attempts. The flag describes the failure's kind; the attempts say the subagent's budget is gone.
+- Abort on first error reports `failed` with `0 of 5`. Swallowing failures reports `complete` with `1 of 5`: the status is wrong and the coordinator cannot know.
+
+## Example 4 — an empty result is not an access failure {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_2/ex4_empty_vs_failure.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_2/ex4_empty_vs_failure.md >}}
+
+**What to notice:**
+
+- `truth` is the real outcome. In the third case it is `transient`: the order index is down. The server in `swallow` mode returns an empty success, so the agent concludes `report_empty` and says "I searched your account and found no orders." That sentence is false.
+- The structured server returns an error with a category. The agent makes `3` attempts, then escalates with an honest message.
+- The valid empty case (`truth=empty`) is handled the same way by both servers, correctly. The structured design does not turn legitimate empty results into errors.
+- The permission case is reported by both servers because only the timeout is swallowed in this model.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate proposes that the refund tool itself retry up to five times on a timeout before it returns anything. When is that acceptable, and what would you check?
+
+Only if the call is idempotent (for example it carries an idempotency key) and cheap; otherwise a timeout on a call that reached the backend can pay the refund twice. It also hides the category from the agent when the retries run out, so check that the final error still reports its category and the attempts made.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. What would you add to test that a new tool in your own server returns consistent errors?
+
+Call it with an input for each category it can fail with, parse every error result and assert that `lint_error_payload` returns an empty list. Add a test for the valid empty case, so that "no matches" stays a success.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What do these examples not tell you?
+
+How a real MCP server or client encodes the metadata, how Claude chooses among actions in practice, and whether your own tool returns consistent payloads. The mock server and the agent policy are teaching models, and the limits and budget are assumptions.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="implementation"}
+:::

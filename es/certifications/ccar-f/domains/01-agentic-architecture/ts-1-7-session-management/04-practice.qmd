@@ -1,0 +1,231 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 1.7 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.7."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Ponle nombre para encontrarla {#ex-basic-1}
+
+Vas a investigar tiempos de espera agotados intermitentes en un servicio de pagos durante tres días, en el mismo repositorio, con otro trabajo de por medio. Escribe el plan: los comandos de la CLI para cada día, qué pasa si te equivocas al escribir el nombre y en qué se diferencia el SDK.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Día 1.** Inicia una sesión con nombre: `claude -n payments-timeouts` (o inicia la sesión y ejecuta `/rename payments-timeouts`). Ponerle nombre desde el principio evita tener que buscarla entre otras conversaciones.
+
+**Día 2 y día 3.** `claude --resume payments-timeouts`. No uses `claude --continue` (`-c`): carga la **conversación más reciente del directorio actual**, que, tras trabajar en otras cosas, puede no ser la investigación. Si inicias la CLI con opciones adicionales, como `--mcp-config`, `--add-dir` o `--allowedTools`, vuelve a pasarlas: reanudar restaura los mensajes, las llamadas a herramientas y los resultados, no esas opciones.
+
+**Un error de escritura.** `claude --resume payments-timeout` no nombra tu sesión. Si un nombre es ambiguo, la CLI abre un selector; en cualquier caso, comprueba que el historial que ves sea la investigación antes de preguntar nada. Iniciar en silencio una conversación distinta es el fallo que hay que evitar, y el modelo didáctico lanza un error que lista los nombres conocidos (Ejemplo 1).
+
+**El SDK.** Reanudar por nombre es una función de la CLI. En el SDK, `resume` recibe un **ID** de sesión, que se lee de `session_id` en el mensaje de resultado, y `continue_conversation` es el equivalente de `--continue`. Una aplicación mantiene su propia tabla de nombre de investigación a ID.
+
+**Antes del día 2 y del día 3:** la conversación vuelve, el sistema de archivos no; comprueba qué cambió en el repositorio (ejercicios siguientes).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Bifurcar o reanudar? {#ex-basic-2}
+
+Después de una hora analizando un servicio de checkout, quieres comparar dos estrategias de pruebas: pruebas de contrato contra un simulador del proveedor de pagos y pruebas de integración contra un entorno de pruebas (sandbox). Elige entre reanudar una sola sesión, bifurcarla y abrir una sesión nueva, y explica por qué.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Bifurca la sesión analizada, una vez por estrategia** (`--fork-session` con `--resume` en la CLI, o `/branch`; `fork_session` con `resume` en el SDK). Cada rama parte del mismo análisis y tiene su propio ID de sesión nuevo.
+
+- **No reanudar dos veces.** Ambas estrategias se acumularían en un solo historial, y la segunda se razonaría con la primera en su contexto.
+- **No una sesión nueva.** La hora de análisis se perdería o habría que volver a explicarla.
+
+Las ramas son independientes, así que puedes comparar sus conclusiones sin que una contamine a la otra. La mecánica de las bifurcaciones está en el [TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#forks); lo nuevo aquí es el uso: una base compartida, enfoques divergentes. Una bifurcación copia la conversación, no los archivos: si las dos estrategias editan archivos, editan el mismo árbol de trabajo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Escribir el aviso de cambios {#ex-int-1}
+
+La sesión de ayer leyó `auth/session.py`, `auth/login.py` y `api/middleware.py`. Esta mañana, `git diff --stat` contra el commit de ayer muestra:
+
+```text
+ api/routes.py   | 2 +-
+ auth/session.py | 4 ++--
+ docs/README.md  | 6 ++++++
+ 3 files changed, 8 insertions(+), 4 deletions(-)
+```
+
+Escribe el aviso de cambios e indica qué archivos debe releer la sesión.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Solo `auth/session.py` está a la vez cambiado y leído por la sesión. `api/routes.py` y `docs/README.md` cambiaron, pero la sesión nunca los leyó, así que no tiene ningún resultado obsoleto sobre ellos; son **nuevos para ella** y no obsoletos.
+
+```text
+Since your last analysis these files changed; re-read only these before answering:
+- auth/session.py (changed)
+Do not rely on your earlier results for those files.
+Changed files you have not read: api/routes.py, docs/README.md
+```
+
+**Releer:** `auth/session.py`, antes de responder cualquier cosa que dependa de él; el aviso también le indica a la sesión que no se apoye en sus resultados anteriores sobre ese archivo. `auth/login.py` y `api/middleware.py` no cambiaron y no necesitan relectura. Menciona `api/routes.py` y `docs/README.md` solo para que la sesión sepa que cambiaron si la pregunta los toca.
+
+Qué evitar: «se bajó el TTL» (una paráfrasis que la sesión puede aceptar sin leer) y «todo puede haber cambiado» (pide una exploración completa). Una precaución: si `auth/session.py` cambió la firma de una función, revisa a sus llamadores, como `api/middleware.py`; una comprobación breve puede justificar agregarlos a la lista.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Escribir el resumen estructurado {#ex-int-2}
+
+Una sesión investigó por qué las facturas se redondean mal. Concluyó que `billing/totals.py` redondea cada línea y no el total, y que `billing/tax.py` no interviene. Durante la noche, una refactorización movió `billing/` a `invoicing/`, fusionó la lógica de redondeo en un solo módulo y renombró casi todas las funciones. Escribe el resumen estructurado con el que empieza una sesión nueva.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{
+  "goal": "Find why invoices round incorrectly.",
+  "findings_from_previous_session": [
+    "Hypothesis: billing/totals.py rounded each line item instead of the invoice total.",
+    "Hypothesis: billing/tax.py was not involved in the rounding error."
+  ],
+  "files_changed_since": ["billing/ (moved to invoicing/)"],
+  "notes": ["Rounding logic merged into one module", "Most function names changed"],
+  "open_questions": ["Where does the merged rounding logic round: per line or on the total?", "Does tax still play no part?"],
+  "instruction": "Treat earlier findings as hypotheses; verify them against the current code in invoicing/. Do not rely on old paths or function names."
+}
+```
+
+Por qué esta forma: el **objetivo** y los hallazgos sobreviven, marcados como hipótesis para que la sesión nueva los compruebe contra el código de hoy; los **archivos cambiados** le dicen dónde no fiarse de las rutas antiguas; las preguntas abiertas indican qué verificar primero. Lo que se deja fuera a propósito: el contenido de los archivos y los resultados de herramienta anteriores, que describen un código que ya no existe, y cualquier afirmación escrita como hecho establecido. El modelo del Ejemplo 3 produce los mismos campos (`goal`, `findings_from_previous_session`, `files_changed_since`, `instruction`); `open_questions` y `notes` son adiciones opcionales.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-int-2"}
+:::
+
+### Avanzado 1 — ¿Por qué fue errónea la respuesta? {#ex-adv-1}
+
+Una sesión reanudada el día 2 produjo este extracto:
+
+```text
+[day 1] tool_result  {"read": "config/app.yaml", "sha": "a1b2c3d4e5", "content": "session_timeout: 30"}
+[day 2] user         What is the session timeout in config/app.yaml?
+[day 2] assistant    The session timeout is 30 (config/app.yaml: session_timeout: 30).
+```
+
+El archivo ahora dice `session_timeout: 15`. Haz tres cosas: (1) diagnostica; (2) elige la estrategia para cuatro escenarios; (3) agrega una salvaguarda que registre hashes del contenido y los compruebe antes de responder.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**(1) Diagnóstico.** La respuesta salió del resultado de herramienta del día 1. No hay ninguna lectura de `config/app.yaml` el día 2, así que la sesión citó una fotografía del archivo como si fuera actual. La sesión no puede saber que el archivo cambió, y nadie se lo dijo. No es una «alucinación» del modelo: el historial decía 30, y la respuesta lo repitió fielmente.
+
+**(2) Estrategias.**
+
+| Escenario | Estrategia | Motivo |
+|---|---|---|
+| Nada cambió desde ayer | Reanudar tal cual | Contexto totalmente válido |
+| Cambiaron 2 de los 8 archivos leídos (esta configuración y otro) | Reanudar e informar: nombrar ambos archivos | La mayor parte del historial se mantiene; relee los dos |
+| Una reorganización movió 7 de los 8 archivos leídos | Empezar de nuevo con un resumen estructurado | La mayoría de los resultados están obsoletos; transmite los hallazgos como hipótesis |
+| La tarea de mañana es documentar el proceso de lanzamiento | Empezar de nuevo | El contexto anterior no tiene relación |
+
+El umbral del 50 % de los ejemplos es un supuesto didáctico; en el escenario 3, pregúntate además cuánto dependía la investigación de los archivos movidos.
+
+**(3) Salvaguarda.** Registra un hash con cada lectura y compáralo con el contenido actual antes de responder desde ese archivo:
+
+```python
+from ccar_f.ts_1_7.sessions import NamedSessionStore, digest
+
+def current_or_reread(store, sid, workspace, path):
+    """Return the current content of `path`; re-read it when the recorded hash is stale."""
+    recorded = store.reads(sid).get(path)
+    if path not in workspace:
+        raise FileNotFoundError(f"{path} no longer exists; do not answer from the old read")
+    if recorded is None or digest(workspace[path]) != recorded:
+        return store.read_file(sid, workspace, path)     # appends a fresh result with the new hash
+    return workspace[path]
+
+def test_guard_rereads_changed_file():
+    store = NamedSessionStore()
+    sid = store.create_named("cfg", "timeout?")
+    day1 = {"config/app.yaml": "session_timeout: 30"}
+    day2 = {"config/app.yaml": "session_timeout: 15"}
+    store.read_file(sid, day1, "config/app.yaml")
+    assert current_or_reread(store, sid, day2, "config/app.yaml") == "session_timeout: 15"
+    assert store.reads(sid)["config/app.yaml"] == digest("session_timeout: 15")
+```
+
+Decisiones que hay que defender: la comprobación se ejecuta **antes** de responder, no después de que el usuario detecte un error; un archivo eliminado lanza una excepción en lugar de recurrir a la lectura anterior; la relectura agrega un resultado nuevo, de modo que la última lectura es la que registra el historial. En un sistema real, los hashes pertenecen a tu aplicación (compara contra `git` o contra el propio archivo) y la comprobación se ejecuta donde la aplicación construye el prompt. El modelo no puede calcular el hash de los archivos recordándolos. Lo que esto no cubre: un archivo que la sesión nunca leyó pero que afecta la respuesta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.7" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: investigaciones reanudables que notan cuándo están obsoletas {#integrative}
+
+Construye un módulo pequeño, reutilizando `sessions.py`:
+
+1. Crea y reanuda investigaciones **por nombre**, y haz que un nombre desconocido falle con un error claro.
+2. Registra cada archivo leído **con un hash del contenido**, y escribe una función que liste los archivos obsoletos frente a una instantánea nueva.
+3. Genera un **aviso de cambios** para una sesión reanudada y relee solo los archivos que nombra.
+4. Cuando la mayoría de los resultados estén obsoletos, inicia una sesión **nueva** a partir de un resumen estructurado que transmita las conclusiones como hipótesis y **ningún resultado de herramienta obsoleto**.
+
+Escribe pruebas sin conexión que cubran cada paso: un nombre desconocido lanza un error; un archivo cambiado se detecta y uno sin cambios no; tras la relectura dirigida nada está obsoleto y solo se volvieron a leer los archivos nombrados; la sesión nueva no tiene mensajes `tool_result`. Anota el umbral que elegiste y por qué.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.7"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 1.7 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para ver el texto en inglés.
+
+::: {data-cch="practice-set" data-ts="ts-1.7"}
+El conjunto de práctica interactivo requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.7"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.7" data-unit="ts-1.7"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.7 cuando puedes, sin consultar apuntes:
+
+- ponerle nombre a una sesión, reanudarla por nombre o ID, y explicar en qué se diferencian la CLI y el SDK;
+- explicar qué restaura la reanudación (mensajes, llamadas a herramientas y resultados) y qué no (opciones de lanzamiento, el sistema de archivos);
+- usar una bifurcación para comparar dos enfoques desde una base compartida, y explicar por qué reanudar dos veces es peor;
+- explicar por qué los resultados de herramienta de un historial reanudado están obsoletos cuando el código cambia, y que la sesión no puede saberlo;
+- escribir un aviso de cambios que nombre los archivos cambiados y pida releerlos;
+- escribir un resumen estructurado que transmita los hallazgos como hipótesis y ningún resultado de herramienta obsoleto;
+- elegir entre reanudar, reanudar con un aviso y empezar de nuevo, y justificar la elección;
+- explicar que `sessions.py` es un modelo didáctico y que el umbral del 50 % es un supuesto, no una regla de la guía.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.7, pp. 8–9 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-11-26 |
+| [Work with sessions](https://code.claude.com/docs/en/sessions) | Documentación oficial | Historial de la conversación, reanudación, ramificación | 2026-11-26 |
+| [CLI reference](https://code.claude.com/docs/en/cli-reference) | Documentación oficial | Opciones de nombre, reanudación, continuación y fork-session | 2026-11-26 |
+| [Agent SDK sessions](https://code.claude.com/docs/en/agent-sdk/sessions) | Documentación oficial | IDs de sesión, continuar, bifurcar, conversación frente a sistema de archivos | 2026-11-26 |
+| [Unidad TS 1.3](../ts-1-3-subagent-invocation/index.qmd) | Este hub | Almacén de sesiones, bifurcaciones, bifurcación frente a subagente nuevo | 2026-11-26 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance.
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="practice"}
+:::

@@ -1,0 +1,191 @@
+---
+title: "1 · Structured error responses"
+subtitle: "TS 2.2 · The isError flag, four categories, retryability, metadata and customer-safe explanations"
+description: "How an MCP tool reports a failure with isError, the four error categories, why a uniform Operation failed prevents recovery, retryable versus non-retryable errors, the metadata to return, business-rule failures with customer-friendly explanations, trade-offs and a self-check."
+body-classes: cch-unit
+---
+
+## The isError flag {#iserror}
+
+A tool call can go wrong at two different levels, and the MCP specification keeps them apart (version 2026-07-28):
+
+| Level | Example | How it is reported |
+|---|---|---|
+| **Protocol** | The tool name does not exist; the request is malformed | A JSON-RPC error response. The call never reached the tool. |
+| **Tool execution** | The tool ran and the order service timed out; an argument failed validation; a policy refused the action | A normal result with `isError: true` and the explanation in `content` |
+
+*Label: docs-backed. Source: [MCP specification, Tools](https://modelcontextprotocol.io/specification/latest/server/tools), consulted 2026-11-28.*
+
+The guide's pattern (guide §6, TS 2.2, p. 10) is about the second row. The flag matters because of what it enables: the result goes back into the conversation as information, and the model can reason about it. A result that says "no such order" **without** the flag looks like data; the agent may treat the sentence as an answer. A result **with** the flag says "this did not work, and here is why", which is what recovery needs.
+
+On the Messages API side, the equivalent is the `is_error: true` field of a `tool_result` block ([Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consulted 2026-11-28). An application that sits between an MCP server and the model has to answer every `tool_use` block with a `tool_result`; how a client library turns a JSON-RPC error into that result is a library detail, so check its documentation instead of assuming.
+
+A tool result shaped like MCP's `CallToolResult` looks like this in the unit's code:
+
+```json
+{"isError": true,
+ "content": [{"type": "text", "text": "{\"errorCategory\": \"transient\", \"isRetryable\": true, ...}"}]}
+```
+
+::: {.callout-warning}
+## What is standard and what is convention
+
+`isError` and `content` come from the MCP specification. **`errorCategory`, `isRetryable` and a customer-facing message do not.** The specification leaves the text of an error to the server. The exam guide teaches those fields as a design to apply, and this unit does the same; where they live (a JSON text block, as here, or another place your server and client agree on) is a choice. Do not look for them in the specification, and do not assume another server will use the same names.
+:::
+
+## Why uniform errors fail {#uniform-errors}
+
+The anti-pattern is a server that catches every exception and returns the same thing:
+
+```json
+{"isError": true, "content": [{"type": "text", "text": "Operation failed"}]}
+```
+
+It sets the flag correctly. It still strips out everything the agent needs. Example 1 sends four different failures through two servers: one returning that sentence, one returning structured errors. Behind "Operation failed" there are four unrelated situations:
+
+| What really happened | The right next step | What an agent with only "Operation failed" can do |
+|---|---|---|
+| The order service timed out once | Repeat the call | Repeat it (good) or stop (a recoverable task is abandoned) |
+| The order number lacks its prefix | Fix the argument and call again with it, or ask for the right number | Repeat the same wrong call, or stop |
+| A refund is above the automatic limit | Explain the rule, offer a person | Repeat, then tell the customer to try later |
+| The order belongs to another customer | Do not retry; hand over | Repeat, then tell the customer to try later |
+
+With no information, an agent has two policies. **Blind retry** repeats every failure up to its budget: in Example 1 it makes `3` calls on each of the three non-transient failures, so `6` of those `9` calls can never succeed. **Give up** never repeats: it abandons the timeout that would have succeeded on the second call. Both policies end by telling the customer "Sorry, something went wrong. Please try again later." That message is wrong for the refund rule and the permission refusal: trying later changes nothing, and the customer is not told what to do.
+
+This is the guide's point: the agent is not being foolish. It was handed a failure with no kind, and **recovery decisions need the kind**. Making the model "smarter" about "Operation failed" cannot recover information the server discarded.
+
+## The four categories {#categories}
+
+The guide distinguishes four kinds of failure. They are separated by one question: *what would have to change for the call to succeed?*
+
+| Category | What would have to change | Retry the same call? | Typical next step for the agent |
+|---|---|---|---|
+| **transient** | Nothing in the call; the world recovers (a timeout, a service briefly unavailable, a rate limit) | Yes, within a budget | Wait if told to (`retryAfterSeconds`), repeat; if the budget runs out, escalate with what was tried |
+| **validation** | The input (a malformed or missing argument, an unknown identifier) | No: the same input fails again | Correct the argument if it can; otherwise ask the user for the right value |
+| **business** | The facts or the rule's owner (a refund above the limit, an order outside the return window) | No | Explain the rule to the customer; offer the exception path (a person) |
+| **permission** | Who is asking (the caller may not see that record, or the credential lacks a scope) | No | Do not try variants; tell the user what is not possible and hand over |
+
+```{mermaid}
+%%| fig-cap: "What an agent can do with each category."
+flowchart TD
+  F["A tool result with isError = true"] --> C{"errorCategory"}
+  C -- "transient" --> T["Retry within the budget"]
+  T --> TB{"Budget used?"}
+  TB -- "no" --> T
+  TB -- "yes" --> ESC["Escalate: failure + what was attempted"]
+  C -- "validation" --> V["Correct the input or ask for it"]
+  C -- "business" --> B["Explain the rule to the customer, offer the exception path"]
+  C -- "permission" --> P["Do not retry; state the limit, hand over"]
+```
+
+Judgement notes that the table cannot carry:
+
+- **Categories describe causes, not severity.** A permission failure on a harmless read and a transient failure in a payment are both about what must change, not how bad they are.
+- **A category is a default, not a law.** A transient failure that has outlasted the retry budget is, for the agent, a failure to escalate. A rate limit is transient, and a quota that resets next month is closer to a business rule. When in doubt, ask the question above.
+- **Validation covers identifiers that do not exist.** If the caller names an order that is not there, the *input* has to change. That is different from a **search** that finds nothing, which is a successful query (see [page 2](02-recovery-and-empty.qmd#empty-vs-failure)).
+- **`business` is this unit's fourth value.** The guide's S1 lists transient, validation and permission as category values, while K2 names business errors as a separate kind; the unit keeps all four.
+- **Keep the set small.** An agent needs a rule per category. Ten categories, each needing its own policy, are harder to get right than four.
+
+## Retryability {#retryability}
+
+Only one of the four is worth repeating unchanged. That is why a flag next to the category is useful: it states the consequence, so the agent does not have to infer it. In Example 2 the transient error has `isRetryable: true` and the other three have `false`.
+
+The cost of getting it wrong is not abstract:
+
+- **Retrying what cannot succeed** wastes calls and time, burns rate limits, and delays the message the customer needs. Three attempts on a permission refusal is also three entries in an audit log for a request that was never allowed.
+- **Not retrying what can succeed** abandons a task for a one-second outage, and escalates work a person never needed to see.
+- **Retrying a non-idempotent call.** A repeated timeout on a call that *did* reach the backend may mean the action happened. A refund repeated after a timeout can pay twice unless the call carries an idempotency key or the tool can be checked first. The category follows the cause, so the timeout stays **transient** with `isRetryable: true`. What carries the risk is the description, which should say what is known ("the request may have been processed"), and the agent should verify the outcome (for example by looking the refund up) before it repeats the call.
+
+A retry budget belongs to the agent loop (Example 1 uses three attempts, a teaching assumption). If the server includes `retryAfterSeconds`, the loop should wait that long; the unit's code records the hint but does not sleep.
+
+## The metadata to return {#metadata}
+
+The guide names three pieces of structured metadata: an `errorCategory`, an `isRetryable` boolean and a human-readable description. Example 2 prints real payloads from the mock server; this is the transient one:
+
+```json
+{"description": "the order service did not answer in time", "errorCategory": "transient", "isRetryable": true, "retryAfterSeconds": 2}
+```
+
+| Field | For whom | What it must do |
+|---|---|---|
+| `errorCategory` | The agent's decision | Be one of a small, documented set, and match the cause |
+| `isRetryable` | The agent's decision | Agree with the category (a lint can check this) |
+| `description` | The agent, and whoever reads the transcript | Say what happened precisely enough to act: *which* argument is wrong and what is expected; *which* rule |
+| `hint` (optional) | The agent | Say what to try next ("ask for the order number, which starts with ORD-") |
+| `retryAfterSeconds` (optional) | The agent loop | Say how long to wait before a retry |
+
+The description is for acting, not for debugging. **Do not put stack traces, hostnames, SQL, tokens or internal identifiers in it.** The text enters the model's context, may be quoted to a customer, and is stored in transcripts. Internal detail belongs in the server's own logs, linked by a correlation ID if you need to find it later.
+
+A validation error shows how much a good description is worth. Compare "invalid input" with "order_id '1001' is not in the form ORD-1234": the second tells the agent exactly what to correct, which is why a validation failure does not need a retry but does need a second, different attempt.
+
+`lint_error_payload` (Example 2) is a small guard that a server's tests can run on every error it can produce. It reports a payload whose retry flag contradicts its category, one with no description, a business error with no customer message, and a customer message that looks like it contains internals. It cannot tell whether the description is *true*, only whether the payload is consistent.
+
+## Business-rule failures and what the customer hears {#business-errors}
+
+A business failure is the case where the system worked and the answer is no. The guide asks for two things: the failure declares that repeating it will not help, and it carries a sentence the agent can safely pass on to the customer.
+
+Compare what the agent can say. With the structured response for an order above the limit:
+
+> Refunds of this size need a person to approve them. I can pass your request to a colleague, who will reply within one business day.
+
+With only "Operation failed", Example 1 shows the agent says: "Sorry, something went wrong. Please try again later." One is true and tells the customer what happens next. The other is false (nothing went wrong) and invites the customer to repeat a request that will be refused again.
+
+Design rules for the customer-facing text:
+
+1. **Say what the rule means for the customer, not how it is implemented.** "This order is past the 30-day return window" is customer language; "RULE_RET_30 violated, policy engine v4" is not.
+2. **Offer the next step that exists.** An exception path (a colleague, a form) turns a refusal into a handover. Only offer a path that exists; do not invent one.
+3. **Keep internals and other people's data out.** No thresholds you do not want public, no names, no system names. Example 2's lint rejects a message that exposes things such as an internal hostname.
+4. **Keep the agent's description and the customer's wording separate.** `description` can say "refund of 640 exceeds the automatic limit of 500" for the agent and for logs. The `customerMessage` is what may be relayed. If you are not sure the customer should see a number, leave it out of the customer message.
+5. **The agent still decides how to say it.** The message is a safe sentence to relay or adapt, in the customer's language and tone. It is not a script that must be pasted.
+
+Whether a given rule is a business error or a validation error is sometimes a judgement. "Amount must be above zero" is validation (the input is wrong); "amount exceeds the limit" is business (the input is valid, the rule says no).
+
+## Trade-offs {#trade-offs}
+
+| Decision | Option A | Option B | Guidance |
+|---|---|---|---|
+| Where the flag lives | `isError` in the MCP result | A normal-looking result with the failure described in prose | Always set `isError`; a failure that looks like data gets treated as data |
+| Granularity | Four categories | Many fine-grained codes | Start with four; add a category only when the agent has a distinct rule for it |
+| Detail in the description | Precise (which argument, which rule) | Vague ("invalid input") | Precise, but never internals; the agent has to act on it |
+| Transient errors | Retry in the server | Return the error and let the agent loop retry | Retry inside the server only when it is cheap and idempotent; report persistent failures with their category, so the agent still decides |
+| Customer message | Server supplies a safe sentence | Agent invents wording from the description | A supplied sentence is reviewed once and cannot leak; the agent may still adapt tone |
+| Timeout on a non-idempotent call | Keep it transient and retryable, with a description saying the request may have been processed | Mark it not retryable | Option A: the cause has not changed. The agent verifies the outcome (or the call carries an idempotency key) before repeating, and hands over if it cannot verify |
+
+## Common misconceptions {#misconceptions-errors}
+
+- **"Setting `isError` is enough."** It says that something failed, not which kind. It is the first piece and the category is the second.
+- **"The agent can work it out from the error text."** If the text is "Operation failed", there is nothing to work out. If the text is detailed prose, the agent may infer a category, but not reliably, and your code cannot act on prose.
+- **"Retry everything three times; it is safe."** It wastes calls on every non-transient failure, and can duplicate actions that were not idempotent.
+- **"A refusal by policy is an error to hide."** It is information the customer needs. Hide the internals, not the fact.
+- **"`errorCategory` is part of MCP."** It is a convention taught by the guide. The specification gives you `isError` and leaves the rest of the text to you.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A tool returns the text "no such order" in a normal result, with no `isError`. What is the risk?
+
+The result looks like data. The agent may treat the sentence as an answer, or fail to treat the call as a failure at all. Setting `isError: true` marks it as a failed execution that the agent should reason about.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why is a permission failure not retried, although it also "fails"?
+
+Repeating the call does not change *who is asking*. Nothing that the same call can change will make it succeed, so retrying wastes calls and leaves a trail of refused attempts. The agent should state the limit and hand over.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A refund is refused for being outside the return window. Which fields should the error carry?
+
+A `business` category, `isRetryable: false`, a `description` for the agent and logs (the age and the window), and a `customerMessage` the agent can relay: the rule in customer language and the next step that exists.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A tool returns `isRetryable: true` together with `errorCategory: "business"`. What is wrong, and what do you check first?
+
+The flag contradicts the category: a rule that says no does not change by waiting. Check first whether the failure really is a rule (then the flag must be `false`) or a transient failure that was mislabelled; the payload lint reports the contradiction.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="error-responses"}
+:::

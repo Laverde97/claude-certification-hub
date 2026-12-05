@@ -1,0 +1,136 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 2.5 · An in-memory repository with Grep, Glob, Read, Write and Edit, a tool selector with the default tool set, an incremental explorer and a wrapper tracer, all offline"
+description: "Python teaching model of the built-in tools: content search and path matching over an in-memory repository, an Edit simulator with the unique-anchor and read rules, the Read plus Write fallback and its partial-read hazard, incremental exploration against a read-everything baseline, and tracing a function through wrapper modules, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (a synthetic repository of 27 files and a settings file with repeated values), `repo.py` (Grep, Glob, Read, Write, Edit and a call log), `selector.py` (which tool for which job, and the default tool set by platform), `explorer.py` (incremental exploration, the read-everything baseline and wrapper tracing) |
+| Data | Strings held in memory; no file is read or written, and no shell, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts25_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_5.ex1_select_search_tool
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code and not the real tools. The documented behaviours it reproduces are the ones named in the pages: Edit needs its anchor to occur exactly once unless a longer string or `replace_all` is used; Write replaces the whole file; Grep searches contents and Glob matches paths; and on macOS, Linux and WSL Glob and Grep are absent from the default tool set and come back under the stated conditions. **Teaching choices that are not statements about the product:** the output format of Grep (the model returns the `content` form; the default mode returns paths only) and Glob (sorted alphabetically here, by modification time in the tool), the conservative read rule (a *full* read before Edit or Write on an existing file), the rules of the selector, the Python-only parsing of the explorer, and every count and character total (the repository is tiny, so read the ratios, not the sizes). The fixtures contain no real code, secrets or addresses.
+
+The tests prove structure: Grep finds the line and Glob never looks inside a file; the selector returns the guide's tool for each job; the default tool set follows the documented conditions; Edit refuses a repeated anchor with its count and accepts a longer one and `replace_all`; a partial read does not satisfy the read rule and a Write after one loses lines; incremental exploration and the baseline return the same callers while the first reads 8 files and the second 19; the single-name search finds 2 of 5; and the claims made by the exercise solutions hold. They say nothing about how often a real agent makes these mistakes.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (a synthetic repository)
+
+{{< include /_generated/code/ccar_f/ts_2_5/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: repo.py (the tools and their call log)
+
+{{< include /_generated/code/ccar_f/ts_2_5/repo.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: selector.py (tool choice and the default tool set)
+
+{{< include /_generated/code/ccar_f/ts_2_5/selector.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: explorer.py (incremental exploration and wrapper tracing)
+
+{{< include /_generated/code/ccar_f/ts_2_5/explorer.md >}}
+:::
+
+## Example 1 — Grep, Glob and the default tool set {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex1_select_search_tool.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex1_select_search_tool.md >}}
+
+**What to notice:**
+
+- The eight jobs map to Grep (two), Glob, Read, Edit, Read + Write, Write and Bash. The two content jobs share a tool because they share a question: the answer is inside files.
+- `card declined` is found in one place with its line number. The same message asked to Glob returns an empty list, and the line printed next to it says why: the message is *inside* `billing/charge.py`, whose name does not contain it.
+- `**/*charge*` lists three files by name, including `legacy/old_charge.py`, which Glob cannot tell is a dead end.
+- The platform lines model the documented conditions. Only on Windows is Glob present by default; in the `--allowedTools` and `wsl, Bash removed` lines both tools are present because of how the session was configured. The last column shows that, with no dedicated tool, a Grep job runs as `find/grep` through Bash. `--tools` lists exactly what it names, and `--allowedTools` restores both tools if it names either.
+
+## Example 2 — a unique anchor, three ways out and the partial-read hazard {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex2_edit_and_fallback.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex2_edit_and_fallback.md >}}
+
+**What to notice:**
+
+- Under the strict setting the first Edit is refused with `read-required`, and the same Edit after a full Read succeeds. A refusal is information about what to do next, and the hint says it.
+- `timeout = 30` occurs three times, so Edit refuses with `matches: 3`. Nothing changed: the refusal is safe.
+- Of the three ways out, the longer anchor and Read + Write each change exactly one line, and `replace_all` changes six lines (three removed, three added), which is correct only if all three sections were meant.
+- The call log of the fallback is `Read`, then `Write`: two calls, with the whole file passing through each.
+- Section 4 is the hazard: a Write from a four-line partial read leaves four lines of an eleven-line file. Section 5 shows that the strict model refuses a Write after a read of lines 1 to 4, which is a **teaching assumption** (the documentation only says that a read cut short with a `PARTIAL view` notice does not count), and accepts a Write to a **new** file. That a more relaxed read rule would not protect you from the loss is an **inference**, not a documented statement; either way the full read is your protection.
+
+## Example 3 — incremental exploration against reading everything {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex3_incremental_exploration.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex3_incremental_exploration.md >}}
+
+**What to notice:**
+
+- The call log reads like a short investigation: Grep the entry point, Read the six code files it hits, Grep each new name, and Read a file only when a search points to it. Eight of nineteen code files were read; the other eleven never entered the context.
+- The incremental run found the same five callers as the baseline, so the saving is not bought with accuracy.
+- Reads were not all useful: `legacy/old_charge.py` was read and held only a comment. A hit is a lead.
+- The final lines are the honest counter-case. With three files, incremental makes more calls (5 against 3) and reads the same 497 characters. The strategy pays when most of the repository is irrelevant.
+
+## Example 4 — wrapper modules and the work list of names {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_5/ex4_wrapper_modules.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_5/ex4_wrapper_modules.md >}}
+
+**What to notice:**
+
+- One search for `charge_customer(` finds two of five callers. The three it misses reach the function through `take_payment`, `pay_invoice` and `finish_checkout`, names that never contain the original.
+- The exported-names step shows where the new names come from: `payments/gateway.py` exports `pay_invoice` and the alias `take_payment`; `checkout/flow.py` exports `finish_checkout`.
+- The search list grows from one name to seven. Each wrapper found adds its own name. The list stops when a pass adds nothing.
+- The last lines list hits that are not callers: a line of documentation and a comment. A name search always returns them.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate wants `Repo.edit` to apply the first match when the anchor is not unique, "so that edits do not fail". What changes, and would you accept it?
+
+It would turn a visible refusal into a silent choice. In Example 2 the first `timeout = 30` belongs to the primary section, so the replica's value would stay at 30 while the primary's changed, and the tool would report success. A tool that cannot say which place you meant should say so. Keep the refusal, and let the caller decide between a longer anchor, `replace_all` and the fallback.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Example 3 reads 8 of 19 files against 19 of 19. A manager wants the report to say "the incremental approach saves 75 % of context". What does the example support?
+
+It supports the *mechanism*: with a handle to search for, the agent loads the files the hits point to and skips the rest. It does not support a rate for real repositories, which depends on how many files each search touches, how large they are and how deep the call chain goes (and the three-file case shows no saving). Measure on your own tasks.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The tracer reports five callers and a reviewer says it missed a sixth. How would you decide whether the reviewer is right?
+
+Ask how the sixth caller reaches the function. If it uses a name that the work list never contained (an alias created in a file the search never reached, a dynamic `getattr`, a registry keyed by string), the tracer cannot see it, as in Advanced 1. Grep for the fragments that such code must contain (`getattr(`, a registry name) and confirm. The trace is evidence built from names, not a proof of completeness.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="implementation"}
+:::

@@ -1,0 +1,138 @@
+---
+title: "1 · Criterios explícitos y por qué fallan los filtros de confianza"
+subtitle: "TS 4.1 · Vago frente a explícito, por qué «sé conservador» no eleva la precisión, listas de qué informar y qué omitir, y cuándo gana la opción contraria"
+description: "Qué vuelve explícito un criterio de revisión, por qué las instrucciones generales como ser conservador o informar solo hallazgos de alta confianza no mejoran la precisión, cómo escribir listas de qué informar y qué omitir por categoría, y cuándo un prompt amplio de baja precisión es la elección correcta."
+body-classes: cch-unit
+---
+
+## Vago frente a explícito {#explicit-criteria}
+
+Dos números describen a un revisor. La **precisión** (*precision*) es la proporción de lo que informa que es real: 17 hallazgos reales en 18 informes es 0,94. El ***recall*** (exhaustividad) es la proporción de los problemas reales que informa: 17 de 18 problemas reales vuelve a ser 0,94. Un **falso positivo** (*false positive*) es un informe de algo que no vale la pena informar. Esta unidad trata de elevar la precisión a propósito, y la primera palanca es la redacción de la instrucción (K1, p. 16 de la guía).
+
+Compara dos instrucciones para el mismo trabajo:
+
+- *Vaga:* «Comprueba que los comentarios sean exactos».
+- *Explícita:* «Señala un comentario solo cuando el comportamiento que declara contradiga lo que hace el código».
+
+La vaga entrega la decisión a cada ejecución. «Exacto» puede significar verdadero, completo, actual, preciso, bien redactado o útil, y una lectura distinta en cada ejecución produce un conjunto distinto de hallazgos. La explícita nombra **una condición** (el comportamiento declarado contradice el comportamiento real) que un lector puede comprobar con un par de comentario y código. Dos lectores que la apliquen al mismo caso deberían coincidir, y esa es la prueba de un criterio explícito: *¿podrían dos personas aplicarlo a un caso nuevo y llegar a la misma respuesta sin preguntarte nada?*
+
+*Etiqueta: respaldado por la guía en cuanto al contraste y su ejemplo. Por qué funciona es una explicación original: una instrucción acota el conjunto de salidas que una ejecución puede producir, y una instrucción vaga deja ese conjunto amplio.*
+
+El Ejemplo 1 le da a un revisor simulado 40 casos fijos: 20 sobre comentarios y 20 sobre cambios de código. Según la política del equipo, 18 vale la pena informarlos (8 comentarios cuya afirmación contradice el código, 6 errores y 4 problemas de seguridad) y 22 no (12 redacciones de comentarios imprecisas que no contradicen nada, 6 puntos menores de estilo y 4 diferencias con un patrón local). El *prompt* vago señala todo lo que parece raro:
+
+```text
+== vague: 'check that comments are accurate' (flag anything that looks off)
+  all cases: flagged 40; true positives 18; false positives 22; missed 0; precision 0.45; recall 1.00
+  comments only: flagged 20; false positives 12; precision 0.40
+```
+
+*Salida real del Ejemplo 1 (abreviada).* No se escapa nada real y más de la mitad de los 40 informes es ruido. La categoría de comentarios es la peor: 12 de sus 20 informes son redacciones que no contradicen nada. La política, los casos y la regla de que el *prompt* vago señala todos los casos son **decisiones didácticas**.
+
+| Vago | Explícito | Qué cambió |
+|---|---|---|
+| «Comprueba que los comentarios sean exactos» | «Señala un comentario solo cuando el comportamiento que declara contradiga el código» | Una condición, no una cualidad |
+| «Revisa los problemas de seguridad» | «Informa el código que construye una consulta, un comando o una ruta con entrada de la petición sin validación ni parámetros» | Un patrón que se puede encontrar |
+| «Señala el código riesgoso» | «Informa un cambio que pueda perder o duplicar un pago, y di cómo» | Una consecuencia que se puede nombrar |
+| «Que la revisión sea corta» | «Informa como máximo cinco hallazgos, primero errores y seguridad» | Un límite con un orden |
+
+## Por qué «sé conservador» no ayuda {#confidence}
+
+Cuando un revisor es ruidoso, se ocurren dos arreglos que no exigen pensar en categorías: decirle que sea conservador, o decirle que informe solo los hallazgos de los que tiene mucha confianza (K2). La guía dice que estas instrucciones generales **no mejoran la precisión** como lo hacen los criterios categóricos específicos.
+
+*Etiqueta: respaldado por la guía. El mecanismo es una explicación original, y las cifras de confianza son una decisión didáctica.*
+
+La razón es que la confianza responde otra pregunta. La confianza de un revisor dice *qué tan seguro está de que su observación es cierta* («este comentario sí dice "fast path" y no se cita ninguna medición»), y no dice nada sobre si la observación **está en una categoría que el equipo quiere que se informe**. Un revisor puede estar seguro de que un comentario es impreciso y equivocarse al pensar que merece un comentario. Así que un umbral de confianza quita los hallazgos inciertos de todo tipo, deseados y no deseados, y conserva los erróneos seguros.
+
+El Ejemplo 1 agrega un *prompt* de «confianza»: el mismo revisor, pero descarta los hallazgos cuya confianza autoinformada está por debajo de 80 (una decisión didáctica):
+
+```text
+== confidence: 'be conservative; only report high-confidence findings' (threshold 80)
+  all cases: flagged 30; true positives 13; false positives 17; missed 5; precision 0.43; recall 0.72
+  comments only: flagged 15; false positives 9; precision 0.40
+== mean self-reported confidence of what the confidence prompt keeps, in the comment category
+  true findings 88; false findings 87
+```
+
+*Salida real del Ejemplo 1 (abreviada).* El volumen baja de 40 a 30 informes, y la precisión no mejora (0,45 a 0,43 en total, 0,40 a 0,40 en comentarios). El *recall* baja de 1,00 a 0,72, porque cinco problemas reales se informaron con menor confianza: una afirmación de seguridad en hilos, una de idempotencia, una clave de caché sin la configuración regional, una confusión de unidades en un tiempo límite y una ruta de administración sin proteger. En la categoría de comentarios los hallazgos falsos son casi tan seguros como los verdaderos (87 frente a 88), así que un umbral no tiene con qué separarlos.
+
+Un barrido del umbral muestra lo mismo desde el otro lado: con 60 el revisor es el vago (precisión 0,45, *recall* 1,00), con 70 es 0,46 y 0,94, con 80 es 0,43 y 0,72, y solo con 90 la precisión llega a 0,62, con un *recall* de 0,44. La precisión sube cuando se silencia al revisor hasta el punto de que desaparecen más de la mitad de los problemas reales, y aun así queda muy por debajo del *prompt* explícito, con 0,94 de precisión y 0,94 de *recall*.
+
+De ahí se siguen dos consecuencias, que son criterio y no salida del modelo.
+
+- **Una instrucción de confianza cambia *recall* por volumen.** Puede valer la pena cuando puedes permitirte perder cosas y necesitas menos comentarios. No es un arreglo de precisión en la categoría ruidosa, y oculta el problema real, que es que una categoría es sobre todo ruido.
+- **Si la confianza sigue a la corrección es una pregunta empírica.** En este modelo simulado no la sigue en la categoría ruidosa. En un revisor real lo medirías con tus propios casos etiquetados antes de apoyarte en ello, y aun así preferirías un criterio que nombre la categoría.
+
+**Gana la opción contraria** cuando los errores del revisor son de verdad una duda aleatoria y no una categoría sistemática: si los casos de los que no está seguro son los que resultan erróneos, un umbral ayuda, y es barato. Compruébalo con casos etiquetados; no lo supongas.
+
+## Decir qué informar y qué omitir {#report-skip}
+
+El arreglo que enseña la guía es escribir criterios de revisión que **digan qué problemas informar** (errores, seguridad) **y cuáles omitir** (estilo menor, patrones locales), y no apoyarse en la confianza (S1). Un criterio tiene tres partes: las categorías que se informan, cada una con la condición que debe cumplir un hallazgo; las categorías que se omiten, nombradas; y qué hacer con todo lo demás (normalmente: no decir nada).
+
+*Etiqueta: respaldado por la guía en cuanto a la separación entre informar y omitir; la plantilla de abajo es un ejercicio original.*
+
+```text
+Review this change. Report only:
+- a comment or docstring whose claimed behaviour contradicts what the code does;
+- a bug: code that gives a wrong result or raises on valid input;
+- a security issue: input from a request reaching a query, command, path or log without validation.
+Do not report minor style (naming, line length, import order, quote style),
+and do not report differences from a module's local pattern.
+If nothing qualifies, say "no findings".
+```
+
+La tercera viñeta nombra un *patrón*, no una sensación («grave»), la lista de omisiones nombra el ruido que el equipo ya conoce, y la última línea le da al revisor una manera de callarse. El Ejemplo 1 ejecuta este *prompt* en el modelo simulado:
+
+```text
+== explicit: 'flag a comment only when its claimed behaviour contradicts the code; report bugs and security issues; skip minor style and local patterns'
+  all cases: flagged 18; true positives 17; false positives 1; missed 1; precision 0.94; recall 0.94
+  comments only: flagged 8; false positives 1; precision 0.88
+== what the explicit prompt still gets wrong (teaching choices)
+  c07 (miss): comment says 'thread-safe'; the shared list is mutated with no lock
+  w07 (extra): comment says 'returns the total'; the total is rounded, which is not mentioned
+```
+
+*Salida real del Ejemplo 1 (abreviada).* La precisión pasa de 0,45 a 0,94 y el *recall* se queda en 0,94, con 18 informes en lugar de 40. Los dos errores que quedan están marcados a propósito en el *fixture* (el conjunto fijo de casos de prueba): un criterio explícito no es un oráculo. Una afirmación de seguridad en hilos exige razonar entre varios puntos de llamada, y «returns the total» puede leerse como una contradicción cuando el total está redondeado. Los criterios explícitos llevan los errores al borde de la categoría, donde son pocos y fáciles de discutir.
+
+Fíjate en lo que hizo la lista de omisiones. Las observaciones de estilo y de patrón local suelen ser **correctas**, y aun así son falsos positivos según la política, porque el equipo decidió que no valen un comentario de revisión. La precisión siempre se mide frente a una política, así que la política tiene que estar escrita. El estilo pertenece a un formateador o *linter* (una herramienta que revisa el estilo de forma automática) que aplica la misma regla en cada ejecución, y un patrón local pertenece a las convenciones del equipo, no a un comentario de revisión en cada archivo ([una regla que se aplica donde vive un archivo](../../03-claude-code/ts-3-3-path-rules/01-path-rules.qmd#loading) es el lugar donde enunciarla).
+
+## Cuándo gana la opción contraria {#opposite}
+
+*Etiqueta: explicación original, **complementaria**: la guía no la enuncia.*
+
+Los criterios estrechos son la herramienta correcta para un revisor que se ejecuta en cada *pull request* y cuyos comentarios lee el autor. Son la herramienta equivocada para otro trabajo: una **auditoría exploratoria**, como una mirada puntual a un servicio heredado antes de una migración, donde **el *recall* importa más que la precisión**. Un defecto que se escapa es caro, una persona leerá toda la lista una vez, y un falso positivo cuesta unos segundos descartarlo.
+
+- **Usa el *prompt* amplio y agrega un segundo paso.** Pide todo lo que parezca sospechoso, con una categoría y un motivo de una línea para cada cosa, y luego clasifica la lista (una persona, o una segunda pasada con criterios explícitos).
+- **Mantén separados los dos trabajos.** El revisor siempre activo usa los criterios explícitos. La auditoría se ejecuta a pedido y nunca publica en un *pull request*.
+- **Los criterios explícitos pierden lo que no nombran.** Una clase de defecto que nadie escribió nunca coincide (el `c07` del modelo es un ejemplo pequeño). Un barrido amplio periódico es la manera en que un equipo encuentra la siguiente categoría que agregar.
+- **Un primer borrador de bajo riesgo.** Para un prototipo desechable que nadie lee con atención, basta un rápido «busca cualquier cosa que esté mal», y escribir criterios cuesta más trabajo del que ahorra.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. El *prompt* del revisor de un equipo dice «asegúrate de que los comentarios de documentación sean correctos». Sus comentarios suelen tratar de la redacción y los desarrolladores dicen estar cansados de ellos. Reescribe la instrucción y di por qué la nueva debería ayudar.
+
+«Señala un comentario de documentación solo cuando el comportamiento que enuncia contradiga lo que hace el código; no comentes la redacción, la longitud ni el estilo». La anterior deja que cada ejecución decida qué significa «correctos», así que la redacción cuenta. La nueva nombra una condición que dos lectores pueden comprobar con el comentario y el código, y nombra el ruido que se omite. Espera menos comentarios y una proporción mayor de reales. Espera perder una contradicción que exija razonar entre varios archivos, y planea revisar esas aparte.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Tras un mes de revisiones ruidosas, alguien agrega «informa solo los hallazgos de los que estés muy seguro». El volumen baja una cuarta parte y los desarrolladores siguen quejándose del mismo tipo de comentario. ¿Qué pasó y qué haces?
+
+La confianza mide qué tan seguro está el revisor de que su observación es cierta, no si ese tipo de observación se desea. El revisor está seguro de que la redacción es imprecisa y se equivoca al pensar que merece un comentario, así que el umbral quitó hallazgos inciertos de todo tipo y conservó los erróneos seguros. También desaparecieron algunos hallazgos reales de los que el revisor estaba menos seguro. Quita la dependencia de la confianza, nombra la categoría no deseada en una lista de omisiones y mide precisión y *recall* con un conjunto de casos etiquetados antes y después.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Antes de una migración, un equipo quiere una lista de todo lo que pueda estar mal en un servicio de 200 000 líneas que nadie entiende por completo. ¿Debe usar los criterios estrechos de su revisor de *pull requests*?
+
+No, no para este trabajo. Los criterios estrechos elevan la precisión renunciando al *recall*, y aquí un problema que se escapa cuesta más que una falsa alarma. Ejecuta un *prompt* amplio que pida todo lo sospechoso con una categoría y un motivo, clasifica la lista una vez y mantén el resultado fuera de los *pull requests*. Luego usa lo que encontró la auditoría para agregar categorías al revisor estrecho.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un criterio dice «informa los problemas de seguridad graves». ¿Por qué sigue siendo débil y qué lo volvería explícito?
+
+«Grave» es una cualidad que cada ejecución mide distinto, que es la misma debilidad de «exacto». Nombra el patrón: «informa el código en el que una entrada de la petición llega a una consulta, un comando de la terminal o una ruta de archivo sin validación ni enlace de parámetros». Así dos lectores pueden comprobarlo con un cambio. Agrega las categorías que se omiten y un ejemplo concreto de un caso que califica.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="criteria"}
+:::

@@ -1,0 +1,170 @@
+---
+title: "1 · Headless runs and structured findings"
+subtitle: "TS 3.6 · Print mode, approvals and exit codes, schema-checked output, inline comment payloads, a missing structured_output and CLAUDE.md in a CI run"
+description: "Why a pipeline runs Claude Code with -p, what happens to a call that needs approval, what the exit code and the JSON output carry, how --json-schema gives validated structured_output, how findings become inline pull request comments, what to do when structured_output is missing, and what CLAUDE.md and --bare change in a CI run."
+body-classes: cch-unit
+---
+
+## Print mode: a job has nobody to answer {#print-mode}
+
+An interactive Claude Code session asks when it needs something: permission to run a command, approval of a new MCP server, a choice between two readings of a request. In a terminal that is a feature. In a CI job it is a deadlock, because the process waits for input that no one will type, and the job sits there until the pipeline's own timeout kills it. The guide's answer is the `-p` flag (long form `--print`), which runs Claude Code **non-interactively**: it takes the prompt, does the work, prints the result and exits (K1 on guide p. 15, S1 on p. 16).
+
+*Label: guide-backed for `-p` as the way to avoid interactive hangs. The documentation adds that a `-p` run shows no trust dialog and no per-server approval prompt (D-26, consulted 2026-11-29, docs-backed).*
+
+Example 1 runs the same three-step job (read a file, run the tests, post the findings) under seven configurations in a **mock runner**. Nothing starts a process; the model reproduces the documented rules and nothing more. The first two runs are interactive.
+
+```text
+== interactive `claude`, nobody at the terminal
+  Read: orders/refund.py -> runs (no approval needed)
+  Bash: run the unit tests -> prompt shown, waiting for input that never comes
+  job killed by the pipeline timeout after 360 s
+  status: hung; exit code: none (killed); denied: 0
+== interactive `claude`, a person at the terminal
+  ...
+  status: completed; exit code: 0; denied: 0
+```
+
+*Real output of Example 1 (abridged).* The same job completes with a person present and hangs without one. The first step needs no approval and runs, the second asks, and nothing more happens. The 360 seconds are a teaching choice for the pipeline's timeout.
+
+**The opposite choice wins when** a person is genuinely present and wants to steer: a developer running Claude Code locally on a failing build should stay interactive. `-p` is for jobs that must finish on their own.
+
+## A call that needs approval {#permissions}
+
+Removing the prompt does not remove the question. What does a `-p` run do with a call that would have asked? The documentation says: in a Manual-mode `-p` run, **a call that needs approval is denied** unless a `PermissionRequest` hook or `--permission-prompt-tool` approves it, so the run does not block on a prompt (from v2.1.302 onwards a `-p` run starts in Manual mode when nothing sets a permission mode). The other mode that matters here is `dontAsk`, which **denies every call that would prompt**. A tool named in `--allowedTools` needs no approval; the documented review workflow names its MCP inline-comment tool there (D-26, consulted 2026-11-29, *docs-backed*).
+
+```text
+== `claude -p`, Manual mode, nothing approves
+  Read: orders/refund.py -> runs (no approval needed)
+  Bash: run the unit tests -> denied (Manual mode, no hook or prompt tool approved it)
+  mcp__inline_comment: post the findings -> denied (Manual mode, no hook or prompt tool approved it)
+  status: completed; exit code: 0; denied: 2
+```
+
+*Real output of Example 1 (abridged).* The run **finishes**, with exit code 0, and it did neither of the two things the job existed for. This is the second classic CI failure after the hang: a green job that did nothing. The fix is to decide, in advance and in the pipeline definition, which calls are allowed: name the narrow tools in `--allowedTools`, or approve specific calls with a hook, and leave everything else denied. Granting everything to stop the denials turns a visible problem into a security one.
+
+::: {.callout-note}
+## Teaching choice: what a denial does to the exit code
+
+The documentation states that exit code 0 means success and non-zero a failure. It does not say what a denied call does to the exit code. The model returns 0 for a run that finished with denials and 1 for a run that failed with an error, and its JSON for the denied run carries `"is_error": false`. Both are **teaching choices**. The lesson holds either way: a pipeline that checks only the exit code can miss that the work was not done, so it also checks the result (for a review, that comments were posted or that a valid `structured_output` arrived).
+:::
+
+The same non-interactive rule has a consequence for MCP, shown in [TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config): a `-p` run loads a repository's project MCP servers **without asking**. Nobody approves them in the job, so the control moves upstream, to the review of the pull request that changes `.mcp.json`.
+
+## Output formats and the JSON result {#output-format}
+
+`--output-format` takes `text` (the default), `json` or `stream-json`. With `json` the run prints one object that includes the **result**, the **session ID** and **metadata**; the metadata includes `total_cost_usd`, which the documentation describes as a **client-side estimate** (D-26, *docs-backed*). The session ID lets a later step resume or inspect the run, and the estimate is a useful monitor for cost, not an invoice.
+
+*Teaching choice: the model's JSON has the keys `result`, `session_id`, `is_error` and `total_cost_usd`, and the cost figure is made up.*
+
+## Schema-checked findings {#structured}
+
+A review written as prose cannot be posted. To post an inline comment a program needs a **file, a line and a body**, and extracting them from a paragraph is fragile. The guide's skill is to combine `--output-format json` with `--json-schema`, so that the findings are **machine-parseable** (K2 on guide p. 15, S2 on p. 16). The documentation states the contract precisely: the schema-validated output arrives in the **`structured_output`** field of the JSON, `--json-schema` is used with `--output-format json` and works in print mode only, and the field is **absent when no valid structured output was produced** (D-26, consulted 2026-11-29, *docs-backed*).
+
+A schema for the poster, from Example 2 (the schema is a teaching choice):
+
+| Field | Type | Why the poster needs it |
+|---|---|---|
+| `id` | string, 3+ characters | A stable name for the issue, so later runs can recognise it ([page 2](02-review-quality.qmd#prior-findings)) |
+| `path` | string | Which file the comment goes on |
+| `line` | integer, 1 or more | Which line; an inline comment must attach to a line the pull request changed |
+| `severity` | `high`, `medium` or `low` | Lets the pipeline filter noise and decide whether to block |
+| `body` | string, 10+ characters | The comment text |
+
+Keep the schema small and closed. Every field the poster does not use is a field the model can get wrong, and every free-text field is one more place to hide an unparseable answer. An `enum` for severity is worth more than a sentence about "be consistent".
+
+## From findings to inline comments {#inline-comments}
+
+Once `structured_output` is present, the pipeline is plain code. For each finding it checks whether the line is one the pull request changed; if so, it builds the payload `{path, line, side, body}`, and if not, it puts the finding in **one summary comment**, because in this model an inline comment can attach only to a line the pull request changed (a teaching choice; check the rule of your hosting platform). Example 2 does exactly this:
+
+```text
+== valid findings
+  structured_output present: True
+  inline payload: {"path": "orders/refund.py", "line": 12, "side": "RIGHT", "body": "[high] The refund is rounded down per line, so ..."}
+  ...
+  summary comment line (not on a changed line): orders/export.py:2 [low] The module docstring still describes the old CSV layout.
+```
+
+*Real output of Example 2 (abridged).* Three findings become inline payloads and one, on line 2 of a file whose changed lines are elsewhere, goes into the summary. The payload shape and the summary rule are **teaching choices**; the real posting API belongs to your hosting platform and is not modelled.
+
+## When structured_output is missing {#missing-structured}
+
+The second run of Example 2 gives findings with a severity outside the enum and one finding without a line. The third gives prose.
+
+```text
+== findings with a bad severity and a missing line
+  schema: $.findings[0].severity: 'critical' is not one of ['high', 'medium', 'low']
+  schema: $.findings[1]: missing required field 'line'
+  structured_output present: False
+  pipeline: STOP: no structured_output in the CLI output; nothing is posted and the job fails
+```
+
+*Real output of Example 2 (abridged).* No valid output means no `structured_output`, and the pipeline **stops and fails visibly**. What it must not do is fall back to the `result` text and try to find findings in it: that is the fragile parsing the schema was meant to remove, and it will post the wrong thing on the day the prose changes shape. Whether to retry once is a cost decision; a retry costs another run, and the same prompt and schema may fail the same way.
+
+| Symptom | First check | Likely cause | Fix |
+|---|---|---|---|
+| The job hangs until the timeout | Is `-p` on the command line? | An interactive run in a job with nobody to answer | Add `-p`; decide approvals in the pipeline |
+| The job is green and no comment appears | Does the result mention denied calls? | A denied call (Manual mode, no hook, tool not in `--allowedTools`) | Allow the narrow tool, or approve it with a hook |
+| `structured_output` is empty or absent | Does the output validate against the schema? | A schema the model could not satisfy, or output that broke it | Simplify the schema; fail the job; do not parse `result` |
+| A comment does not attach | Is the line in the changed lines? | A finding on an unchanged line | Send it in the summary comment |
+
+## CLAUDE.md in a CI run {#claude-md-ci}
+
+Knowledge item three: a job in CI learns about the project from **CLAUDE.md**, which is where to write how tests should look, how fixtures are built and what a review checks (guide p. 15). The reason is the same as in an interactive session. The file travels with the repository, so every run of the job starts with the same rules, whoever triggered it. A rule in a developer's own user-level file (see [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#levels)) is on that developer's machine, not on the runner, so a CI run does not receive it; that follows from where the file lives and is an original explanation.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+The documentation says that without `--bare`, a `-p` run **loads configuration like an interactive session**, so CLAUDE.md is read; that matches the guide. But it **recommends `--bare` for scripted and SDK calls that don't need hooks** (and suggests it in CI), and says `--bare` will become the default for `-p` in a future release. `--bare` skips **hooks** (including those in user and project settings), skills, commands, subagents, plugins, MCP servers, auto memory and **CLAUDE.md**. A job that relies on a hook, such as one that blocks writes to protected paths, therefore must not use `--bare`. With `--bare`, the standards must be passed explicitly: in the prompt, or with `--append-system-prompt` (D-26, consulted 2026-11-29; discrepancy X-20).
+
+**For the exam,** the answer is the guide's: CLAUDE.md provides project context to CI-invoked Claude Code. **For your pipeline,** check which of the two you are running. A job that adds `--bare` for speed and predictability and still expects the testing standards from CLAUDE.md will silently stop following them.
+:::
+
+Example 4 shows this as one line of logic: the standards reach the run on a plain `-p`, do not reach it with `--bare`, and reach it again when they are pasted into the prompt.
+
+```text
+== do the standards reach a CI run?
+  plain `claude -p`                                    -> True
+  `claude -p --bare`                                   -> False
+  `claude -p --bare`, standards pasted in the prompt   -> True
+```
+
+*Real output of Example 4 (abridged).* The function is a model of the documented rule, not a test of the product.
+
+What belongs in the CLAUDE.md that a CI run reads is the same as for any shared file, with a CI emphasis: how tests are written and run, which fixtures exist and when to use them, what makes a test worth keeping, and what a review must check and must leave alone. What does not belong is anything secret: a CI run is the most likely place for a file to be read by a logging system.
+
+::: {.callout-tip}
+## What the exam asks
+
+Three habits cover this part (guide p. 15). Pass **`-p`** so that a CI job never waits for someone to type. Ask for **`--output-format json` with `--json-schema`** when a script has to place each finding as a comment on the changed line. Write testing and review conventions in **CLAUDE.md** so that the job receives them. When a question describes a job that hangs, the answer is `-p`. When it describes findings that a script cannot place, the answer is JSON output with a schema. When it describes generated tests that ignore the team's conventions, the answer is to document the conventions in CLAUDE.md.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A CI job that summarises failed builds hits its time limit every night, and the last line of its log is a permission request to read a file. What do you change, and what do you check afterwards?
+
+The request waits for someone who does not exist in CI. Add `-p` so the run is non-interactive, and decide in the pipeline definition which calls are allowed, so that nothing in the run needs a prompt. After the change, also read the result: if every log read is denied, the job will finish and report nothing.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. After adding `-p`, a review job is green, but no comments appear on the pull request. Give the diagnosis in order.
+
+First, read the result text and the JSON for denied calls: in a Manual-mode `-p` run a call that needs approval is denied, and the run still finishes. Second, check whether the comment tool is named in `--allowedTools` or approved by a hook. Third, check that a valid `structured_output` arrived, because without it a well-built pipeline stops. The exit code alone tells you the process ended, not that comments were posted.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A teammate suggests parsing the `result` text for lines starting with "File:" when `structured_output` is missing, "so the job rarely fails". Answer.
+
+That removes the failure and keeps the problem. The schema exists so that the format does not depend on the prose; a fallback that depends on the prose will post the wrong line, or nothing, as soon as the wording changes, and nobody will see it. Fail the job, look at why the output did not validate, and simplify the schema or fix the prompt. A visible failure that is fixed once is cheaper than an invisible one that erodes trust in the comments.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A team moves its review job to `--bare` "as the documentation recommends", and a month later the generated tests stop using the team's fixtures. Why, and what do you do?
+
+`--bare` skips CLAUDE.md, where the fixture conventions lived, so the run no longer receives them. The guide's answer (CLAUDE.md gives CI project context) describes a run that loads it; the documentation's recommendation changes what loads. Either drop `--bare` for this job and accept the extra loading, or pass the standards explicitly in the prompt or with `--append-system-prompt`. Then confirm with a test run that the fixtures are used.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="headless-findings"}
+:::

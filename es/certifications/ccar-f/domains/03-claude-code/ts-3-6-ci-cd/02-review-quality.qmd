@@ -1,0 +1,181 @@
+---
+title: "2 · Calidad de la revisión: revisión independiente, hallazgos previos y generación de pruebas"
+subtitle: "TS 3.6 · Por qué el autor es un mal revisor, hallazgos previos contra comentarios duplicados, pruebas existentes y estándares en CLAUDE.md, el flujo de GitHub Actions, costo y ruido, antipatrones y diagnóstico"
+description: "Por qué una instancia de revisión independiente supera a la autorrevisión, cómo los hallazgos previos en el contexto evitan comentarios duplicados tras nuevos commits, cómo las pruebas existentes y los estándares de pruebas en CLAUDE.md reducen las pruebas generadas duplicadas y de poco valor, qué hace el flujo documentado de GitHub Actions, cuándo la automatización en CI vale su costo y su ruido, antipatrones con arreglos, síntomas de fallo y diagnóstico."
+body-classes: cch-unit
+---
+
+## Por qué el autor es un mal revisor {#isolation}
+
+El cuarto elemento de conocimiento trata de **mantener separadas las sesiones**: la sesión autora revisa peor su propio trabajo que una instancia nueva (guía p. 15). El razonamiento es el que hay detrás del [aislamiento de subagentes en el TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation), dado la vuelta. Una sesión que escribió el código sigue reteniendo las razones de cada elección (el requisito que leyó, el atajo que tomó, lo que decidió no tener en cuenta). Cuando revisa, lee el *diff* **a través de esas razones**, y un defecto que esas razones justifican parece correcto.
+
+*Etiqueta: respaldado por la guía. La documentación no enuncia que una sesión independiente deba revisar el código de otra (D-26, consultada el 2026-11-29). El mecanismo de abajo es un **supuesto ilustrativo**, una historia que encaja con lo que dice la guía, y no una medición de ningún modelo.*
+
+El Ejemplo 4 vuelve contable esa historia. La sesión generadora lleva cuatro supuestos («los importes de reembolso nunca son negativos», «el archivo de importación es de confianza», «todas las marcas de tiempo están en UTC», «toda moneda tiene dos decimales»). El cambio tiene siete defectos: cuatro causados por esos supuestos, dos descuidos simples (un estado mal escrito, un error por uno en un bucle) y uno que solo se ve si se sabe que el tiquete pedía una notificación.
+
+```text
+== self-review in the generating session: found 3 of 7
+  missed: negative-refund, untrusted-import, local-time, two-decimals
+== independent instance, diff only: found 6 of 7
+  missed: notify-missing
+== independent instance, diff and ticket passed in the prompt: found 7 of 7
+  missed: none
+```
+
+*Salida real del Ejemplo 4 (abreviada).* El autorrevisor detecta los descuidos simples y el requisito del tiquete, porque recuerda el tiquete, y pasa por alto los cuatro defectos que sus propios supuestos excusan. La instancia independiente encuentra esos cuatro, y pasa por alto lo único que nunca se le dijo. Todas las cifras se siguen de la regla del modelo, no de una tasa que tenga algún revisor real.
+
+De ahí se siguen tres consecuencias prácticas, que son criterio y no salida del modelo.
+
+- **Dale a la instancia independiente, de forma explícita, lo que le falta.** Empieza sin el contexto del autor, que es el punto, y también sin el tiquete ni el razonamiento del generador; con `--bare` también sin CLAUDE.md (una ejecución con `-p` simple [sí lo carga](01-headless-and-findings.qmd#claude-md-ci)). Pásale el *diff*, los criterios de revisión (pueden venir de CLAUDE.md, véase la [página 1](01-headless-and-findings.qmd#claude-md-ci)) y el requisito. Es la misma regla que [pasar contexto a un subagente](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context): lo que no está en el *prompt* no existe.
+- **La independencia tiene un costo.** Una segunda ejecución cuesta dinero y tiempo, y el revisor sin el requisito puede plantear preguntas que el autor habría podido responder. Resérvala para cambios en los que un defecto no detectado sea caro.
+- **La elección contraria gana** en un cambio trivial (una errata en un mensaje, una subida de versión), donde la lectura del autor es la única que importa y una segunda instancia agrega costo sin información, y en una autocomprobación de *primera pasada* que explícitamente no es la barrera.
+
+## Hallazgos previos en el contexto {#prior-findings}
+
+Una revisión que se ejecuta en cada *push* vuelve a encontrarse con el mismo código una y otra vez. Sin memoria de lo que ya dijo, lo dice de nuevo. El remedio es **entregar los hallazgos anteriores a la siguiente ejecución** e indicar a Claude que señale **únicamente lo nuevo o lo que siga sin corregirse**, para que nadie reciba dos veces el mismo comentario (guía p. 16).
+
+*Etiqueta: respaldado por la guía. La documentación no enuncia ni la eliminación de duplicados por comentario ni esta técnica (D-26). La huella y la política de publicación de abajo son una explicación original.*
+
+El Ejemplo 3 sigue un *pull request* (la propuesta de cambio que se revisa antes de fusionarla) a lo largo de tres *commits*. En el *commit* 2 el primer problema está corregido, el segundo baja tres líneas porque alguien agregó código encima, y aparece un problema nuevo. En el *commit* 3 el segundo problema está corregido y aparece un quinto. Se comparan tres estrategias contando los comentarios en línea que repiten un problema ya comentado:
+
+```text
+== A. no prior findings in context: every run posts everything it sees
+  total inline comments: 9; duplicates of an issue already commented: 4; ...
+== B. no prior findings; the poster skips a comment on a path:line already commented
+  total inline comments: 6; duplicates of an issue already commented: 1; ...
+== C. prior findings in context: report only new or still-unaddressed issues
+  total inline comments: 5; duplicates of an issue already commented: 0; still-unaddressed reminders (one summary line each): 4
+```
+
+*Salida real del Ejemplo 3 (abreviada).* **A** repite cada problema abierto en cada *commit*. **B** es el parche tentador: dejar que quien publica omita cualquier ruta y línea en que ya comentó. Elimina la mayor parte del ruido y aun así duplica el problema que pasó de la línea 6 a la línea 9, porque un número de línea no es una identidad. **C** le da a Claude los hallazgos anteriores; cada hallazgo se reconoce por un **id estable** (la *huella*, *fingerprint*, del modelo), esté en la línea que esté, de modo que el problema corregido no se menciona, el que se movió se reconoce como aún abierto, y solo los nuevos se convierten en comentarios.
+
+¿Por qué C dice «aún sin atender» y no simplemente «nuevo»? Porque el autor del *pull request* necesita saber que el problema antiguo sigue abierto, pero no necesita recibir por él un comentario en línea nuevo. La política del modelo (una elección original) publica los problemas **nuevos** en línea y pone los **aún sin atender** en una sola línea de resumen, que son cuatro recordatorios a lo largo de los dos *commits* posteriores y ningún comentario duplicado.
+
+Cosas que salen mal, y sus comprobaciones:
+
+| Problema | Por qué | Comprobación |
+|---|---|---|
+| La lista previa está desactualizada | Un hallazgo que una persona ya descartó se informa como aún abierto | Guardar un estado por hallazgo (abierto, corregido, descartado) y pasar solo los abiertos, y los descartados como «no informar» |
+| El revisor no usa los ids | Los hallazgos en texto libre no se pueden emparejar | El esquema de la [página 1](01-headless-and-findings.qmd#structured) tiene un `id`; pedir que se reutilicen los ids |
+| El contexto crece con cada *commit* | La lista previa nunca se poda | Descartar los hallazgos corregidos; una lista larga cuesta *tokens* en cada ejecución |
+| Un problema corregido se «reconoce» y se informa | El revisor emparejó por tema, no por código | Pedir un puntero a la línea actual del código para cada hallazgo abierto |
+
+**La elección contraria gana** en un *pull request* de un solo *commit* o en una revisión que se ejecuta una sola vez al fusionar: no hay nada que repetir, y la maquinaria de hallazgos previos es un gasto adicional.
+
+## Pruebas existentes en el contexto {#existing-tests}
+
+La generación de pruebas tiene el mismo punto ciego. Si se le piden pruebas para una función, una ejecución que no ha visto la batería propone los escenarios obvios, y los obvios son justamente los que la batería ya tiene. La habilidad de la guía es mostrarle a la ejecución la batería que ya existe, para que dedique sus propuestas a lo que aún no está cubierto (guía p. 16).
+
+*Etiqueta: respaldado por la guía; la documentación no lo enuncia (D-26).*
+
+El Ejemplo 4 le da al generador una función `apply_discount` y doce escenarios candidatos, dos de los cuales la batería ya cubre (un código vencido, un código de porcentaje), cada uno con dos redacciones. Los candidatos y su clasificación son decisiones didácticas.
+
+```text
+  no context                                 proposed 12; duplicates 4; low-value 3; new valuable 5; hand-built setups 12
+  existing tests in context                  proposed  8; duplicates 0; low-value 3; new valuable 5; hand-built setups 8
+  existing tests and CLAUDE.md standards     proposed  5; duplicates 0; low-value 0; new valuable 5; hand-built setups 0
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Mostrar la batería elimina los cuatro duplicados (dos escenarios, cada uno con dos redacciones) y **no pierde nada valioso**: los cinco escenarios nuevos y valiosos siguen proponiéndose. No elimina las tres pruebas de poco valor (un *getter*, una aserción de «el *mock* fue llamado», una instantánea de un objeto completo). Eso es tarea de la sección siguiente.
+
+## Estándares en CLAUDE.md {#standards}
+
+La quinta habilidad es poner por escrito en CLAUDE.md lo que el equipo espera de una prueba, qué pruebas no merecen escribirse y qué *fixtures* hay, para que lo generado se parezca a lo que el equipo conservaría (guía p. 16). Una batería de pruebas es un conjunto de convenciones que quien llega aprende leyéndola; una ejecución de CI que no la ha leído las necesita por escrito.
+
+*Etiqueta: respaldado por la guía.*
+
+Un extracto breve en el texto didáctico del Ejemplo 4 (escrito para la unidad, no copiado de ninguna parte):
+
+```markdown
+## Testing
+- Build orders with the `make_order` fixture; never hand-build dictionaries.
+- A test must be able to fail for a reason a user would care about.
+- No tests of getters, no assertions that a mock was called, no whole-object snapshots.
+```
+
+Con estas tres líneas en el contexto, el generador del modelo descarta los tres candidatos de poco valor y construye cada pedido con el *fixture*, lo que lleva las propuestas de ocho a cinco y las preparaciones hechas a mano de ocho a cero (última fila de la salida de arriba). Tres propiedades hacen que un archivo así funcione: **criterios que un lector pueda aplicar** («capaz de fallar por una razón que le importaría a un usuario», no «escribe buenas pruebas»), **los nombres de *fixtures* reales** y **qué dejar fuera**. Dónde vive (la raíz del repositorio, o el archivo propio de un directorio, o [un archivo de reglas](../ts-3-3-path-rules/01-path-rules.qmd#loading)) lo determina el [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs). Y, como mostró la página 1, en una ejecución con `--bare` debe pasarse en el *prompt*.
+
+## El flujo de revisión en GitHub Actions {#github-actions}
+
+*Etiqueta: respaldado por la documentación, **complementario**: no entra en el examen.* La integración documentada con GitHub Actions enuncia que Claude sigue las pautas del CLAUDE.md del repositorio, que el **flujo de revisión publica comentarios en línea** (su herramienta MCP de comentarios en línea está nombrada en `--allowedTools`) y que **omite los *pull requests* que ya tienen un comentario de Claude** (D-26, consultada el 2026-11-29).
+
+Dos consecuencias. Primera, que la herramienta de comentarios en línea esté nombrada en `--allowedTools` es el ejemplo documentado de la regla de aprobación de la [página 1](01-headless-and-findings.qmd#permissions): la única llamada para la que existe el trabajo se permite por adelantado. Segunda, la omisión es **por pull request**, no por comentario; la documentación no describe volver a revisar tras *commits* nuevos ni eliminar duplicados de comentarios individuales. Si quieres el comportamiento del Ejemplo 3, lo construyes tú, y eso es una inferencia de lo que la documentación dice y no dice, no una afirmación suya.
+
+## ¿Vale la pena la automatización en CI? {#worth-it}
+
+Poner Claude Code en un *pipeline* (la cadena automatizada de pasos que compila, prueba y publica el código) agrega un trabajo que cuesta dinero en cada ejecución, produce texto que las personas tienen que leer y puede equivocarse. Compensa cuando, en un balance simple (una explicación original, no una fórmula de ninguna fuente):
+
+**valor** = defectos reales detectados antes × el tiempo que habría costado cada uno  −  falsos positivos × el tiempo de clasificar cada uno  −  el costo de las ejecuciones  −  el tiempo de mantener el trabajo.
+
+- **Compensa** donde los *pull requests* son frecuentes, un defecto no detectado es caro, los revisores escasean y los criterios de revisión se pueden poner por escrito. Una comprobación repetitiva («¿tiene cada endpoint nuevo una prueba de autorización?») es un buen candidato.
+- **No compensa** en un repositorio con un puñado de *push* por semana, en decisiones de criterio que necesitan el contexto de todo el equipo, o cuando nadie actuará sobre los comentarios.
+- **El ruido es el costo que se olvida.** Cada falso positivo enseña a los lectores a saltarse el siguiente comentario, y un revisor al que se salta no es un revisor. Las palancas están en esta unidad: un esquema con una `severity` que el *pipeline* pueda filtrar, hallazgos previos para que el mismo comentario no vuelva, estándares para que las pruebas valga la pena leerlas y un límite de cuántos comentarios puede publicar una ejecución.
+- **Confianza ante los falsos positivos.** Lleva la cuenta de cuántos comentarios se resuelven con un cambio frente a cuántos se descartan. Si dominan los descartes, ajusta los criterios antes de agregar más comprobaciones. `total_cost_usd` del JSON es una **estimación del lado del cliente** y un buen monitor del costo de las ejecuciones, no una factura.
+- **Conserva la barrera humana.** El trabajo propone; una persona fusiona. Un revisor automático que bloquea fusiones por un falso positivo es peor que ninguno.
+
+## Antipatrones y sus arreglos {#anti-patterns}
+
+| Antipatrón | Por qué hace daño | Arreglo | Comprobación |
+|---|---|---|---|
+| **Una ejecución interactiva en un trabajo** | Espera una entrada que nadie da | Usar `-p` | El trabajo termina por sí solo |
+| **Permitir todas las herramientas para detener las denegaciones** | Convierte un fallo visible en una brecha de seguridad | Nombrar las herramientas estrechas en `--allowedTools`, o aprobar llamadas concretas con un *hook* | La lista de permitidos es corta |
+| **Juzgar el trabajo por su código de salida** | En el modelo, una ejecución con llamadas denegadas igualmente sale con 0 | Comprobar también el resultado y `structured_output` | Una revisión sin comentarios publicados hace fallar el trabajo |
+| **Hallazgos en prosa** | Un *script* tiene que adivinar archivo y línea | `--output-format json` con `--json-schema` | Quien publica lee solo `structured_output` |
+| **Un respaldo que analiza prosa** | Publica lo equivocado cuando cambia la redacción | Hacer fallar el trabajo cuando falta `structured_output` | Ningún código lee `result` para sacar hallazgos |
+| **El autor se revisa a sí mismo** | Sus supuestos excusan sus defectos | Una instancia aparte con el *diff*, los estándares y el tiquete | Al revisor se le dio el requisito |
+| **Volver a ejecutar una revisión sin memoria** | El mismo comentario vuelve tras cada *push* | Hallazgos previos con ids estables en el contexto | Los duplicados se mantienen en cero a lo largo de los *commits* |
+| **Eliminar duplicados por número de línea** | Un problema que se movió se vuelve a publicar | Emparejar por un id estable | Un problema que se mueve se sigue reconociendo |
+| **Generar pruebas sin la batería** | Duplicados de lo que ya existe | Pruebas existentes en el contexto | Ninguna propuesta coincide con un escenario existente |
+| **Sin estándares para las pruebas generadas** | Pruebas triviales y preparaciones a mano | Criterios y *fixtures* en CLAUDE.md | Las propuestas usan los *fixtures* y ninguna es un *getter* ni una instantánea |
+| **`--bare` con los estándares en CLAUDE.md** | El archivo se omite | Pasar los estándares en el *prompt* o quitar `--bare` | Una ejecución de pruebas usa los *fixtures* |
+| **Automatizar por automatizar** | Ruido, costo, confianza perdida | Automatizar comprobaciones repetitivas y caras de pasar por alto | Los comentarios resueltos superan a los descartados |
+
+## Síntomas de fallo y diagnóstico {#diagnosis}
+
+| Síntoma | Primera comprobación | Causa probable | Arreglo |
+|---|---|---|---|
+| **Un bloqueo del trabajo** | ¿Está `-p`? | Ejecución interactiva que espera una entrada | Agregar `-p`; decidir las aprobaciones en el *pipeline* |
+| **Trabajo en verde, nada publicado** | ¿Llamadas denegadas en el resultado? ¿`structured_output` válido? | Denegación en modo Manual, o ninguna salida válida | Permitir la herramienta estrecha; fallar si falta la salida |
+| **Un `structured_output` vacío** | ¿Se valida la salida? | Esquema demasiado estricto o salida fuera del esquema | Simplificar el esquema; no analizar nunca `result` |
+| **Comentarios en cascada en cada *push*** | ¿Hay hallazgos previos en el contexto, con ids? | Sin memoria entre ejecuciones | Agregar hallazgos previos; emparejar por id |
+| **La revisión coincide con el autor** | ¿Misma sesión? | Autorrevisión | Instancia aparte; pasar el *diff*, los estándares y el tiquete |
+| **Las pruebas generadas duplican la batería** | ¿Está la batería en el contexto? | El generador nunca la vio | Pasar las pruebas existentes |
+| **Las pruebas generadas son triviales** | ¿Llegan los estándares a la ejecución? ¿`--bare`? | Sin criterios, o CLAUDE.md omitido | Escribir criterios; pasarlos si hay `--bare` |
+| **Todos ignoran los comentarios** | ¿Resueltos frente a descartados? | Demasiados falsos positivos | Filtrar por severidad; ajustar criterios; limitar comentarios |
+
+::: {.callout-tip}
+## Qué pregunta el examen
+
+Las habilidades de la guía aquí son usar `-p` para evitar bloqueos interactivos, usar `--output-format json` con `--json-schema` para hallazgos analizables publicados como comentarios en línea, **incluir los hallazgos previos en el contexto** e informar solo los problemas nuevos o aún sin atender, **aportar los archivos de prueba existentes** para que la generación evite duplicados, y **escribir en CLAUDE.md qué espera el equipo de una prueba y qué *fixtures* usar**. El elemento de conocimiento es que una **instancia independiente** revisa mejor que la sesión que escribió el código. Cuando una pregunta describe comentarios que se repiten tras cada *commit*, la respuesta son los hallazgos previos. Cuando describe escenarios de prueba duplicados, la respuesta son las pruebas existentes en el contexto. Cuando describe una revisión que pasa por alto lo que introdujo el propio razonamiento del autor, la respuesta es una instancia independiente.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un equipo le pide a la sesión que acaba de escribir una funcionalidad de pagos que «revise el cambio en busca de errores», y encuentra dos erratas. Una revisión humana posterior encuentra un defecto en cómo se redondean los importes. ¿Por qué la primera revisión lo pasó por alto y qué cambias?
+
+La sesión que escribió el código sigue reteniendo el supuesto que justificaba el redondeo, así que lee el *diff* a través de ese supuesto y el defecto parece correcto. Ese es el sentido de una instancia de revisión independiente. Inicia una instancia aparte, dale el *diff*, los criterios de revisión y el requisito, y pídele que revise. Conserva la autocomprobación del autor como una primera pasada barata, no como la barrera. Espera que la instancia independiente pase por alto cualquier cosa que no le hayas dado.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un trabajo de revisión publica cinco comentarios en un pull request, y los mismos cinco otra vez tras el siguiente *push*, aunque el desarrollador corrigió uno de ellos. ¿Qué cambias?
+
+Pasa los hallazgos de la ejecución anterior, con ids estables, en el contexto de la siguiente e indícale a Claude que informe solo los problemas nuevos o aún sin atender. El corregido ya no se menciona, los cuatro abiertos se reconocen y pueden listarse una vez en una línea de resumen, y cualquier novedad se convierte en un comentario en línea. No elimines duplicados solo por ruta y línea en quien publica: si un *push* mueve el código, el mismo problema vuelve.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un trabajo de generación de pruebas propone diez pruebas, seis de las cuales duplican escenarios que ya están en la batería y dos afirman que un *mock* fue llamado. ¿Qué dos cambios atienden los dos problemas?
+
+Dale a la ejecución los archivos de prueba existentes, para que no proponga escenarios que la batería ya tiene (las seis), y escribe en CLAUDE.md los criterios del equipo para una prueba valiosa, con los *fixtures* que se deben usar, para que no se propongan pruebas de poco valor como las aserciones de «mock llamado» (las dos). Si el trabajo se ejecuta con `--bare`, pasa los criterios en el *prompt*, ya que `--bare` omite CLAUDE.md.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. La dirección quiere una revisión automática en cada pull request de un repositorio que recibe cuatro pull requests pequeños por semana. ¿Qué dices?
+
+Pregunta qué detectaría la revisión que la revisión humana existente no detecte. Con cuatro *pull requests* pequeños por semana, el costo de mantener el trabajo, el ruido de los falsos positivos y el costo de cada ejecución pueden superar los defectos encontrados. Un comienzo más estrecho rinde más: una comprobación repetitiva (por ejemplo, una prueba de autorización para cada endpoint nuevo), ejecutada en los *pull requests* que tocan esos archivos, con un filtro de severidad y una barrera humana. Mide los comentarios resueltos frente a los descartados después de un mes y amplía solo si dominan los resueltos.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex3).
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="review-quality"}
+:::

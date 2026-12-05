@@ -1,0 +1,182 @@
+---
+title: "2 · Reglas o CLAUDE.md de subdirectorio, antipatrones y diagnóstico"
+subtitle: "TS 3.3 · Convenciones que atraviesan directorios, el caso contrario de un solo paquete, antipatrones con su arreglo, y los síntomas de una regla que nunca se activa o que siempre se carga"
+description: "Por qué una regla con glob supera a un CLAUDE.md en cada directorio para convenciones repartidas por una base de código, qué cuesta en archivos, huecos de cobertura y carga sobre archivos ajenos, cuándo gana un CLAUDE.md de subdirectorio para un solo paquete, antipatrones con arreglos, síntomas de fallo y un diagnóstico de reglas que nunca se activan."
+body-classes: cch-unit
+---
+
+## Dos formas de cargar convenciones por ubicación {#two-mechanisms}
+
+Claude Code tiene dos formas documentadas de mantener una convención fuera de las sesiones que no la necesitan: la *regla con alcance por ruta* (un archivo de reglas cuyo campo `paths` lista *globs*, patrones de ruta con comodines) y el *`CLAUDE.md` de subdirectorio* (un archivo de memoria dentro de un directorio). Las activan cosas distintas:
+
+| | Regla con alcance por ruta | `CLAUDE.md` de subdirectorio |
+|---|---|---|
+| Vive en | `.claude/rules/`, un solo lugar central | El directorio que describe |
+| Se carga cuando Claude toca | Un archivo que **coincide con un glob** | **Cualquier archivo** de ese directorio, de cualquier tipo |
+| Selecciona por | Clase de archivo o patrón de ruta, a través de directorios | Ubicación |
+| Acompaña el crecimiento del repositorio | Coincidiendo con los archivos nuevos de forma automática | Necesitando un archivo nuevo para cada directorio nuevo |
+
+*Etiqueta: docs-backed para los dos disparadores (D-12, X-05, consultados el 2026-11-29); la comparación es una explicación original.*
+
+El criterio de la guía es este: **cuando una convención se aplica a archivos repartidos por la base de código, como los archivos de prueba que están junto a su código en muchos directorios, una regla con glob es la mejor herramienta** (guía p. 13–14). El resto de esta página muestra por qué, con números, y luego muestra el caso en que ocurre lo contrario.
+
+## Convenciones que atraviesan directorios {#rule-or-claude-md}
+
+El Ejemplo 3 construye un repositorio inventado con archivos de prueba en seis directorios, cada uno junto a un componente, y da las mismas cuatro convenciones de pruebas a dos diseños: **una regla** con `paths: **/*.test.tsx`, y **un `CLAUDE.md` con el mismo texto en cada uno de los seis directorios**. Luego los mide con el cargador de la [página 1](01-path-rules.qmd#loading).
+
+```text
+== test conventions for test files spread across six directories
+  one rule, paths **/*.test.tsx
+      files that carry the conventions: 1
+      test files: 6, without the conventions in context: 0
+      test-convention tokens loaded, summed over six edits of components (never a test): 0
+  a CLAUDE.md in every test directory
+      files that carry the conventions: 6
+      test files: 6, without the conventions in context: 0
+      test-convention tokens loaded, summed over six edits of components (never a test): 378
+== a seventh directory, src/wishlist, appears with a component and a test
+  one rule, paths **/*.test.tsx: files to change 0, gaps now []
+  a CLAUDE.md in every test directory: files to change 1, gaps now ['src/wishlist/Wishlist.test.tsx']
+```
+
+*Salida real del Ejemplo 3 (abreviada).* Cuatro diferencias, ordenadas por la frecuencia con que duelen:
+
+1. **Archivos que mantener.** Uno frente a seis. Cuando cambia una convención («ninguna instantánea de una página completa»), la regla se edita una vez. Las seis copias se editan seis veces, y la que nadie edita se desfasa.
+2. **Cobertura cuando el repositorio crece.** La regla cubre `src/wishlist/Wishlist.test.tsx` el día en que se crea, porque el glob sigue el nombre del archivo. El diseño por directorio tiene un **hueco** hasta que alguien recuerda copiar un archivo en el directorio nuevo. Nada informa del hueco; las pruebas nuevas simplemente se escriben sin las convenciones.
+3. **Carga sobre archivos ajenos.** Un `CLAUDE.md` en `src/cart/` se carga cuando Claude toca **cualquier** archivo de allí, incluido `Cart.tsx`, que no es una prueba. En el ejemplo, seis ediciones de componentes cargan 378 tokens de convenciones de pruebas que nunca hicieron falta. La regla no carga ninguno.
+4. **Ambos diseños cubren las pruebas existentes.** El primer bloque muestra 0 huecos en ambos. La debilidad del diseño por directorio no es la cobertura de hoy: es el costo de mantenerla verdadera.
+
+*Etiqueta: el comportamiento de carga es docs-backed; los conteos provienen de archivos inventados y la estimación de tokens es una decisión didáctica.*
+
+::: {.callout-tip}
+## Qué pregunta el examen
+
+De aquí salen dos habilidades. Cuando una convención atañe a archivos **dispersos en muchas carpetas**, una regla con alcance por ruta encaja mejor que un `CLAUDE.md` en cada una. Un glob como `**/*.test.tsx` los selecciona **por clase de archivo, estén donde estén**. Si una pregunta describe pruebas (o migraciones, o archivos de Terraform) en muchos lugares, la respuesta es una regla con glob.
+:::
+
+## Cuando gana lo contrario: convenciones locales de un solo paquete {#package-local}
+
+Una regla con alcance por ruta no siempre es mejor. El Ejemplo 3 repite la comparación para convenciones que tratan de **todo lo que hay dentro de un paquete**: centavos enteros, asientos del libro mayor de solo agregado. Ambos diseños cubren los tres archivos de `packages/billing/` con un archivo cada uno. Luego se cambia el nombre del directorio a `packages/payments/`:
+
+```text
+== the opposite case: conventions for everything inside one package
+  a rule with paths packages/billing/**
+      files to maintain: 1, gaps among 3 files: 0
+      after renaming the directory to packages/payments: gaps 3
+  a CLAUDE.md in packages/billing
+      files to maintain: 1, gaps among 3 files: 0
+      after renaming the directory to packages/payments: gaps 0
+```
+
+*Salida real del Ejemplo 3 (abreviada).*
+
+El glob **nombra una ruta**, y el archivo de reglas está en un directorio central, así que un cambio de nombre lo deja sin coincidir con nada, y nada lo informa. El `CLAUDE.md` forma parte del directorio, así que un `git mv`, una extracción a su propio repositorio o una copia a otro proyecto lo llevan consigo. Este es todo el argumento, y trata de **localidad y responsabilidad**, no de cobertura:
+
+| Prefiere un **`CLAUDE.md` de subdirectorio** cuando | Prefiere una **regla con alcance por ruta** cuando |
+|---|---|
+| La convención trata de un paquete o directorio y de **todo** lo que hay en él | La convención trata de una **clase de archivo** que aparece en muchos lugares |
+| El equipo dueño del directorio debe ser dueño del archivo y revisarlo junto con el código | Varios equipos comparten la convención y un archivo central es justamente el objetivo |
+| El directorio puede moverse, renombrarse o extraerse | Los archivos están en muchos directorios, o aparecen directorios nuevos |
+| Todo tipo de archivo del directorio la sigue | Solo algunos tipos de archivo de un directorio la siguen |
+
+Una regla con alcance por ruta con un glob para un solo paquete (`packages/billing/**`) **no es incorrecta**: funciona, y es una elección razonable cuando el equipo prefiere todas las convenciones en un solo lugar. El fallo es la **obsolescencia silenciosa** tras un cambio de nombre, así que, si la eliges, agrega una comprobación (una prueba de que todo glob de `.claude/rules/` coincide con al menos un archivo real; el Ejemplo 4 lo hace para una regla).
+
+Hay un caso más para el archivo de directorio: la convención se aplica a **archivos de todos los tipos** de un directorio. Un glob que los cubra todos (`packages/billing/**`) funciona, pero reproduce lo que el archivo de directorio da gratis.
+
+## Antipatrones y su arreglo {#anti-patterns}
+
+| Antipatrón | Por qué duele | Arreglo | Comprobación |
+|---|---|---|---|
+| **Todo en un solo archivo siempre cargado** | Toda sesión paga por todas las áreas; las instrucciones de Terraform conviven con un arreglo de CSS | Mueve las convenciones específicas de un área a reglas con `paths`; deja incondicional lo que se aplica en todas partes | Ejemplo 2: una sesión solo de README carga 78 tokens, no 483 |
+| **Dividir en archivos de reglas y detenerse** | Las reglas sin `paths` siguen cargándose al iniciar; el total no cambia | Agrega `paths` donde una convención trate de algunos archivos | La lista de inicio solo muestra reglas incondicionales |
+| **Un glob demasiado estrecho**: `src/*.test.tsx` | Se omiten las pruebas anidadas; la regla nunca se carga | `**/*.test.tsx`, o `src/**/*.test.tsx` | Ejecuta el comparador sobre cinco rutas reales |
+| **Un glob demasiado amplio**: `**/*` o `**/*.tsx` para una convención de pruebas | Se carga cuando se toca cualquier archivo que coincide, así que es casi incondicional | Selecciona por la propiedad que importa: `**/*.test.tsx` | Cuenta con cuántos archivos del repositorio coincide el glob |
+| **El mismo párrafo en seis archivos `CLAUDE.md`** | Desfase, y un hueco cada vez que se agrega un directorio | Una regla con glob | Ejemplo 3: archivos que llevan las convenciones |
+| **Un glob de paquete que nadie comprueba** | Un cambio de nombre deja una regla que no coincide con nada | Comprueba cada glob contra el árbol; o usa el `CLAUDE.md` del propio paquete | Cero coincidencias significa una regla obsoleta |
+| **Una convención que se necesita desde el primer mensaje, guardada en una regla con alcance por ruta** | La regla se carga solo después de tocar un archivo que coincide, así que un plan escrito antes de abrir ningún archivo no puede usarla | Ponla en `CLAUDE.md` o en una regla sin `paths` | Pide un plan antes de abrir ningún archivo |
+| **Una regla con alcance por ruta usada como aplicación forzosa** («nunca editar `generated/`») | El contexto aumenta las probabilidades; no bloquea | Una regla de permisos o un *hook* | Un intento de edición se deniega, diga lo que diga la regla |
+| **Reglas que se solapan y discrepan** | Los archivos cargados se concatenan, y los conflictos pueden resolverse de forma arbitraria | Un responsable por tema; haz que los solapamientos sean aditivos | Abre ambas reglas para un archivo con el que coinciden las dos |
+
+*Etiqueta: explicación original, apoyada en el comportamiento de carga documentado; la concatenación de los archivos de memoria es docs-backed (TS 3.1).*
+
+La séptima fila merece una segunda mirada, porque es la que la documentación hace fácil de pasar por alto. Una regla con alcance por ruta entra en el contexto cuando Claude **toca un archivo que coincide**. Una petición como «planifica cómo agregar paginación al endpoint de pedidos», hecha **antes** de abrir ningún archivo, se responde sin esa regla. Si la convención (paginación por cursor) debe dar forma al plan, no pertenece a una regla con alcance por ruta.
+
+## Síntomas de fallo y diagnóstico {#symptoms}
+
+Una regla condicional tiene dos fallos opuestos, y desde fuera se ven distintos.
+
+| Síntoma | Causa probable | Primera comprobación | Arreglo |
+|---|---|---|---|
+| La regla **nunca aparece**, ni siquiera con un archivo que esperabas que coincidiera | El glob no coincide con la ruta: `*` donde hacía falta `**`, una base equivocada (un patrón escrito desde un directorio padre), un `./` inicial, un error de escritura en el nombre de un directorio | Compara el glob con una ruta real usando el comparador | Reescribe el glob |
+| La regla aparece **en toda sesión**, incluidas las ajenas | La clave no es `paths` (una errata como `path:` o `globs:`), así que el campo se ignora sin error; o el YAML del frontmatter no se analiza (un corchete o una comilla sin cerrar), así que se ignora entero. En ambos casos la regla no tiene `paths` y se carga al iniciar | Lee el frontmatter: ¿la clave es exactamente `paths` y el YAML se analiza? | Renombra la clave, o corrige el YAML |
+| La regla aparece solo **después** de tocar un archivo, y un plan temprano la ignora | Funciona como está documentado: se carga al tocar un archivo | ¿La tarea la necesita desde el primer mensaje? | Hazla incondicional |
+| La regla **dejó de funcionar** tras un cambio de nombre o una reorganización | El glob nombra la ruta antigua | ¿El glob sigue coincidiendo con algún archivo? | Actualiza el glob, o mueve las convenciones al `CLAUDE.md` del propio directorio |
+| Los archivos de un directorio nuevo **carecen de las convenciones** | Archivos por directorio sin archivo en el directorio nuevo | Cuenta los directorios que tienen el archivo | Una regla con glob |
+| Claude **ignora la regla** aunque se cargó | Instrucciones en conflicto, un archivo largo, o una regla que solo era una orientación | Abre todos los archivos que se cargaron para esta ruta | Elimina el conflicto; usa una regla de permisos o un hook si debe aplicarse de forma forzosa |
+
+El Ejemplo 4 ejecuta cinco reglas rotas y una de control contra un repositorio inventado de once archivos:
+
+```text
+-- wrong glob: * does not cross directories
+  reaches 0 of the 3 files it was meant for; 0 of 11 files in the repository
+  try: src/**/*.test.tsx   (add `**/` before the file name: a single `*` never crosses a directory, so nested files were missed)
+-- misspelled key: path instead of paths
+  reaches 3 of the 3 files it was meant for; 11 of 11 files in the repository
+  loads at launch: no usable `paths`, so it is in context in every session
+  error: `path` is not read: only `paths` is. Did you mean `paths`? With no `paths`, this rule loads at launch in every session.
+-- wrong base: pattern written from the monorepo parent
+  reaches 0 of the 4 files it was meant for; 0 of 11 files in the repository
+  try: src/**/*.tsx   (drop the leading `shop/`: the pattern was written from a parent directory)
+-- unbalanced brace
+  reaches 0 of the 4 files it was meant for; 0 of 11 files in the repository
+  error: `src/**/*.{ts,tsx` has an unbalanced brace, so it is read as literal text and matches no real file
+  try: src/**/*.{ts,tsx}   (close the brace)
+-- unparseable frontmatter: an unclosed bracket
+  reaches 4 of the 4 files it was meant for; 11 of 11 files in the repository
+  loads at launch: no usable `paths`, so it is in context in every session
+  error: the frontmatter does not parse as YAML, so it is ignored and the rule has no `paths`: it loads at launch in every session
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Los dos diagnósticos que conviene recordar:
+
+- Una regla con **cero coincidencias** suele ser un problema del glob, y la herramienta encuentra el arreglo probando algunas reescrituras (agregar `**`, quitar un segmento inicial, quitar `./`, cerrar una llave). La sugerencia es un **punto de partida**: el patrón sigue debiendo decir lo que quieres decir.
+- La **clave mal escrita** y el **frontmatter que no se analiza** son los raros: «alcanzan» todos los archivos, porque la regla no tiene ningún alcance. Si el informe dice «loads at launch» para una regla que querías limitar, mira la clave y el YAML.
+
+*Etiqueta: las dos causas de «se carga en toda sesión» son docs-backed (X-05, D-12, textual 2026-11-29); la base usada en el caso de «base equivocada» es el directorio base documentado (la raíz del proyecto para una regla de proyecto); la herramienta de diagnóstico y sus reescrituras son un modelo didáctico.*
+
+## Ideas erróneas frecuentes {#misconceptions-judgement}
+
+- **«Una regla con alcance por ruta siempre supera a un `CLAUDE.md` de directorio.»** Para una clase de archivo a través de directorios, sí. Para convenciones que pertenecen a un paquete y deben moverse con él, el archivo de directorio es el mejor lugar.
+- **«Una regla que nunca se carga es inofensiva.»** Es una convención que nadie sigue, y nada lo dice. Prueba los globs con rutas reales.
+- **«Usar `**/*` es seguro porque coincide con todo.»** Coincide con todo, lo que vuelve incondicional la regla después del primer contacto, y aun así no se carga al iniciar.
+- **«Las reglas con alcance por ruta ahorran tokens en toda sesión.»** Ahorran tokens en las sesiones que no tocan una coincidencia. Una sesión que toca todas las áreas carga casi todo.
+- **«Si existe una regla, la convención se aplica de forma forzosa.»** Las reglas son contexto, no aplicación forzosa.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un equipo guarda especificaciones de Playwright en `e2e/` y también junto a las funcionalidades en `src/**/` como `*.e2e.ts`. Quieren un solo conjunto de convenciones para todas las especificaciones. ¿Qué propones y qué les dices de una séptima ubicación?
+
+Una regla con `paths` que liste ambos patrones: `e2e/**/*.ts` y `**/*.e2e.ts`. Las especificaciones creadas en cualquier lugar nuevo que siga la convención de nombres quedan cubiertas sin cambios. Dos archivos `CLAUDE.md` cubrirían dos directorios y nada más, y omitirían una ubicación nueva hasta que alguien agregue un archivo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Una regla con `paths: ["packages/search/**"]` ha funcionado un año. Después de dividir el paquete en `packages/search-api` y `packages/search-ui`, Claude deja de seguir sus convenciones. ¿Qué pasó y qué cambias?
+
+El glob nombra una ruta que ya no existe, así que la regla no coincide con nada, y nada lo informa. Actualiza los globs a las rutas nuevas o, dado que las convenciones tratan de cada paquete como un todo y deben moverse con él, pon un `CLAUDE.md` en cada paquete. Agrega una comprobación de que todo glob de `.claude/rules/` coincide con al menos un archivo real.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. «Nunca editar archivos bajo `generated/`» está escrito en una regla con alcance por ruta con `paths: ["generated/**"]`. Claude editó un archivo generado de todos modos. ¿Está rota la regla?
+
+No, es la herramienta equivocada. Una regla es contexto: se cargó cuando Claude tocó el archivo, y aumenta la probabilidad de cumplimiento, pero no bloquea nada. Una regla de permisos que deniegue las ediciones bajo `generated/`, o un hook, lo aplica de forma forzosa ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd)). La regla puede quedarse como explicación del *porqué*.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un compañero escribe `paths: ["**/*"]` «para que las convenciones estén siempre cargadas, pero en un archivo de reglas». ¿Qué respondes?
+
+No están «siempre cargadas»: una regla con alcance por ruta se carga cuando se toca un archivo, nunca al iniciar, así que el primer mensaje se responde sin ella. Tras el primer contacto es efectivamente incondicional, porque todo coincide. Si las convenciones deben estar presentes desde el principio, omite `paths`, y si tratan de algunos archivos, escribe el glob para esos archivos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="judgement"}
+:::

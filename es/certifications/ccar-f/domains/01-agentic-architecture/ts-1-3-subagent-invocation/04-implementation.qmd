@@ -1,0 +1,117 @@
+---
+title: "4 · Implementación en Python"
+subtitle: "TS 1.3 · Un modelo didáctico de configuración e invocación de subagentes, cinco ejemplos sin conexión"
+description: "Ejemplos en Python para el TS 1.3 con un modelo didáctico determinista: definiciones de agentes y su análisis estático (lint), paso de contexto con atribución, creación en paralelo, bifurcaciones de sesión y comprobaciones de prompts de coordinador."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; el modo simulado usa solo la biblioteca estándar |
+| Se apoya en | `ccar_f.ts_1_2.orchestration` (el entorno de ejecución hub-and-spoke del TS 1.2) |
+| Datos | Documentos sintéticos con fuentes ficticias (`ts_1_3/data/documents.json`) |
+| Pruebas | `uv run pytest tests/unit/test_ts13_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_3.ex1_agent_definitions
+```
+
+Cada decisión del modelo está simulada mediante un guion, mientras que el código que la rodea es real. Las salidas esperadas de abajo provienen de ejecuciones reales durante la construcción, no de llamadas en vivo a la API.
+
+::: {.callout-note}
+## `subagents.py` es un modelo didáctico, no el SDK
+
+`subagents.py` modela los conceptos que evalúa el examen para que se ejecuten sin conexión y de forma determinista. **No** es el Claude Agent SDK. Su `AgentDefinition` refleja solo `description`, `prompt`, `tools` y `model`, y su comprobación de `allowed_tools` sigue el modelo de la guía (la herramienta de creación debe estar listada). En el SDK real se pasa `ClaudeAgentOptions(agents={...})`, la documentación actual lista `"Agent"` en lugar de `"Task"`, y `allowed_tools` preaprueba en lugar de restringir de forma estricta (X-01, X-11).
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: subagents.py (el modelo didáctico)
+
+{{< include /_generated/code/ccar_f/ts_1_3/subagents.md >}}
+:::
+
+## Ejemplo 1 — definiciones de agentes y un linter {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex1_agent_definitions.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex1_agent_definitions.md >}}
+
+**Qué observar:**
+
+- Las mismas herramientas del coordinador dan `can_spawn=False` sin la herramienta de creación y `can_spawn=True` con ella. El modelo acepta `Agent` o `Task`, porque el código debe tolerar ambos nombres.
+- Cada rol real recibe solo lo que necesita: el investigador tiene herramientas web, el analista herramientas de lectura, el sintetizador ninguna, y cada uno tiene su propio modelo.
+- La definición `helper` omite `tools`, así que hereda las 9 herramientas, incluida la herramienta de creación. El linter lo señala, y también su descripción vaga.
+
+## Ejemplo 2 — paso de contexto con atribución {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex2_context_passing.md >}}
+
+::: {.callout-tip}
+## Predice antes de seguir leyendo
+
+Tres traspasos llevan los mismos cuatro hallazgos: una referencia, un resumen en prosa y una carga estructurada. ¿Cuántas afirmaciones puede citar el sintetizador en cada uno?
+:::
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex2_context_passing.md >}}
+
+La referencia no le da nada al sintetizador (0 recibidas). El resumen en prosa entrega las 4 afirmaciones, pero ninguna puede citarse (0 de 4). La carga estructurada entrega 4 y cita 4 de 4. Las dos últimas líneas muestran una tarea construida a partir de objetivo, criterios de calidad, alcance, hallazgos y contrato de salida, con los metadatos presentes.
+
+## Ejemplo 3 — creación en paralelo {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex3_parallel_spawning.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex3_parallel_spawning.md >}}
+
+`ParallelCoordinator` ejecuta al mismo tiempo todas las delegaciones que encuentra en una respuesta del coordinador y devuelve los resultados en el orden de las llamadas. Con cuatro búsquedas independientes en una respuesta, la ejecución necesita 3 llamadas del coordinador y una espera calculada de 50 s (la búsqueda más lenta, 40 s, más la síntesis de 10 s). Una delegación por turno necesita 6 llamadas y 140 s (búsquedas de 40 + 25 + 30 + 35 más 10 s de síntesis); en ambos casos la última llamada es la respuesta final, sin delegación. Las duraciones son simuladas y la espera se calcula a partir de la traza, no se mide, así que la diferencia muestra la estructura, no la latencia real. Una prueba aparte con `threading.Barrier` demuestra que las cuatro llamadas realmente se solapan.
+
+## Ejemplo 4 — sesiones bifurcadas {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex4_fork_sessions.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex4_fork_sessions.md >}}
+
+`SessionStore.resume(..., fork_session=True)` copia la base (3 mensajes) en un nuevo id de sesión y no continúa la base (en este modelo se queda en 3 mensajes). Los enfoques A y B reciben cada uno su propia sesión, y B no ve a A. Continuar en una sola sesión, en cambio, deja ambos en un historial de 7 mensajes, donde B ve a A y la base previa a la ramificación desaparece.
+
+## Ejemplo 5 — prompts de coordinador {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex5_coordinator_prompts.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex5_coordinator_prompts.md >}}
+
+El prompt procedimental no cumple ninguna de las seis comprobaciones; el basado en objetivos cumple las seis. Es una **comprobación estructural del texto del prompt**: cuenta si están presentes el objetivo, los criterios, el alcance, los hallazgos, la definición de la salida y la ausencia de pasos rígidos. No mide cómo se comporta un modelo con cada prompt.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1, ¿por qué el linter señala a `helper` por contener la herramienta de creación?
+
+Porque se omitió `tools`, así que hereda todas las herramientas, incluida la que crea subagentes. Podría entonces anidar más delegaciones fuera de la vista del coordinador, lo que rompe el hub-and-spoke salvo que el anidamiento sea intencional.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 2, ¿por qué el resumen en prosa recibe 4 afirmaciones pero cita 0?
+
+El resumen contiene el contenido pero no los metadatos de cada afirmación (documento, URL, página). Citar necesita una fuente a la que apuntar, y el formato en prosa la descartó.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué demuestra el resultado del Ejemplo 5 y qué no demuestra?
+
+Demuestra que el prompt basado en objetivos contiene las seis propiedades y el procedimental no. No demuestra que el modelo responda mejor con él; eso requeriría una evaluación con ejecuciones reales.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="implementation"}
+:::

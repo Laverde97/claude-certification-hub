@@ -1,0 +1,212 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 2.1 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, tarjetas, glosario, lista de dominio y referencias del TS 2.1."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Reescribir una descripción escueta {#ex-basic-1}
+
+Un agente de mesa de ayuda tiene dos herramientas: `search_tickets`, descrita como «Searches tickets.», y `get_ticket`, descrita como «Gets a ticket.». El agente llama con frecuencia a `search_tickets` con un número de ticket, y a veces llama a `get_ticket` con una frase como «login problems». Reescribe ambas descripciones.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Ambos fallos son formatos de entrada y límites ausentes. Una reescritura que cubre las cinco partes:
+
+> **search_tickets.** Finds tickets whose title or body matches free text and returns up to 20 matches, each with its ID, title, status and last update. Input: `query` as plain words, and an optional `status` of open or closed. Example request: find tickets about login problems this month. Use it when you do not have a ticket ID; if you have one, use `get_ticket` instead. No matches returns an empty list, not an error.
+
+> **get_ticket.** Returns the full record of one ticket: description, comments, status and assignee. Input: `ticket_id` in the form TCK-1234, taken from a search result or from the user. Example request: show me TCK-2041. Use it when you have an ID; to find tickets by topic, use `search_tickets`. An unknown ID returns a not found error, and a ticket in another team's queue is refused.
+
+Qué comprobar: cada descripción indica el **formato** de su entrada (palabras libres frente a `TCK-1234`), da una **solicitud de ejemplo**, dice para qué **no sirve** y nombra a la vecina, y dice qué ocurre en un **caso límite**. Las dos ahora difieren en lo único que se confundía: si tienes un ID. Ejecuta el verificador en ambas (`lint_description`) y no informa nada faltante; luego ejecuta solicitudes realistas, porque pasar el verificador no demuestra una buena selección.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Diagnosticar el solapamiento y elegir el arreglo {#ex-basic-2}
+
+Un agente de productividad para desarrolladores tiene `find_symbol` («Finds code.») y `search_code` («Searches code.»). `find_symbol` devuelve el archivo y la línea donde se define una función o clase con nombre; `search_code` devuelve líneas de texto que coinciden con un patrón en cualquier parte del repositorio. El agente las usa de forma intercambiable. Elige entre fusionar, reescribir, renombrar y dividir, y explica por qué.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnóstico.** Las descripciones son frases paralelas de una línea («Finds code.» y «Searches code.») y los nombres son casi sinónimos: solapamiento funcional en las definiciones, aunque las herramientas hacen trabajos distintos. Tienen entradas distintas (un nombre de símbolo frente a un patrón) y salidas distintas (la ubicación de una definición frente a líneas coincidentes).
+
+**Arreglo: renombrar y reescribir; no fusionar ni dividir.**
+
+- *Fusionar* sería un error: los trabajos difieren, así que una sola herramienta necesitaría una descripción para dos contratos.
+- *Dividir* no hace falta: cada herramienta ya tiene un único trabajo.
+- *Renombrar* para que el nombre lleve la diferencia: `find_symbol_definition` y `search_code_text`.
+- *Reescribir* cada descripción con formato de entrada, un ejemplo y un límite. Por ejemplo, para la primera: «Returns the file and line where a named function, class or constant is defined. Input: `name` as an exact identifier such as `parse_config`. Example request: where is parse_config defined? Use it to jump to a definition, not to find every place a word or pattern appears; use `search_code_text` for that. An unknown name returns an empty result, not an error.»
+
+Después ejecuta solicitudes realistas («¿dónde se define `parse_config`?», «lista todos los TODO sobre reintentos») contra ambas versiones y lee las elecciones. Una regla del prompt como «cuando el usuario diga *buscar*, usa `find_symbol`» traería de vuelta el solapamiento por la vía del prompt del sistema.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Verificar una descripción y cerrar las brechas {#ex-int-1}
+
+Ejecuta la lista de comprobación sobre esta descripción, di qué falta y reescríbela:
+
+```text
+get_weather: "Gets the weather for a place. Takes a location."
+```
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Al ejecutar `lint_description` sobre ella se informa `passed: purpose, inputs` y `missing: example, edge_cases, boundary`, con dos frases. «Takes a location» dice que hay una entrada, pero no qué forma tiene («Lima», coordenadas, ¿un código postal?).
+
+Una reescritura que el verificador acepta (las cinco partes, cinco frases):
+
+> Returns the current temperature, conditions and wind for one place. Input: `location` as a city name and country code, such as Lima, PE. Example request: is it raining in Bogotá, CO? Use it for current conditions only, not for forecasts; use `get_forecast` for the next seven days. An unknown city returns a not found error that lists close matches.
+
+Incluso así, el verificador solo muestra que las partes están presentes. Para probar la descripción ejecutarías solicitudes realistas contra `get_weather` y `get_forecast` juntas: «¿va a llover mañana?» debería llegar a la herramienta de pronóstico, y la frase de límite es lo que lo logra. Si las palabras *tomorrow* y *forecast* las separan en un modelo real no es algo que el verificador pueda decir.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Dividir una herramienta genérica {#ex-int-2}
+
+Una herramienta de cuentas tiene la descripción «Manages a customer's account» y un único esquema: `customer_id` (obligatorio), `action` (una cadena) y `value` (una cadena). La `action` es `close`, `update_email` o `export_data`. Divídela en herramientas con un propósito concreto. Da el contrato de entrada de cada herramienta y di qué ganas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Tres trabajos con entradas distintas y consecuencias distintas:
+
+| Herramienta | Contrato de entrada | Contrato de salida |
+|---|---|---|
+| `update_email` | `customer_id` (obligatorio), `new_email` (obligatorio, cadena) | La dirección guardada, o un error de validación |
+| `close_account` | `customer_id` (obligatorio), `reason` (obligatorio, uno de `requested`, `fraud`, `inactive`) | La fecha de cierre y un ID de confirmación |
+| `export_customer_data` | `customer_id` (obligatorio), `format` (uno de `json`, `csv`) | Un enlace al archivo y su hora de vencimiento |
+
+Cada herramienta recibe su propia descripción: propósito, formato de entrada, ejemplo, límite (por ejemplo, `close_account` dice que termina la cuenta y que cambiar una dirección es `update_email`) y casos límite (cuenta ya cerrada, ID desconocido).
+
+Lo que ganas: el modelo selecciona por propósito; cada llamada se comprueba contra su propio esquema (una llamada a `close_account` sin `reason` se rechaza, mientras que la herramienta genérica aceptaba `action="close"` sin valor); la salida de cada herramienta tiene una sola forma; y puedes asociar una política distinta a cada una, como exigir confirmación antes de `close_account`. La función `check_contract` del Ejemplo 2 puede probar los tres esquemas. Lo que pierdes: tres definiciones que mantener y tres descripciones que mantener separadas.
+
+Una advertencia: no dividas en sentido contrario. Si `export_customer_data` tuviera dos variantes que comparten la misma entrada y salida, un parámetro `format` basta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-int-2"}
+:::
+
+### Avanzado 1 — Auditar un prompt del sistema {#ex-adv-1}
+
+El prompt del sistema de un agente de soporte tiene tres líneas: «If the message contains *refund*, call `process_refund`.» «If it contains *order*, call `lookup_order`.» «If it contains *urgent*, call `escalate_to_human`.» Audítalas con estas cinco solicitudes (entre paréntesis, la herramienta esperada), luego reescribe las reglas y escribe la prueba.
+
+1. «I want a refund for order ORD-1» (`process_refund`)
+2. «What is your refund policy?» (`answer_from_faq`)
+3. «Where is my order ORD-2?» (`lookup_order`)
+4. «Is it possible to order a replacement card?» (`create_replacement`)
+5. «It is not urgent, just update my email» (`update_contact`)
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Al ejecutar `audit_rule` sobre las tres reglas y las cinco solicitudes (herramientas esperadas como arriba) se enumeran las asociaciones no deseadas:
+
+| Regla | Se activa con, aunque la solicitud pertenezca a otra herramienta |
+|---|---|
+| *refund* → `process_refund` | Solicitud 2: una pregunta de política va a la herramienta de reembolsos |
+| *order* → `lookup_order` | Solicitud 1 (la solicitud de reembolso menciona un pedido, y la regla compite con la del reembolso) y solicitud 4 («order» como verbo) |
+| *urgent* → `escalate_to_human` | Solicitud 5: «not urgent» activa la regla |
+
+Cada regla se apoya en una palabra, y cada palabra aparece también en solicitudes con otra intención: una pregunta de política, un verbo, una negación.
+
+**Reescribe en torno a la intención**, y elimina lo que las descripciones ya dicen:
+
+```python
+from ccar_f.ts_2_1.router import KeywordRule, audit_rule
+
+INTENT_RULES = [
+    KeywordRule(("i want a refund", "refund it", "money back"), "process_refund"),
+    # no rule for lookup_order: its description already covers questions about a specific order
+    # no rule for escalate_to_human: escalation criteria belong in its description and in code
+]
+
+CASES = [
+    ("I want a refund for order ORD-1", "process_refund"),
+    ("What is your refund policy?", "answer_from_faq"),
+    ("Where is my order ORD-2?", "lookup_order"),
+    ("Is it possible to order a replacement card?", "create_replacement"),
+    ("It is not urgent, just update my email", "update_contact"),
+]
+
+def test_no_unintended_associations():
+    for rule in INTENT_RULES:
+        assert audit_rule(rule, CASES) == []
+```
+
+La prueba pasa: la única regla restante se activa solo con la solicitud 1. Dos puntos de criterio. Primero, frases como «I want a refund» no son un arreglo completo; son más estrechas, y un prompt real debería probarse igualmente con tráfico real. Segundo, «escala cuando sea urgente» es una política que no debería apoyarse en una palabra: los criterios de escalación pertenecen a la descripción de `escalate_to_human` y, cuando una regla deba cumplirse siempre, al código de imposición ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd)).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un conjunto de herramientas que puedes probar {#integrative}
+
+Construye un módulo pequeño que reutilice `router.py`:
+
+1. Define **dos o tres herramientas** para un dominio que conozcas, primero con descripciones mínimas de una línea. Escribe **seis solicitudes** con la herramienta esperada para cada una.
+2. Muestra con una prueba que el conjunto mínimo **no da base para elegir** donde debería (resultados ambiguos o erróneos) y ejecuta `lint_overlap`.
+3. **Reescribe** las descripciones (y renombra o divide donde aplique el razonamiento de la guía), con un esquema de entrada para cada herramienta, y muestra que la verificación no informa nada faltante y que las solicitudes ahora se enrutan como se espera.
+4. Agrega **una regla del prompt del sistema** que se apoye en una palabra, muestra con `audit_rule` las solicitudes que atrae por error y reescríbela en torno a la intención.
+5. Escribe pruebas sin conexión para cada paso, incluida una llamada inválida rechazada por el contrato de una herramienta. Anota qué partes de tu resultado dependen de que **el enrutador sea un modelo didáctico**.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-2.1"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 2.1 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para ver el texto en inglés.
+
+::: {data-cch="practice-set" data-ts="ts-2.1"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.1"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.1" data-unit="ts-2.1"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Has dominado el TS 2.1 cuando puedes, sin apuntes:
+
+- explicar que la descripción es el mecanismo principal de selección de herramientas, y por qué las descripciones mínimas en herramientas parecidas la vuelven poco confiable;
+- redactar una descripción con propósito, formato de entrada, una solicitud de ejemplo, casos límite y un límite frente a herramientas parecidas;
+- diagnosticar el enrutamiento erróneo por descripciones solapadas y decir por qué la inconsistencia entre ejecuciones es el síntoma;
+- eliminar el solapamiento renombrando una herramienta y reescribiendo su descripción, y decir cuándo renombrar no basta;
+- dividir una herramienta genérica en herramientas con un propósito concreto y contratos de entrada y de salida, y decir cuándo no dividir;
+- revisar un prompt del sistema en busca de instrucciones sensibles a palabras clave y reescribirlas en torno a la intención, o eliminarlas;
+- explicar que `router.py` es un modelo didáctico, y que sus umbrales y su bonificación son supuestos, no una descripción de cómo selecciona herramientas Claude.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.1, p. 9 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-11-28 |
+| [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) | Documentación oficial | Campos de la definición de herramienta, al menos tres o cuatro frases por descripción, `input_examples`, opciones de `tool_choice` | 2026-11-28 |
+| [Unidad TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd) | Este hub | Imposición en código frente a guía en el prompt | 2026-11-28 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance.
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="practice"}
+:::

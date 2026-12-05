@@ -1,0 +1,226 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 3.2 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas de estudio y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, once preguntas de práctica originales, tarjetas de estudio, glosario, lista de dominio y referencias del TS 3.2."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — ¿Dónde vive? {#ex-basic-1}
+
+Para cada flujo de trabajo, di dónde va el archivo y quién lo recibe. Usa las ubicaciones de la guía y nombra la forma documentada donde difiera.
+
+1. Un *prompt* (instrucción de entrada) `/deploy-notes` que todo ingeniero debería tener tras clonar.
+2. Tu propio flujo de notas de reunión diaria.
+3. Una línea base de seguridad que toda la organización debe aplicar.
+4. Un *linter* que un *plugin* (extensión instalable) distribuye para muchos repositorios.
+5. Una receta de revisión que te gustaría que el equipo adoptara y que aún no ha visto.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Proyecto**: `.claude/commands/deploy-notes.md` (o un *skill*, una capacidad empaquetada, en `.claude/skills/`), confirmado. El control de versiones lo entrega a todo clon. Es la S1 de la guía.
+2. **Personal**: para el examen, `~/.claude/commands/` (alcance de usuario); en la documentación, un skill en `~/.claude/skills/`, que es la forma documentada (X-02, pendiente para el directorio de comandos). Solo tú lo recibes.
+3. Ubicación **empresarial**: aplica a todos y tiene **más rango** que los skills personales y de proyecto del mismo nombre.
+4. **Plugin**: sus skills llevan espacio de nombres, así que no colisionan con los nombres locales.
+5. Déjala **personal** hasta que el equipo esté de acuerdo, y luego **proponla mediante un pull request** en `.claude/skills/`. Un skill confirmado es una decisión del equipo.
+
+El Ejemplo 1 imprime, para cada nombre, si el archivo ganador está en el repositorio del equipo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Skill o CLAUDE.md? {#ex-basic-2}
+
+Elige dónde va cada instrucción y di qué cuesta en contexto.
+
+1. «Nunca registres datos de tarjetas de clientes.»
+2. Un procedimiento de veinte pasos para cortar un lanzamiento, ejecutado una vez al mes.
+3. «Escribe la documentación en inglés británico.»
+4. Una lista para revisar una migración de base de datos, usada en los *pull requests* de migraciones, con la regla permanente de que las migraciones deben ser reversibles.
+5. «Prefiero ver el plan antes de cualquier edición», solo para ti.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **CLAUDE.md** (o un archivo de reglas): un estándar universal que debe estar en toda sesión. Si debe *hacerse cumplir*, agrega una regla de permisos o un *hook*.
+2. **Un skill**: un flujo de trabajo específico de una tarea, y solo su descripción está en el contexto hasta que alguien lo ejecuta.
+3. **CLAUDE.md**: un estándar universal.
+4. **Ambos, divididos**: la regla de una línea «las migraciones deben ser reversibles» en CLAUDE.md, y la lista como skill. Es el caso `migrations` del Ejemplo 4.
+5. **Tu CLAUDE.md de nivel de usuario** (un estándar personal): te sigue a todas partes y el equipo no lo pidió. No es un flujo de trabajo, así que no es un skill.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Predecir qué archivo responde {#ex-int-1}
+
+Usa el mundo del Ejemplo 1. Para cada nombre, di qué archivo responde y qué oculta: `/review`, `/security-baseline`, `/fix-issue`, `/deploy-notes`, `/standup`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- `/review`: responde el skill **personal**, y el skill del proyecto queda oculto. No está en el repositorio del equipo.
+- `/security-baseline`: responde el skill **empresarial**, y el skill del proyecto queda oculto.
+- `/fix-issue`: responde el **skill del proyecto**, y el archivo de comando más antiguo con el mismo nombre queda oculto.
+- `/deploy-notes`: el **archivo de comando del proyecto**, porque ningún skill usa el nombre. El formato antiguo sigue funcionando.
+- `/standup`: **ambiguo**. Un comando del proyecto y un comando personal comparten el nombre, ninguna fuente dice cuál gana y el personal es solo lo que dice la guía. Renombra uno.
+
+Las pruebas de la unidad afirman esta tabla. El Ejemplo 1 la imprime.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Escribir el frontmatter {#ex-int-2}
+
+Un skill `changelog-entry` redacta una entrada del registro de cambios para un *pull request* integrado. Hay que decirles a los desarrolladores que den el número del pull request. El skill lee y busca archivos y edita `CHANGELOG.md`, y esas tres herramientas deben ejecutarse sin avisos. La líder de seguridad dice que **nunca** debe ejecutar `Bash`. Escribe el *frontmatter* (el bloque de encabezado) y la primera línea del cuerpo, y di qué dicen la guía y la documentación sobre las herramientas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```text
+---
+description: Draft a changelog entry for one merged pull request
+argument-hint: [pr-number]
+allowed-tools: Read, Grep, Edit
+disallowed-tools: Bash
+---
+Draft a changelog entry for pull request $ARGUMENTS and add it to CHANGELOG.md.
+```
+
+- `description` mantiene el skill localizable; `argument-hint` dice al desarrollador que dé un número; `$ARGUMENTS` lo coloca en el cuerpo. La pista y el marcador coinciden, así que el *lint* no tiene nada que decir sobre ellos.
+- **Guía:** `allowed-tools` limita las herramientas mientras se ejecuta el skill, así que para el examen los tres nombres son la respuesta esperada.
+- **Documentación (X-17, confirmada textualmente):** `allowed-tools` solo **preaprueba** `Read`, `Grep` y `Edit`. No bloquea `Bash`. La línea `disallowed-tools: Bash` (o una regla de permisos) es lo que hace verdadero el requisito de la líder mientras el skill está activo; `disallowed-tools` se levanta con el mensaje siguiente, así que lo que se mantiene en todos los turnos es una regla de permisos.
+
+Las pruebas de la unidad comprueban que este frontmatter pasa el *lint* sin hallazgos y que `Bash` queda denegado en la lectura documentada.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — ¿Bifurcar o no? {#ex-int-3}
+
+Decide para cada skill, y di qué pasas a uno bifurcado.
+
+1. Una auditoría de dependencias que lee trescientas entradas de *lockfile* e informa riesgos.
+2. «Continúa el refactor que acordamos arriba y actualiza las pruebas.»
+3. Una lluvia de ideas de ocho organizaciones de módulos que debe respetar las restricciones que el equipo acordó antes en la conversación.
+4. Un skill de quince palabras que convierte el *diff* preparado en un mensaje de confirmación.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Bifurca.** Salida extensa, y solo necesitas la conclusión. Pide al cuerpo un informe corto. El trabajo no es más barato; la conversación principal sigue siendo pequeña.
+2. **No bifurques.** El cuerpo depende de la conversación, que un subagente bifurcado no recibe. El Ejemplo 3 marca justamente esto.
+3. **Bifurca y pasa las restricciones** como argumentos o escríbelas en el cuerpo. Es exploratorio, así que el rastro no debe quedarse en la sesión, y el subagente solo sabe lo que se le da.
+4. **No bifurques.** Es diminuto, quieres ver el resultado y un segundo contexto no aporta nada.
+
+La comprobación para toda bifurcación: *¿contiene el cuerpo, con sus argumentos, todo lo que el trabajo necesita?*
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-3"}
+:::
+
+### Intermedio 4 — Una variante personal {#ex-int-4}
+
+Quieres una versión más estricta del `/review` del equipo, y una versión relajada del `security-baseline` de la organización para tus propios experimentos. Di cómo nombras cada una, qué ocurre y qué haces con la segunda.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- **Revisión más estricta:** crea `~/.claude/skills/review-strict/SKILL.md` (un nombre distinto). Existen ambos skills, el del equipo sigue actualizándose y los compañeros no se ven afectados. Si es buena, propónla al equipo mediante un pull request. Con el mismo nombre `review` **ocultaría** el del equipo solo para ti, y dejarías de recibir sus actualizaciones sin darte cuenta.
+- **Línea base relajada:** un skill personal llamado `security-baseline` **nunca se ejecuta**, porque gana un skill empresarial con el mismo nombre. Una variante con otro nombre sí se ejecutaría, pero no reemplazaría la línea base obligatoria, y recortar una línea base obligatoria no es una decisión personal: plantea el paso lento a sus responsables.
+
+El Ejemplo 4 imprime ambos veredictos y sugiere `review-mine` como nombre.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-4"}
+:::
+
+### Avanzado 1 — Reparar la configuración de un equipo {#ex-adv-1}
+
+Un equipo informa cinco síntomas: (1) el `/review` de Ana da una salida distinta de la de Beto, y Ana tiene una carpeta `review` en sus skills personales; (2) las ediciones de `.claude/commands/fix-issue.md` no cambian nada, y también existe `.claude/skills/fix-issue/`; (3) `/audit-codebase` inunda la sesión; (4) la líder de seguridad quiere que la auditoría nunca escriba archivos, y el autor escribió `allowed-tools: Read, Grep`; (5) el procedimiento de lanzamiento de 25 pasos está en el CLAUDE.md raíz. Da el diagnóstico, el orden de las correcciones y cómo verificas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) Un skill personal del mismo nombre oculta al del proyecto para Ana. (2) Un skill gana a un archivo de comando del mismo nombre, así que el archivo de comando es texto muerto. (3) El skill extenso se ejecuta en la conversación principal. (4) `allowed-tools` preaprueba las herramientas listadas en la documentación y no bloquea `Write`; la redacción de la guía lo lee como un límite. (5) Un flujo de trabajo cargado en todas las sesiones.
+
+**Orden.** Empieza por **(4)**, el único punto sobre algo que *no* debe ocurrir: agrega `disallowed-tools: Write, Edit` (o una regla de permisos) para que la garantía no descanse en una herramienta no listada. Luego **(1)**: renombra el skill de Ana (`review-mine`) para que ejecute la versión del equipo y la suya a propósito. Luego **(2)**: borra el archivo de comando viejo. Luego **(3)**: agrega `context: fork` y pide al cuerpo un informe corto; comprueba antes que el cuerpo no se refiera a la conversación. Al final, **(5)**: mueve el procedimiento a un skill y deja atrás una regla de una línea.
+
+**Verificación.** El registro muestra `review` respondido por el skill del proyecto para Ana y ningún archivo oculto para `fix-issue`; el *lint* pasa; una ejecución de la auditoría agrega solo el informe a la conversación principal; una comprobación de permisos muestra `Write` denegada; el CLAUDE.md raíz vuelve a estar por debajo del tamaño objetivo y la descripción del procedimiento es lo único siempre en el contexto. Recuerda que todo esto solo mejora las probabilidades para lo que es orientación: lo que nunca debe ocurrir pertenece a las reglas de permisos o a los *hooks*.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un registro de skills y un doctor de configuración {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `registry.py`, `frontmatter.py`, `fork.py` y `chooser.py`:
+
+1. Crea un **mundo sintético** como un diccionario de ruta a texto: skills y comandos del proyecto, skills personales, un skill empresarial y un skill de plugin, con al menos dos colisiones de nombre.
+2. Implementa un **registro** que clasifique cada ruta, resuelva cada nombre con el orden documentado (empresa, personal, proyecto; un skill gana a un archivo de comando; los skills de plugin con espacio de nombres), informe el choque entre dos comandos como ambiguo y diga si el ganador está en el repositorio del equipo.
+3. Escribe un **analizador y validador de frontmatter** que detecte campos mal escritos, un `agent` sin bifurcación, una pista sin marcador, un marcador sin pista y un cuerpo que se refiere a la conversación en un skill bifurcado.
+4. Implementa la **sustitución de argumentos** para `$ARGUMENTS` y `$0`, y una invocación que muestre la pista cuando faltan argumentos. Anota qué parte es una decisión didáctica.
+5. Implementa una **decisión de herramientas** con la lectura de la guía y la lectura documentada lado a lado, además de `disallowed-tools` y una regla de denegación.
+6. Escribe un **simulador de bifurcación** que imprima el contexto principal con y sin bifurcación, el contexto del subagente y una advertencia cuando el cuerpo necesite la conversación. Deja claro en la salida que el trabajo es el mismo.
+7. Escribe un **selector** entre un skill y CLAUDE.md y una **comprobación de variantes personales** que detecte una sombra del mismo nombre y un nombre empresarial que nunca puede ejecutarse.
+8. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-3.2"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Once preguntas originales sobre el TS 3.2 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-3.2"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.2"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.2" data-unit="ts-3.2"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 3.2 cuando puedes, sin apuntes:
+
+- decir dónde viven los comandos y skills del proyecto y los personales, quién recibe cada uno, y que el directorio de comandos de usuario de la guía no se menciona en las páginas de la documentación actual;
+- explicar la fusión de los comandos en los skills, que un skill gana a un archivo de comando del mismo nombre, y el orden empresa, personal, proyecto;
+- leer los campos del frontmatter que nombra la guía y explicar `description`, `context`, `agent`, `allowed-tools`, `disallowed-tools` y `argument-hint`;
+- dar la respuesta de la guía para `allowed-tools` y la documentada, y nombrar lo que de verdad restringe una herramienta;
+- usar `argument-hint` y `$ARGUMENTS` juntos, y decir que la documentación describe la pista como una ayuda de autocompletado;
+- decidir cuándo ayuda `context: fork` y cuándo perjudica, y decir que protege el contexto principal sin reducir el trabajo;
+- elegir entre un skill y CLAUDE.md, entre ubicación de equipo y personal, y nombrar una variante personal para que no oculte el skill del equipo;
+- reconocer los antipatrones y los síntomas de fallo y dar la corrección y la primera comprobación de cada uno.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.2, p. 13 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-11-29 |
+| [Claude Code: skills](https://code.claude.com/docs/en/skills) | Documentación oficial | La fusión de los comandos en los skills, ubicaciones y precedencia, los campos del frontmatter, `allowed-tools` como preaprobación, `context: fork` y `agent`, `argument-hint` y los marcadores, descripciones en el contexto y cuerpos al usarse (X-02, X-17; la semántica de `allowed-tools` textual, otros detalles del frontmatter de un resumen de la página) | 2026-11-29 |
+| [Unidad TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd) | Este hub | Compartir depende de la ubicación de un archivo; lo que está siempre en el contexto | 2026-11-29 |
+| [Unidad TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#allowed-tools) | Este hub | El `allowed_tools` del SDK como preaprobación (X-11) y lo que recibe un subagente | 2026-11-29 |
+| [Unidad TS 2.3](../../02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.qmd) | Este hub | Restricción de herramientas por rol frente a preaprobación | 2026-11-29 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. La fusión de los comandos en los skills, la precedencia entre niveles, los campos del frontmatter, el significado de `allowed-tools`, `context: fork`, `agent` y `argument-hint` son **docs-backed** y se rotulan como diferencias con la redacción de la guía donde difieren. El criterio sobre ubicación de equipo frente a personal, bifurcación, skill frente a CLAUDE.md, antipatrones y síntomas es una explicación original; el registro, el validador, el simulador de bifurcación, el selector y todos los conteos del código son modelos didácticos.
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="practice"}
+:::

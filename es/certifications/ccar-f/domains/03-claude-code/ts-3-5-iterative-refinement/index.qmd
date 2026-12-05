@@ -1,0 +1,83 @@
+---
+title: "TS 3.5 · Refinamiento iterativo"
+subtitle: "Mejorar resultados en varios turnos · Ejemplos de entrada y salida, pruebas primero, el patrón de entrevista y un mensaje o varios para problemas que interactúan"
+description: "Unidad de aprendizaje del task statement 3.5 de CCAR-F: ejemplos concretos de entrada y salida cuando la prosa se interpreta de forma inconsistente, iteración guiada por pruebas que comparte los fallos, el patrón de entrevista para dominios desconocidos, agrupar los problemas que interactúan frente a corregir los independientes en secuencia, cuándo cada técnica es excesiva, antipatrones, síntomas de fallo, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 3 · 20 %]{.cch-pill} [Guía v1.1, p. 15]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en los TS 3.4 y TS 3.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+La mayor parte del trabajo con una herramienta de programación agéntica no es la primera respuesta sino las correcciones que vienen después. Una petición que parecía clara produce tres resultados distintos en tres ejecuciones. Una reescritura pasa los casos en los que alguien pensó y se rompe con un valor nulo que nadie mencionó. Una funcionalidad en un área desconocida se construye sobre el primer diseño que se le ocurrió a alguien. Se informan cuatro fallos y, si se corrigen de uno en uno, cada corrección deshace otra. Esta unidad enseña el **criterio** detrás de cuatro técnicas de *iterative refinement* o refinamiento iterativo (mejorar un resultado en rondas controladas, dando a cada ronda información que haga mejor la siguiente): los *input/output examples* o ejemplos de entrada y salida (pares que muestran una entrada y la salida exacta que se quiere), la *test-driven iteration* o iteración guiada por pruebas (una batería escrita primero cuyos fallos orientan las revisiones), el *interview pattern* o patrón de entrevista (que Claude haga preguntas antes de construir) y el *batching* o agrupación (poner en un solo mensaje los problemas que interactúan).
+
+- **La prosa que tres ejecuciones leen de tres maneras.** Una transformación descrita con palabras, sin ningún ejemplo que la fije.
+- **La batería que nunca se escribió.** Casos límite y rendimiento descubiertos en producción, un síntoma por mensaje.
+- **El diseño por el que nadie preguntó.** Una caché construida sobre la primera idea, sin que nadie preguntara qué pasa cuando el servicio de respaldo no responde.
+- **La corrección que rompe a su vecina.** Dos problemas que comparten un ajuste, corregidos por turnos, cada corrección deshaciendo la otra.
+- **El ritual.** Quince ejemplos, una batería para un *script* desechable, una entrevista sobre una tarea que el equipo ha hecho veinte veces.
+
+La unidad usa cuatro modelos pequeños que puedes ejecutar: una especificación cuya prosa admite doce lecturas plausibles, un bucle con pruebas primero frente a un bucle en prosa sobre el mismo *script* de migración, un generador de entrevistas para una capa de caché y una simulación de corregir los problemas de uno en uno frente a corregirlos juntos. El modo de planificación, el paso que precede a muchos de estos bucles, es el tema del [TS 3.4](../ts-3-4-plan-mode/01-choosing.qmd#plan-mode); dónde debe vivir una regla permanente es el tema del [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+La guía y la documentación actual de Claude Code (D-25, consultada el 2026-11-29) apuntan en la misma dirección, y la documentación es más estrecha que la guía en cuatro puntos. Se enseñan los cuatro; la respuesta para el examen es la de la guía.
+
+- **Pruebas primero.** La guía describe escribir baterías de pruebas antes de implementar y luego iterar compartiendo los fallos (*respaldado por la guía*). La documentación **no describe escribir primero una batería completa de pruebas como procedimiento general**. Lo que enuncia es que se le dé a Claude algo que pueda ejecutar y que devuelva aprobado o fallido, y que se le pida evidencia, y su tabla de prompts muestra un prompt que empieza por una prueba fallida para corregir un error («escribe una prueba que falle y reproduzca el error, y luego corrígelo») (*respaldado por la documentación*). Véase la [página 1](01-examples-and-tests.qmd#pass-fail).
+- **Ejemplos de entrada y salida.** La guía nombra los ejemplos concretos como la forma más eficaz de decir qué debe hacer una transformación. La documentación dice que los prompts específicos, que dicen cómo se ve «arreglado», ahorran una ronda de correcciones, y **no presenta los ejemplos como una técnica general**. Véase la [página 1](01-examples-and-tests.qmd#examples).
+- **Un mensaje o varios.** La guía dice que los problemas que interactúan van en un solo mensaje y los independientes en secuencia. La documentación **no da ninguna regla sobre agrupar**. Todo lo que la unidad dice sobre el grafo de interacción es una *explicación original*. Véase la [página 2](02-interview-and-batching.qmd#batching).
+- **El patrón de entrevista.** La guía y la documentación coinciden; la documentación agrega una forma concreta (una entrevista que termina en un `SPEC.md`, y se construye en una sesión nueva). Véase la [página 2](02-interview-and-batching.qmd#interview).
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-3.5"}
+1. Explicar por qué una descripción en prosa de una transformación se interpreta de forma inconsistente, elegir dos o tres ejemplos de entrada y salida que fijen las decisiones abiertas, y decir cuándo más ejemplos dejan de ayudar o empiezan a confundir.
+2. Escribir primero una batería de pruebas (comportamiento esperado, casos límite y un presupuesto de rendimiento), iterar compartiendo el informe de pruebas fallidas y decir cuándo una batería primero es excesiva.
+3. Convertir un fallo en un caso límite, como un valor nulo en una migración, en una prueba específica con una entrada de ejemplo y una salida esperada.
+4. Usar el patrón de entrevista para sacar a la luz consideraciones de diseño (invalidación, modos de fallo) en un dominio desconocido, y decir cuándo una entrevista hace perder el tiempo.
+5. Clasificar una lista de defectos según si sus correcciones se tocan entre sí, planificar los turnos en consecuencia, y reconocer los antipatrones y los síntomas de fallo de cada elección con su arreglo.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Debes saber | Dónde |
+|---|---|
+| Cuándo planificar antes de actuar y qué hace el modo de planificación | [TS 3.4](../ts-3-4-plan-mode/01-choosing.qmd#plan-mode) |
+| Dónde vive una regla que se aplica a todas las sesiones | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs) |
+| Python 3.10+, diccionarios y clases de datos básicas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 3.5 (guía p. 15), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Mostrar pares de antes y después cuando una descripción escrita sigue produciendo lecturas distintas; para fijar la transformación buscada, ninguna otra técnica funciona tan bien | [Por qué la prosa falla y los ejemplos funcionan](01-examples-and-tests.qmd#examples) | 1 | Básico 1, Básico 2, Intermedio 1 | 176, 187 |
+| K2 | Iteración guiada por pruebas: escribir primero la batería de pruebas y luego mejorar paso a paso entregándole a Claude los fallos | [Pruebas primero, y luego iterar sobre los fallos](01-examples-and-tests.qmd#test-first) | 2 | Básico 2, Intermedio 2, Avanzado 2 | 177, 185 |
+| K3 | Describir la técnica de la entrevista: antes de que exista código, se pide a Claude que interrogue a quien desarrolla para que afloren las decisiones no dichas | [El patrón de entrevista](02-interview-and-batching.qmd#interview) | 3 | Básico 2, Intermedio 3 | 178, 186 |
+| K4 | Decidir si se informan todos los problemas en un solo mensaje (interactúan) o se corrigen uno tras otro (son independientes) | [Un mensaje o varios](02-interview-and-batching.qmd#batching) | 4 | Básico 2, Avanzado 1, Avanzado 2 | 179, 184 |
+| S1 | Cuando una regla en prosa se sigue interpretando de formas distintas, mostrar dos o tres entradas de muestra junto a las salidas que deben dar | [Cuántos ejemplos y cuáles](01-examples-and-tests.qmd#how-many) | 1 | Básico 1, Intermedio 1 | 176, 180, 187 |
+| S2 | Guiar la mejora con pruebas escritas primero, que cubran casos normales, raros y de velocidad, y devolver lo que falle | [Pruebas primero, y luego iterar sobre los fallos](01-examples-and-tests.qmd#test-first), [La comprobación de aprobado o fallido](01-examples-and-tests.qmd#pass-fail) | 2 | Intermedio 2, Avanzado 2 | 177, 181, 185 |
+| S3 | En terreno desconocido, pedir una entrevista para que preguntas como cuándo caducan los datos o qué pasa ante un fallo salgan pronto | [El patrón de entrevista](02-interview-and-batching.qmd#interview), [Cuándo vale la pena una entrevista](02-interview-and-batching.qmd#interview-value) | 3 | Intermedio 3 | 183, 186 |
+| S4 | Corregir un fallo de borde, como una migración que trata mal los valores ausentes, indicando la entrada exacta y el resultado que debe dar | [Casos límite: da la entrada y la respuesta](01-examples-and-tests.qmd#edge-cases) | 1, 2 | Intermedio 2 | 182 |
+| S5 | Decidir según el acoplamiento: las correcciones que se afectan entre sí se explican juntas y por completo, y los defectos sin relación se abordan en turnos sucesivos | [Un mensaje o varios](02-interview-and-batching.qmd#batching), [Un plan por grupo](02-interview-and-batching.qmd#cluster-plan) | 4 | Avanzado 1, Avanzado 2 | 179, 184 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.5"}
+1. [Ejemplos y pruebas: por qué falla la prosa, cuántos ejemplos, pruebas primero, casos límite y la comprobación de aprobado o fallido](01-examples-and-tests.qmd)
+2. [El patrón de entrevista, un mensaje o varios, recuperación, antipatrones y diagnóstico](02-interview-and-batching.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance (las cuatro técnicas, los «dos o tres» ejemplos, las pruebas primero con comportamiento esperado, casos límite y rendimiento, la entrevista y el mensaje único para los problemas que interactúan) viene de la guía (*respaldado por la guía*). Que se le deba dar a Claude una comprobación que devuelva aprobado o fallido y pedirle evidencia, que una entrevista puede terminar en un `SPEC.md` y que la construcción puede empezar en una sesión nueva, que `Esc` detiene una acción y conserva el trabajo, que `/rewind` o `Esc` dos veces deshace, y que tras dos correcciones fallidas la documentación sugiere `/clear` y un mejor prompt viene de la documentación actual de Claude Code (*respaldado por la documentación*, consultada el 2026-11-29). La documentación no describe una batería completa de pruebas primero como procedimiento general (solo muestra un prompt que empieza por una prueba fallida para corregir un error), no enuncia una regla de agrupación ni los ejemplos como técnica general, y la unidad lo dice donde importa. Las doce lecturas de la especificación de nombres, el *script* de migración y su batería, los parches y cada cuenta de iteraciones, las consideraciones de caché con sus costos y probabilidades, y los ajustes, problemas y regla de corrección del modelo de agrupación son **decisiones didácticas**, rotuladas como tales. El criterio sobre cuándo gana cada técnica, los antipatrones y los síntomas de fallo son una **explicación original**.

@@ -1,0 +1,181 @@
+---
+title: "2 · Review quality: independent review, prior findings and test generation"
+subtitle: "TS 3.6 · Why the author is a weak reviewer, prior findings against duplicate comments, existing tests and CLAUDE.md standards, the GitHub Actions workflow, cost and noise, anti-patterns and diagnosis"
+description: "Why an independent review instance beats self-review, how prior findings in context stop duplicate comments after new commits, how existing tests and testing standards in CLAUDE.md reduce duplicate and low-value generated tests, what the documented GitHub Actions workflow does, when CI automation is worth its cost and noise, anti-patterns with fixes, failure symptoms and diagnosis."
+body-classes: cch-unit
+---
+
+## Why the author is a weak reviewer {#isolation}
+
+Knowledge item four is about **keeping sessions apart**: an author's session makes a weaker reviewer of its own work than a fresh instance does (guide p. 15). The reasoning is the one behind [subagent isolation in TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) turned around. A session that wrote the code still holds the reasons for each choice (the requirement it read, the shortcut it took, the thing it decided not to worry about). When it reviews, it reads the diff **through those reasons**, and a flaw that those reasons justify looks fine.
+
+*Label: guide-backed. The documentation does not state that an independent session should review another session's code (D-26, consulted 2026-11-29). The mechanism below is an **illustrative assumption**, one story that fits the guide's statement, and not a measurement of any model.*
+
+Example 4 makes the story countable. The generating session carries four assumptions ("refund amounts are never negative", "the import file is trusted", "all timestamps are UTC", "every currency has two decimals"). The change has seven defects: four caused by those assumptions, two plain slips (a misspelt status, an off-by-one), and one that only shows if you know the ticket asked for a notification.
+
+```text
+== self-review in the generating session: found 3 of 7
+  missed: negative-refund, untrusted-import, local-time, two-decimals
+== independent instance, diff only: found 6 of 7
+  missed: notify-missing
+== independent instance, diff and ticket passed in the prompt: found 7 of 7
+  missed: none
+```
+
+*Real output of Example 4 (abridged).* The self-reviewer catches the plain slips and the ticket requirement, because it remembers the ticket, and misses all four defects its own assumptions excuse. The independent instance finds those four, and misses the one thing it was never told. All counts follow from the model's rule, not from a rate that any real reviewer has.
+
+Three practical consequences follow, and they are judgement, not model output.
+
+- **Give the independent instance what it lacks, explicitly.** It starts without the author's context, which is the point, and also without the ticket and the generator's reasoning; under `--bare` it is also without CLAUDE.md (a plain `-p` run [loads it](01-headless-and-findings.qmd#claude-md-ci)). Pass the diff, the review criteria (they can come from CLAUDE.md, see [page 1](01-headless-and-findings.qmd#claude-md-ci)) and the requirement. That is the same rule as [passing context to a subagent](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context): what is not in the prompt does not exist.
+- **Independence has a cost.** A second run costs money and time, and the reviewer without the requirement can raise questions the author could have answered. Reserve it for changes where a missed defect is expensive.
+- **The opposite choice wins** for a trivial change (a typo in a message, a version bump), where the author's reading is the only reading that matters and a second instance adds cost without information, and for a *first-pass* self-check that is explicitly not the gate.
+
+## Prior findings in context {#prior-findings}
+
+A review that runs on every push meets the same code again and again. Without memory of what it already said, it says it again. The remedy is to **hand the earlier findings to the next run** and tell Claude to raise **just what is new or still unfixed**, so that nobody receives the same comment twice (guide p. 16).
+
+*Label: guide-backed. The documentation states neither per-comment de-duplication nor this technique (D-26). The fingerprint and the posting policy below are an original explanation.*
+
+Example 3 follows a pull request through three commits. At commit 2 the first issue is fixed, the second moves down three lines because someone added code above it, and a new issue appears. At commit 3 the second issue is fixed and a fifth appears. Three strategies are compared by counting inline comments that repeat an issue already commented:
+
+```text
+== A. no prior findings in context: every run posts everything it sees
+  total inline comments: 9; duplicates of an issue already commented: 4; ...
+== B. no prior findings; the poster skips a comment on a path:line already commented
+  total inline comments: 6; duplicates of an issue already commented: 1; ...
+== C. prior findings in context: report only new or still-unaddressed issues
+  total inline comments: 5; duplicates of an issue already commented: 0; still-unaddressed reminders (one summary line each): 4
+```
+
+*Real output of Example 3 (abridged).* **A** repeats every open issue at every commit. **B** is the tempting patch: let the poster skip any path and line it has already commented on. It removes most of the noise and still duplicates the issue that moved from line 6 to line 9, because a line number is not an identity. **C** gives Claude the earlier findings; each finding is recognised by a **stable id** (the model's *fingerprint*), whatever line it is on, so the fixed issue is not mentioned, the moved one is recognised as still open, and only the new ones become comments.
+
+Why does C say "still unaddressed" and not simply "new"? Because the author of the pull request needs to know the old issue is open, but not by getting a new inline comment for it. The model's policy (an original choice) posts **new** issues inline and puts **still-unaddressed** ones in a single summary line, which is four reminders over the two later commits and no duplicate comments.
+
+Things that go wrong, and their checks:
+
+| Problem | Why | Check |
+|---|---|---|
+| The prior list is stale | A finding a human already dismissed is reported as still open | Store a status per finding (open, fixed, dismissed) and pass only the open ones, and the dismissed ones as "do not report" |
+| The reviewer does not use the ids | Free-text findings cannot be matched | The schema from [page 1](01-headless-and-findings.qmd#structured) has an `id`; ask for ids to be reused |
+| The context grows with every commit | The prior list is never pruned | Drop fixed findings; a long list costs tokens on every run |
+| A fixed issue is "recognised" and reported | The reviewer matched on topic, not on code | Ask for a pointer to the current code line for each open finding |
+
+**The opposite choice wins** for a one-commit pull request or a review that runs once at merge time: there is nothing to repeat, and the prior-findings machinery is overhead.
+
+## Existing tests in context {#existing-tests}
+
+Test generation has the same blind spot. Asked for tests for a function, a run that has not seen the suite proposes the obvious scenarios, and the obvious ones are exactly what the suite already has. The guide's skill is to show the run the suite that already exists, so that its proposals go to what is not yet covered (guide p. 16).
+
+*Label: guide-backed; the documentation does not state it (D-26).*
+
+Example 4 gives the generator a function `apply_discount` and twelve candidate scenarios, two of which the suite already covers (an expired code, a percentage code), each in two wordings. The candidates and their classification are teaching choices.
+
+```text
+  no context                                 proposed 12; duplicates 4; low-value 3; new valuable 5; hand-built setups 12
+  existing tests in context                  proposed  8; duplicates 0; low-value 3; new valuable 5; hand-built setups 8
+  existing tests and CLAUDE.md standards     proposed  5; duplicates 0; low-value 0; new valuable 5; hand-built setups 0
+```
+
+*Real output of Example 4 (abridged).* Showing the suite removes the four duplicates (two scenarios, each in two wordings) and **loses nothing valuable**: the five new valuable scenarios are still proposed. It does not remove the three low-value tests (a getter, a "mock was called" assertion, a snapshot of a whole object). That is the next section's job.
+
+## Standards in CLAUDE.md {#standards}
+
+The fifth skill is to write down in CLAUDE.md what the team expects of a test, which tests are not worth writing and which fixtures exist, so that what gets generated resembles what the team would keep (guide p. 16). A test suite is a set of conventions that a newcomer learns by reading; a CI run that has not read the suite needs them written down.
+
+*Label: guide-backed.*
+
+A short excerpt in the teaching text of Example 4 (written for the unit, not copied from anywhere):
+
+```markdown
+## Testing
+- Build orders with the `make_order` fixture; never hand-build dictionaries.
+- A test must be able to fail for a reason a user would care about.
+- No tests of getters, no assertions that a mock was called, no whole-object snapshots.
+```
+
+With these three lines in context the model's generator drops the three low-value candidates and builds every order with the fixture, which brings proposals from eight to five and hand-built setups from eight to zero (last row of the output above). Three properties make such a file work: **criteria a reader can apply** ("able to fail for a reason a user would care about", not "write good tests"), **the names of real fixtures**, and **what to leave out**. Where it lives (the repository root, or a directory's own file, or [a rules file](../ts-3-3-path-rules/01-path-rules.qmd#loading)) follows [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs). And as page 1 showed, in a `--bare` run it must be passed in the prompt.
+
+## The review workflow in GitHub Actions {#github-actions}
+
+*Label: docs-backed, **complementary**: not on the exam.* The documentation's GitHub Actions integration states that Claude follows the repository's CLAUDE.md guidelines, that the **review workflow posts inline comments** (its MCP inline-comment tool is named in `--allowedTools`), and that it **skips pull requests that already have a Claude comment** (D-26, consulted 2026-11-29).
+
+Two consequences. First, the inline-comment tool being named in `--allowedTools` is the documented example of the approval rule on [page 1](01-headless-and-findings.qmd#permissions): the one call the job exists for is allowed in advance. Second, the skip is **per pull request**, not per comment; the documentation does not describe re-reviewing after new commits or de-duplicating individual comments. If you want the behaviour of Example 3 you build it, and that is an inference from what the documentation does and does not say, not a statement of it.
+
+## Is CI automation worth it? {#worth-it}
+
+Putting Claude Code into a pipeline adds a job that costs money on every run, produces text that people have to read, and can be wrong. It pays when, in a simple balance (an original explanation, not a formula from any source):
+
+**value** = real defects caught earlier × the time each would have cost  −  false positives × the time to triage each  −  the cost of the runs  −  the time to maintain the job.
+
+- **It pays** where pull requests are frequent, a missed defect is expensive, reviewers are scarce, and the review criteria can be written down. A repetitive check ("does every new endpoint have an authorisation test?") is a good candidate.
+- **It does not pay** for a repository with a handful of pushes a week, for judgement calls that need the whole team's context, or when nobody will act on the comments.
+- **Noise is the cost people forget.** Every false positive teaches readers to skip the next comment, and a reviewer who skips comments has no reviewer. The levers are in this unit: a schema with a `severity` the pipeline can filter, prior findings so the same comment does not come back, standards so tests are worth reading, and a limit on how many comments a run may post.
+- **False-positive trust.** Track how many comments are resolved by a change against how many are dismissed. If dismissals dominate, tighten the criteria before adding more checks. `total_cost_usd` in the JSON is a **client-side estimate** and a good monitor of run cost, not a bill.
+- **Keep the human gate.** The job proposes; a person merges. An automated reviewer that blocks merges on a false positive is worse than none.
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | Why it hurts | Fix | Check |
+|---|---|---|---|
+| **An interactive run in a job** | It waits for input nobody gives | Use `-p` | The job ends by itself |
+| **Allowing every tool to stop denials** | Turns a visible failure into a security hole | Name the narrow tools in `--allowedTools`, or approve specific calls with a hook | The allow list is short |
+| **Judging the job by its exit code** | A run with denied calls still exits 0 in the model | Also check the result and `structured_output` | A review with no comments posted fails the job |
+| **Findings in prose** | A script has to guess file and line | `--output-format json` with `--json-schema` | The poster reads `structured_output` only |
+| **A fallback that parses prose** | It posts the wrong thing when wording changes | Fail the job when `structured_output` is absent | No code reads `result` for findings |
+| **The author reviews itself** | Its assumptions excuse its defects | A separate instance with the diff, standards and ticket | The reviewer was given the requirement |
+| **Re-running a review with no memory** | The same comment returns after every push | Prior findings with stable ids in context | Duplicates stay at zero across commits |
+| **Deduplicating by line number** | A moved issue is posted again | Match on a stable id | An issue that moves is still recognised |
+| **Generating tests without the suite** | Duplicates of what exists | Existing tests in context | No proposal matches an existing scenario |
+| **No standards for generated tests** | Trivial tests and hand-built setups | Criteria and fixtures in CLAUDE.md | Proposals use the fixtures and none is a getter or a snapshot |
+| **`--bare` with standards in CLAUDE.md** | The file is skipped | Pass the standards in the prompt or drop `--bare` | A test run uses the fixtures |
+| **Automation for its own sake** | Noise, cost, lost trust | Automate checks that are repetitive and expensive to miss | Resolved comments outnumber dismissed ones |
+
+## Failure symptoms and diagnosis {#diagnosis}
+
+| Symptom | First check | Likely cause | Fix |
+|---|---|---|---|
+| **A hung job** | Is `-p` on? | Interactive run waiting for input | Add `-p`; decide approvals in the pipeline |
+| **Green job, nothing posted** | Denied calls in the result? Valid `structured_output`? | Manual-mode denial, or no valid output | Allow the narrow tool; fail on missing output |
+| **An empty `structured_output`** | Does the output validate? | Schema too strict or output off-schema | Simplify the schema; never parse `result` |
+| **Comment spam on every push** | Are prior findings in context, with ids? | No memory between runs | Add prior findings; match by id |
+| **The review agrees with the author** | Same session? | Self-review | Separate instance; pass the diff, standards, ticket |
+| **Generated tests duplicate the suite** | Is the suite in context? | Generator never saw it | Pass the existing tests |
+| **Generated tests are trivial** | Do standards reach the run? `--bare`? | No criteria, or CLAUDE.md skipped | Write criteria; pass them if `--bare` |
+| **Everybody ignores the comments** | Resolved against dismissed? | Too many false positives | Filter by severity; tighten criteria; cap comments |
+
+::: {.callout-tip}
+## What the exam asks
+
+The guide's skills here are to use `-p` to prevent interactive hangs, to use `--output-format json` with `--json-schema` for parseable findings posted as inline comments, to **include prior findings in context** and report only new or still-unaddressed issues, to **supply existing test files** so generation avoids duplicates, and to **write in CLAUDE.md what the team expects of a test and which fixtures to use**. The knowledge item is that an **independent instance** reviews better than the session that wrote the code. When a question describes comments that repeat after each commit, the answer is prior findings. When it describes duplicate test scenarios, the answer is the existing tests in context. When it describes a review that misses what the author's own reasoning introduced, the answer is an independent instance.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team asks the session that just wrote a payment feature to "review the change for mistakes", and it finds two typos. A later human review finds a flaw in how amounts are rounded. Why did the first review miss it, and what do you change?
+
+The session that wrote the code still holds the assumption that justified the rounding, so it reads the diff through that assumption and the flaw looks fine. That is the point of an independent review instance. Start a separate instance, give it the diff, the review criteria and the requirement, and ask it to review. Keep the author's self-check as a cheap first pass, not as the gate. Expect the independent instance to miss anything you did not give it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A review job posts five comments on a pull request, and the same five again after the next push, although the developer fixed one of them. What do you change?
+
+Pass the previous run's findings, with stable ids, in the context of the next run and instruct Claude to report only issues that are new or still unaddressed. The fixed one is then not mentioned, the four open ones are recognised and can be listed once in a summary line, and anything new becomes an inline comment. Do not deduplicate by path and line in the poster alone: if a push moves the code, the same issue returns.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A test-generation job proposes ten tests, six of which duplicate scenarios already in the suite and two of which assert that a mock was called. Which two changes address the two problems?
+
+Give the run the existing test files, so that it does not propose scenarios the suite already has (the six), and write the team's criteria for a valuable test in CLAUDE.md, with the fixtures to use, so that low-value tests such as mock-called assertions are not proposed (the two). If the job runs with `--bare`, pass the criteria in the prompt, since `--bare` skips CLAUDE.md.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Management wants an automated review on every pull request of a repository that gets four small pull requests a week. What do you say?
+
+Ask what the review would catch that the existing human review does not. With four small pull requests a week the cost of maintaining the job, the noise of false positives and the cost of each run may exceed the defects found. A narrower start pays better: one repetitive check (for example, an authorisation test for every new endpoint), run on the pull requests that touch those files, with a severity filter and a human gate. Measure resolved against dismissed comments after a month and widen only if resolved ones dominate.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex3).
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="review-quality"}
+:::

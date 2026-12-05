@@ -1,0 +1,94 @@
+---
+title: "2 · Autocorrección y retroalimentación"
+subtitle: "TS 4.4 · Totales calculado y declarado, marcas de conflicto, detected_pattern, análisis de descartes, antipatrones y diagnóstico"
+description: "Cómo calculated_total junto a stated_total y un booleano conflict_detected exponen discrepancias, cómo un campo detected_pattern en los hallazgos de revisión permite analizar los descartes de los desarrolladores, y los antipatrones y síntomas de un bucle de validación."
+body-classes: cch-unit
+---
+
+## Registros que se comprueban solos {#self-correction}
+
+Un flujo de autocorrección pide la evidencia de un desacuerdo en la misma extracción:
+
+| Campo | Qué contiene |
+|---|---|
+| `stated_total` | el total tal como está impreso en el documento, copiado, nunca corregido |
+| `calculated_total` | la suma de las partidas tal como se extrajeron |
+| `conflict_detected` | `true` cuando la fuente da información que no puede ser toda correcta |
+
+Cuando los dos totales difieren, o la extracción omitió o leyó mal una línea, o el documento está mal. Conservar los dos valores preserva la pregunta; sobrescribir uno con el otro la destruye. El booleano cubre desacuerdos que ninguna suma revela, como dos fechas de vencimiento distintas en un mismo contrato. Acompáñalo con una cadena que cite las dos versiones, para que quien revise no tenga que buscarlas.
+
+No confíes solo en la aritmética del modelo ni en su marca. Recalcula la suma en el código y compara.
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex3_selfcheck.md >}}
+
+Lee con cuidado el último caso. Los dos totales salieron de la columna equivocada, concuerdan entre sí y pasan. Estos campos detectan **desacuerdo**, no la verdad. Atrapar una mala lectura coherente necesita algo independiente: una orden de compra, un rango plausible, una relación con otro campo o una revisión humana por muestreo.
+
+## Registrar el disparador {#detected-pattern}
+
+El segundo bucle es más lento y aprende a lo largo de muchas ejecuciones. Un *prompt* de revisión de código devuelve hallazgos estructurados, y los desarrolladores aceptan unos y descartan otros. Un conteo de descartes dice que algo anda mal y no qué. Un campo **`detected_pattern`** registra qué construcción de código disparó cada hallazgo:
+
+```json
+{"file": "billing/export.py", "line": 88, "category": "error-handling",
+ "severity": "medium", "message": "exception caught and not handled here",
+ "detected_pattern": "except-that-reraises"}
+```
+
+El valor debe salir de una lista controlada, porque el texto libre divide una construcción en muchas grafías. Una lista que crece necesita el valor `other` con una cadena de detalle del [TS 4.3](../ts-4-3-structured-output/01-schema-contracts.qmd#enums). Guarda junto al hallazgo la decisión del desarrollador y, de ser posible, una razón.
+
+## Analizar los descartes {#dismissals}
+
+El Ejemplo 4 agrupa dos veces los mismos hallazgos inventados.
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex4_dismissals.md >}}
+
+Por categoría, todas las filas se ven mediocres. Por patrón, una construcción de una categoría se descarta rara vez y otra se descarta casi siempre. Eso cambia la acción: en lugar de apagar el manejo de errores, escribe un criterio para la construcción ruidosa ([TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip)) y conserva la útil. Desactivar temporalmente una categoría entera sigue siendo una opción mientras la corriges ([TS 4.1](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#disable)).
+
+Un descarte es una **señal, no un veredicto**:
+
+- los desarrolladores descartan problemas reales, por plazos o por costumbre, así que lee una muestra antes de suprimir algo;
+- una tasa alta sobre muy pocos hallazgos dice poco;
+- donde pasar algo por alto es costoso, como en seguridad, un patrón ruidoso pide un criterio más estrecho, no silencio;
+- después de un cambio, compara tanto la tasa de descarte como el número de hallazgos emitidos, y comprueba que los casos reales conocidos sigan apareciendo: una tasa también cae cuando el revisor deja de informar.
+
+El mínimo de diez hallazgos y la línea del 50 % son valores didácticos arbitrarios. Elige los tuyos según el volumen y el costo de cada clase de error.
+
+## Antipatrones {#anti-patterns}
+
+| Antipatrón | Qué sale mal | Corrección |
+|---|---|---|
+| Repetir la petición idéntica | nada dirige el siguiente intento | enviar documento, extracción fallida y errores específicos |
+| Reintentar hasta que pase toda comprobación | pasan valores inventados o ajustados | clasificar, limitar los intentos, derivar el resto |
+| Decirle al modelo el valor que pasaría | puede producirlo sin respaldo | informar lo observado y la regla |
+| Sobrescribir el total declarado con el calculado | la discrepancia desaparece | conservar los dos y marcar |
+| Nombres de patrón en texto libre | una construcción se cuenta como muchas | valores controlados más `other` con detalle |
+| Suprimir todo patrón con muchos descartes | dejan de informarse problemas reales | muestrear y luego estrechar el criterio |
+
+## Diagnóstico {#diagnose}
+
+| Síntoma | Causa probable | Primera comprobación |
+|---|---|---|
+| Suben los intentos y no la aceptación | reintentos sobre fallos irrecuperables | agrupar los errores finales por campo; ¿está el dato en la fuente? |
+| La aceptación llega al 100 % tras agregar reintentos | valores inventados o ajustados para pasar | comparar una muestra de registros reintentados con sus fuentes |
+| Un reintento daña campos que estaban bien | no se envió la extracción fallida o el error específico | leer el seguimiento tal como se envió |
+| Los totales siempre concuerdan, pero finanzas halla errores | calculado copiado del declarado, o ambos mal leídos | recalcular en el código y comparar con un valor independiente |
+| Los descartes no se pueden agrupar | no hay campo de patrón, o es texto libre | revisar los valores distintos |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En un extractor de presupuestos de subvenciones, `calculated_total` es igual a `stated_total` en todos los registros, incluso en los que un revisor sabe que están mal en la fuente. ¿Qué sospechas y qué compruebas?
+El modelo puede estar copiando el total impreso en `calculated_total`. Recalcula en el código la suma de las líneas extraídas y compara. Si la suma del código también concuerda, mira si se alteraron líneas, comparándolas con el documento.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un equipo agrega `detected_pattern` como cadena abierta. Al cabo de un mes hay cientos de valores distintos. ¿Los datos no sirven?
+Sí sirven, pero todavía no se pueden contar. Asigna los valores existentes a una lista controlada corta, conserva el texto original como detalle y usa la lista en adelante, con `other` para construcciones nuevas. Revisa `other` con regularidad para decidir qué merece un valor propio.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Después de un cambio de *prompt*, la tasa de descarte de un patrón cae de alta a cero. ¿Por qué eso todavía no es una buena noticia?
+Puede que el patrón ya no se informe en absoluto. Mira el número de hallazgos emitidos y ejecuta el revisor sobre código con casos reales conocidos. El cambio ayudó solo si cayeron las falsas alarmas y los casos reales se siguen encontrando.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="feedback"}
+:::

@@ -1,0 +1,283 @@
+---
+title: "5 · Práctica y evaluación"
+subtitle: "TS 1.1 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, 14 preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.1."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Intenta cada ejercicio antes de abrir su solución. Los identificadores (Básico 1, …) coinciden con la tabla de trazabilidad de la [página de la unidad](index.qmd#exam-scope).
+
+### Básico 1 — Seguir una transcripción {#ex-basic-1}
+
+El siguiente registro procede de un agente de soporte. Para cada llamada al modelo, usa el `stop_reason` registrado (nunca el contenido) para indicar qué debe hacer después el bucle y cuántos mensajes contiene el historial a continuación.
+
+```text
+call 1 → stop=tool_use  content: [text "Checking…", tool_use id=toolu_A get_customer]
+call 2 → stop=tool_use  content: [tool_use id=toolu_B list_orders, tool_use id=toolu_C get_order_status]
+call 3 → stop=end_turn  content: [text "Your order shipped on 2026-11-20."]
+```
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+| Llamada | `stop_reason` | Siguiente acción | Historial tras el paso del bucle |
+|---|---|---|---|
+| 1 | `tool_use`: el texto es solo un preámbulo | Ejecutar `get_customer`; agregar el turno del asistente y un turno de usuario con el `tool_result` de `toolu_A` | 3 mensajes (user, assistant, user) |
+| 2 | `tool_use` (dos llamadas paralelas) | Ejecutar ambas herramientas; agregar el turno del asistente y **un** turno de usuario con los dos resultados (`toolu_B`, `toolu_C`), con los resultados primero | 5 mensajes |
+| 3 | `end_turn` | Devolver el texto como respuesta final | 6 mensajes (se agrega el turno final del asistente) |
+
+Los errores habituales son detenerse en la llamada 1 porque contiene texto y responder las herramientas de la llamada 2 en dos mensajes de usuario separados. Observa también que una respuesta solo con texto no es necesariamente `end_turn`: podría ser `max_tokens` o `refusal`. Actúa siempre según `stop_reason`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Encontrar el error del historial {#ex-basic-2}
+
+```python
+while True:
+    response = client.messages.create(model=MODEL, max_tokens=16000, tools=TOOLS,
+                                      messages=[{"role": "user", "content": question}])
+    if response.stop_reason == "end_turn":
+        return response.content[0].text
+    for block in response.content:
+        if block.type == "tool_use":
+            run(block)
+```
+
+¿Por qué este agente llama a la misma herramienta indefinidamente? Corrígelo.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Cada solicitud contiene solo la pregunta original. Los resultados de las herramientas nunca se devuelven, así que el modelo nunca aprende nada nuevo y vuelve a pedir la misma herramienta. El bucle debe mantener una lista `messages`, agregar el turno del asistente (todo `response.content`) y después un turno de usuario con un `tool_result` por cada `tool_use`:
+
+```python
+messages = [{"role": "user", "content": question}]
+while True:
+    response = client.messages.create(model=MODEL, max_tokens=16000, tools=TOOLS, messages=messages)
+    messages.append({"role": "assistant", "content": response.content})
+    if response.stop_reason == "end_turn":
+        return "".join(b.text for b in response.content if b.type == "text")
+    if response.stop_reason != "tool_use":
+        raise RuntimeError(f"Unhandled stop_reason: {response.stop_reason}")  # max_tokens, refusal, …
+    results = [{"type": "tool_result", "tool_use_id": b.id, "content": run(b)}
+               for b in response.content if b.type == "tool_use"]
+    messages.append({"role": "user", "content": results})
+```
+
+La comprobación explícita importa. Sin ella, una respuesta `max_tokens` o `refusal` seguiría de largo y enviaría una lista vacía de resultados. Observa también que `response.content[0].text` es frágil, porque el primer bloque no es necesariamente texto. Es mejor unir los bloques de texto.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Ampliar el Ejemplo 1 {#ex-int-1}
+
+Partiendo de `ex1_basic_loop.py`, agrega una segunda herramienta (`get_shipment`). Haz que el bucle:
+
+a. ejecute las llamadas paralelas y devuelva sus resultados juntos;
+b. convierta las excepciones de las herramientas en resultados con `is_error`;
+c. lance un error claro ante cualquier `stop_reason` distinto de `tool_use` o `end_turn`.
+
+Escribe un guion del cliente simulado con un turno paralelo, y una prueba que verifique que la segunda solicitud contiene ambos resultados en un solo mensaje.
+
+::: {.callout-tip collapse="true"}
+## Esquema de solución
+
+- Crea un `REGISTRY = {"get_order_status": ..., "get_shipment": ...}` y una función `execute(block)` que devuelva `{"type": "tool_result", "tool_use_id": block.id, "content": ...}`. Envuelve la llamada en `try/except` y, si falla, devuelve `"is_error": True` con un mensaje útil (compáralo con el Ejemplo 3).
+- Responde el turno paralelo con `messages.append({"role": "user", "content": [execute(b) for b in tool_blocks]})`.
+- La prueba revisa la segunda solicitud registrada: `[b["tool_use_id"] for b in client.requests[1]["messages"][-1]["content"]] == ["toolu_x", "toolu_y"]`. El cliente simulado ya rechaza cualquier otra forma.
+- El comportamiento de referencia está en `ex2_multi_tool.py` y `ex3_error_handling.py`, y las pruebas en `tests/unit/test_ts11_code.py`.
+
+Fragmento de referencia para (a) y (b):
+
+```python
+def execute(block):
+    base = {"type": "tool_result", "tool_use_id": block.id}
+    try:
+        return {**base, "content": json.dumps(REGISTRY[block.name](**block.input))}
+    except Exception as exc:                       # never let a tool crash the loop
+        return {**base, "is_error": True, "content": f"{block.name} failed: {exc}"}
+
+calls = [b for b in response.content if b.type == "tool_use"]
+messages.append({"role": "user", "content": [execute(b) for b in calls]})  # one turn, all results
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Elegir el estilo de control {#ex-int-2}
+
+Para cada caso, elige un bucle dirigido por el modelo, un flujo fijo o un híbrido, y justifica la elección en dos frases.
+
+1. Generar notas de versión a partir de los pull requests fusionados, siempre con las mismas cuatro secciones.
+2. Responder «¿por qué falló el despliegue de anoche?» a partir de registros, configuraciones y commits recientes.
+3. Procesar solicitudes de reembolso: entender la solicitud con libertad, pero nunca reembolsar sin un id de cliente verificado.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Flujo fijo.** Los pasos y la estructura de la salida se conocen. Usa el modelo para redactar cada sección dentro de una secuencia fija. La autonomía agregaría variación sin beneficio.
+2. **Bucle dirigido por el modelo.** La ruta de investigación depende de lo que revele cada registro o commit y no puede enumerarse de antemano.
+3. **Híbrido.** Usa un bucle dirigido por el modelo para entender e investigar, más un control determinista en el código que bloquee la herramienta de reembolso hasta verificar la identidad. Las instrucciones del prompt por sí solas no pueden garantizar ese orden (TS 1.4).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-int-2"}
+:::
+
+### Avanzado 1 — Reparar un bucle con antipatrones {#ex-adv-1}
+
+El bucle de un compañero es `for i in range(5): ... if "FINAL" in text: break` y devuelve `text` al terminar. Reescríbelo para que:
+
+- la terminación venga de `stop_reason`;
+- un presupuesto de 25 llamadas al modelo y 120 segundos exista solo como salvaguarda;
+- cuando la salvaguarda se active, el resultado sea `{"status": "needs_human", "transcript": messages}`;
+- las pruebas demuestren cada comportamiento con ejecuciones programadas (sana, desbocada, lenta).
+
+::: {.callout-tip collapse="true"}
+## Esquema de solución
+
+Usa `AgentLoop` del Ejemplo 4 como referencia:
+
+- el bucle `while True` comprueba `_safeguard_tripped(...)` antes de cada llamada;
+- `end_turn` devuelve `completed`;
+- `tool_use` ejecuta y continúa;
+- los demás motivos de parada devuelven estados explícitos.
+
+Inyecta un reloj falso para probar el límite de tiempo de forma determinista (`FakeClock` avanza un segundo por lectura), y usa un guion de turnos `tool_use` repetidos para el caso desbocado. Las pruebas `test_ex4_safeguards_escalate_instead_of_pretending_success` y `test_ex4_wall_clock_and_tool_timeout` muestran el patrón. Lo esencial es que **ninguna rama devuelva texto parcial como éxito**.
+
+Fragmento de referencia del núcleo del bucle:
+
+```python
+started, calls = clock(), 0
+while True:
+    if calls >= 25 or clock() - started >= 120:          # safeguard, checked before spending more
+        return {"status": "needs_human", "transcript": messages}
+    response = client.messages.create(model=MODEL, max_tokens=16000, tools=TOOLS, messages=messages)
+    calls += 1
+    messages.append({"role": "assistant", "content": response.content})
+    if response.stop_reason == "end_turn":                # the only successful ending
+        return {"status": "completed", "text": text_of(response), "transcript": messages}
+    if response.stop_reason == "tool_use":
+        messages.append({"role": "user", "content": [execute(b) for b in tool_blocks(response)]})
+        continue
+    return {"status": "needs_human", "reason": response.stop_reason, "transcript": messages}
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Diagnosticar a partir de una traza {#ex-adv-2}
+
+Una traza de producción muestra, para una conversación:
+
+```text
+n=1 stop=tool_use tools=[search_kb]
+n=2 stop=tool_use tools=[search_kb]
+n=3 stop=tool_use tools=[search_kb]   … identical input each time
+n=25 safeguard: model-call budget reached
+```
+
+Enumera tres hipótesis por orden de probabilidad, la evidencia que confirmaría cada una y la corrección.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Los resultados nunca llegan al modelo.** `messages` se reconstruye a partir de la pregunta original en cada iteración, así que ni el `tool_use` ni su `tool_result` se reenvían nunca. Unos resultados sin emparejar producirían, en cambio, un HTTP 400, no una repetición silenciosa. *Evidencia:* la solicitud registrada en n=2 contiene solo la pregunta del usuario. *Corrección:* agregar el turno del asistente y los resultados en cada iteración.
+2. **La herramienta devuelve un error disfrazado de éxito vacío**, así que el modelo sigue reintentando. *Evidencia:* el contenido del `tool_result` está vacío y sin `is_error`. *Corrección:* devolver `is_error` con una explicación, o distinguir «sin coincidencias» de un fallo.
+3. **La herramienta no puede responder la pregunta**, y el modelo no tiene otra opción ni instrucción. *Evidencia:* los resultados están presentes y son válidos, pero irrelevantes. *Corrección:* dar al modelo una vía de escalamiento, mejorar la descripción de la herramienta (TS 2.1) o agregar la herramienta que falta.
+
+En todos los casos la salvaguarda cumplió su función: detuvo el gasto y conservó la transcripción para la investigación.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.1" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un agente de atención de pedidos {#integrative}
+
+**Encargo.** Construye un pequeño agente para *Brisa Outdoor Co.* que responda «¿Qué está pasando con mis pedidos?» para cualquier cliente de `data/store.json`.
+
+**Requisitos**
+
+1. Cuatro herramientas: `get_customer`, `list_orders`, `get_order_status`, `get_shipment` (reutiliza `tools.py`).
+2. Un bucle manual controlado por `stop_reason`, con soporte de llamadas paralelas y resultados con `is_error`.
+3. Salvaguardas: 15 llamadas al modelo, 60 segundos y 5 segundos por herramienta, que terminen en `needs_human` con la transcripción.
+4. Un evento de traza estructurado por iteración y por llamada a herramienta.
+5. Tres guiones del cliente simulado y sus pruebas:
+   - un cliente con dos pedidos, uno de ellos enviado;
+   - un correo desconocido;
+   - un modelo desbocado que nunca termina.
+
+**Entregables:** el módulo del bucle, los guiones simulados, pruebas que pasen sin conexión y una nota de diseño de un párrafo. La nota explica por qué aquí el control está dirigido por el modelo y qué valores de salvaguarda elegiste y por qué.
+
+**Rúbrica de autoevaluación**
+
+| Criterio | Cumple el estándar cuando… |
+|---|---|
+| Control de flujo | Solo `end_turn` termina con éxito una ejecución; cualquier otro resultado tiene un estado explícito |
+| Protocolo | Cada `tool_use` se responde una vez, por id, en un solo mensaje de usuario y con los resultados primero |
+| Robustez | Ninguna excepción sale del bucle; los fallos de las herramientas llegan al modelo como `is_error` |
+| Salvaguardas | Cada límite está probado; activar uno nunca produce un resultado «completado» |
+| Evidencia | Las pruebas se ejecutan sin conexión y de forma determinista; la nota de diseño justifica las decisiones |
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.1"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Catorce preguntas originales sobre el TS 1.1 en escenarios realistas. Están escritas para esta plataforma y no se tomaron de la guía del examen. Cada pregunta explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para practicar con la redacción del examen (modo de aprendizaje bilingüe); tus respuestas se comparten con la versión en inglés de esta página.
+
+::: {data-cch="practice-set" data-ts="ts-1.1"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+Repaso espaciado con cajas de Leitner: valora cada tarjeta, y volverá a los 0, 1, 3, 7 o 14 días. El mazo combina tarjetas de términos con **tarjetas de escenario** que preguntan qué debe hacer el bucle en una situación concreta.
+
+::: {data-cch="flashcards" data-ts="ts-1.1"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.1" data-unit="ts-1.1"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.1 cuando puedes, sin consultar apuntes:
+
+- explicar por qué la Messages API necesita un bucle (no guarda estado; los resultados no existen hasta que tu código ejecuta las herramientas);
+- escribir el bucle de memoria, incluido el manejo del historial y un único mensaje de resultados por iteración;
+- indicar qué exigen `tool_use` y `end_turn` (el foco del examen) y, como conocimiento complementario de producción, cómo gestionar los otros cinco valores de `stop_reason`;
+- nombrar los tres antipatrones de terminación y mostrar el fallo concreto que provoca cada uno;
+- explicar la diferencia entre una condición de terminación y una salvaguarda, y diseñar ambas;
+- elegir entre control dirigido por el modelo y control preconfigurado ante un caso nuevo y defender el trade-off;
+- diagnosticar un agente que se repite o se bloquea a partir de su traza.
+
+## Referencias {#references}
+
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.1, p. 5 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3, alcance del examen | 2026-11-25 |
+| [Handling stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons) | Documentación oficial | Los siete valores de `stop_reason`; manejo de `max_tokens` y `pause_turn` | 2026-11-25 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Documentación oficial | Forma de `tool_use` y `tool_result`, `is_error`, reglas de orden | 2026-11-25 |
+| [Parallel tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use) | Documentación oficial | Devolver todos los resultados en un único mensaje de usuario | 2026-11-25 |
+| [Tool runner](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner) | Documentación oficial | Ayudante del SDK en beta para el bucle (complementario) | 2026-11-25 |
+| [Building with extended/adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/thinking) | Documentación oficial | Razonamiento activado por defecto en Claude Opus 5.5 y Haiku 5.5; bloques thinking reenviados sin cambios | 2026-11-25 |
+| [Models overview](https://platform.claude.com/docs/en/models/overview) | Documentación oficial | Id de modelo usado en los ejemplos | 2026-11-25 |
+| [anthropic en PyPI](https://pypi.org/project/anthropic/) | Índice de paquetes | Versión 2.14.0 del SDK usada para validar los tipos | 2026-11-25 |
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas de estas páginas son **originales**. La guía define el alcance, y la documentación respalda los detalles técnicos indicados arriba.
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="practice"}
+:::

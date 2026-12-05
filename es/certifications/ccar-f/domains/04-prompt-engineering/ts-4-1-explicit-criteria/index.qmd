@@ -1,0 +1,79 @@
+---
+title: "TS 4.1 · Criterios explícitos en los prompts"
+subtitle: "Criterios explícitos contra los falsos positivos · Criterios categóricos, por qué fallan los filtros de confianza, credibilidad del revisor, desactivar una categoría ruidosa y ejemplos de severidad"
+description: "Unidad de aprendizaje del task statement 4.1 de CCAR-F: por qué un prompt que dice qué problemas informar y cuáles omitir supera a una instrucción vaga, por qué «sé conservador» e «informa solo hallazgos de alta confianza» no elevan la precisión, cómo una categoría con muchos falsos positivos reduce la credibilidad del revisor ante las precisas, cómo desactivar esa categoría mientras se repara su prompt y cómo un ejemplo de código concreto por nivel de severidad vuelve consistente la clasificación. Incluye un revisor simulado, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 4 · 20 %]{.cch-pill} [Guía v1.1, p. 16]{.cch-pill} [≈ 1,25 horas]{.cch-pill} [Se apoya en los TS 1.4 y 3.6]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+A un revisor automático lo juzgan las personas que leen sus comentarios, y esas personas no leen una cifra de precisión: leen el siguiente comentario y deciden si el que sigue vale su tiempo. Un revisor que acierta con un error pero se equivoca en tres redacciones de comentarios en la misma ejecución enseña a sus lectores a leer por encima, y entonces el error también se lee por encima. Esta unidad enseña el **criterio** para escribir *prompts* de revisión que elevan la precisión a propósito: qué vuelve explícito un criterio, por qué una instrucción general de tener cuidado no hace el mismo trabajo, qué le cuesta una categoría ruidosa a las precisas, cuándo apagar una categoría y cómo lograr que las etiquetas de severidad se repitan.
+
+- **La instrucción vaga.** «Comprueba que los comentarios sean exactos» deja que cada ejecución decida qué significa «exactos».
+- **El filtro de confianza.** «Informa solo lo que tengas claro» quita volumen y conserva los comentarios erróneos de los que el modelo está seguro.
+- **La categoría ruidosa.** Una categoría con muchos falsos positivos reduce lo que se atiende en las demás.
+- **El *prompt* sin reparar.** Dejar encendida la categoría ruidosa mientras se repara sigue costando confianza.
+- **La severidad por adjetivos.** «Crítico significa muy grave» da a dos ejecuciones dos respuestas distintas.
+
+La unidad usa cuatro modelos pequeños que puedes ejecutar sin conexión: un revisor simulado que compara tres *prompts* con casos fijos y verdad de referencia (*ground truth*), un modelo de credibilidad del revisor en el que una categoría ruidosa reduce lo que se atiende en una buena, un triaje de categorías que desactiva una categoría y la devuelve cuando su precisión supera un umbral mínimo de precisión, y una comparación de severidad con y sin un ejemplo concreto por nivel. El lado de CI de un trabajo de revisión (hallazgos como salida comprobada por esquema, comentarios que no se repiten, cuándo vale la pena automatizar) es el [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/02-review-quality.qmd#worth-it); aquí el tema es solo el *prompt*.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre productos
+
+Esta es una unidad de **técnica de *prompts***. Todo lo que dice la guía (los criterios explícitos superan a los vagos, las instrucciones generales de confianza no elevan la precisión, los falsos positivos erosionan la confianza, las categorías pueden desactivarse de forma temporal, la severidad necesita ejemplos) está *respaldado por la guía*; el razonamiento, las cifras y el modelo son una *explicación original*. La unidad no afirma nada sobre cómo se comporta ningún modelo de Claude ni sobre ninguna configuración de producto, así que no hay entrada en el registro de discrepancias. Cada cifra de precisión, *recall*, credibilidad y concordancia sale de un modelo simulado que puedes leer, y es una **decisión didáctica**, no una medición.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-4.1"}
+1. Reescribir una instrucción de revisión vaga como un criterio explícito que nombra la condición en que se informa un hallazgo, y decir cómo comprobar que dos lectores la aplicarían igual.
+2. Mostrar qué dejan sin decidir las apelaciones a la cautela o a la confianza, compararlas con categorías nombradas y decir qué cuestan en exhaustividad (*recall*).
+3. Explicar cómo una categoría con una tasa alta de falsos positivos reduce la credibilidad del revisor ante las categorías precisas, y reconocer la fatiga de alertas (*alert fatigue*).
+4. Nombrar los tipos de hallazgo que se publican y los que se descartan, para que el filtrado nunca dependa de la confianza.
+5. Desactivar de forma temporal una categoría con muchos falsos positivos, mejorar su *prompt* con casos etiquetados y reactivarla cuando se cumpla un umbral mínimo de precisión declarada.
+6. Definir niveles de severidad con un ejemplo de código concreto cada uno, y decir qué cambia eso en la concordancia entre ejecuciones y entre revisores.
+7. Juzgar cuándo gana la opción contraria (una auditoría exploratoria en que importa más el *recall*) y reconocer los antipatrones y los síntomas de fallo con sus arreglos.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Que un *prompt* guía al modelo y no lo obliga | [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd#enforcement-vs-guidance) |
+| Que una ejecución solo conoce lo que se le da | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) |
+| Cómo se ve un hallazgo de revisión con severidad en un trabajo de CI | [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.qmd#structured) |
+| Precisión (la proporción de hallazgos informados que son reales) y *recall* (la proporción de problemas reales que se informan) | Definidos en la [página 1](01-explicit-criteria.qmd#explicit-criteria) |
+| Python 3.10+ y clases de datos básicas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera tres elementos de conocimiento y tres habilidades para el TS 4.1 (todos en la p. 16 de la guía), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un criterio específico sobre cuándo informar supera a una petición general de revisar o de ser exacto | [Vago frente a explícito](01-explicit-criteria.qmd#explicit-criteria) | 1 | Básico 1, Básico 2 | 200, 206 |
+| K2 | Pedir cautela o certeza («informa solo lo que tengas seguro») deja la precisión más o menos donde estaba; lo que la mueve es nombrar qué categorías cuentan | [Por qué «sé conservador» no ayuda](01-explicit-criteria.qmd#confidence) | 1 | Intermedio 1 | 201, 207 |
+| K3 | La tasa de falsos positivos de una categoría cambia cuánto confían los desarrolladores en los hallazgos, incluidos los de categorías precisas | [La credibilidad del revisor se comparte entre categorías](02-trust-and-severity.qmd#trust) | 2 | Intermedio 2 | 202, 208 |
+| S1 | Convertir un encargo de revisión vago en categorías que señalar y categorías que ignorar, ambas con nombre, en vez de pedir solo hallazgos seguros | [Decir qué informar y qué omitir](01-explicit-criteria.qmd#report-skip) | 1 | Básico 1, Avanzado 1 | 203, 206, 210 |
+| S2 | Cuando un tipo de hallazgo es sobre todo ruido, dejar de publicarlo por un tiempo acotado y volver a activarlo solo cuando su *prompt* corregido demuestre ser preciso | [Apagar una categoría mientras se repara](02-trust-and-severity.qmd#disable) | 3 | Intermedio 2, Avanzado 2 | 204, 208, 211 |
+| S3 | Anclar cada nivel de severidad en un fragmento que le corresponda, para que dos ejecuciones califiquen igual el mismo defecto | [Niveles de severidad con un ejemplo de código cada uno](02-trust-and-severity.qmd#severity) | 4 | Intermedio 3, Avanzado 2 | 205, 209, 211 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.1"}
+1. [Criterios explícitos y por qué fallan los filtros de confianza: vago frente a explícito, listas categóricas de qué informar y qué omitir, y cuándo gana la opción contraria](01-explicit-criteria.qmd)
+2. [Credibilidad, triaje y severidad: el costo de una categoría ruidosa, desactivarla mientras se repara, ejemplos de severidad, antipatrones y diagnóstico](02-trust-and-severity.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance (criterios explícitos frente a instrucciones vagas, el fallo de las instrucciones generales de confianza, el efecto de los falsos positivos en la credibilidad del revisor, la desactivación temporal de una categoría ruidosa, los criterios de revisión explícitos con listas de qué informar y qué omitir, y los niveles de severidad con ejemplos concretos) procede de la guía (*respaldado por la guía*). Las explicaciones de **por qué** funciona cada cosa, el revisor simulado y su regla para cada *prompt*, los casos con su verdad de referencia y la política que decide qué vale la pena informar, el modelo de credibilidad del revisor con su valor inicial y su tasa de aprendizaje, la regla de desactivación y el umbral mínimo de precisión, las cifras de severidad, las líneas personales de los clasificadores y la deriva son **decisiones didácticas** y un **supuesto ilustrativo**, rotulados donde aparecen; ninguna cifra es una medición de un modelo ni de un equipo. El criterio sobre cuándo gana la opción contraria, los antipatrones y los síntomas de fallo son una **explicación original**.

@@ -1,0 +1,116 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 1.4 · Una compuerta de prerrequisitos, una investigación en paralelo y un traspaso validado, todo ejecutable sin conexión"
+description: "Implementación en Python de una compuerta de prerrequisitos en un ejecutor de herramientas, un módulo que resuelve solicitudes con varios asuntos y un resumen de traspaso estructurado, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Modelos | Los turnos del modelo están **guionados** (el cliente simulado del TS 1.1); sin llamadas a un modelo |
+| Datos | Clientes y pedidos sintéticos (`ts_1_4/data/support.json`) y un límite de política de 500 para reembolsos sin intervención humana |
+| Pruebas | `uv run pytest tests/unit/test_ts14_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_4.ex1_prompt_vs_gate
+```
+
+::: {.callout-note}
+## Qué demuestran las pruebas
+
+Demuestran que **una llamada bloqueada nunca se ejecuta** y que los elementos de la solicitud con varios asuntos se investigan **en paralelo** (una barrera de hilos exige que todos los elementos estén en ejecución a la vez). La ejecución solo con prompt del Ejemplo 1 es una ejecución guionada que ilustra un modo de fallo que un prompt no puede descartar; no es una tasa de fallo medida.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: workflow.py (el módulo compartido)
+
+{{< include /_generated/code/ccar_f/ts_1_4/workflow.md >}}
+:::
+
+## Ejemplo 1 — regla solo en el prompt frente a compuerta {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex1_prompt_vs_gate.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex1_prompt_vs_gate.md >}}
+
+**Qué observar:**
+
+- Ambas ejecuciones empiezan con el mismo movimiento guionado: `process_refund` antes de cualquier verificación.
+- Solo con prompt: la llamada se ejecuta (`process_refund:ok`) y el cliente no queda verificado al final de la ejecución (`False`, `executed=['process_refund']`). El prompt del sistema contenía la regla; nada la imponía.
+- Con compuerta: la primera llamada es `process_refund:blocked`, el modelo ejecuta entonces `get_customer` y `lookup_order`, y el reembolso reintentado se ejecuta y el cliente queda verificado al final (`True`, `executed=['get_customer', 'lookup_order', 'process_refund']`).
+
+## Ejemplo 2 — qué comprueba la compuerta {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex2_prerequisites.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex2_prerequisites.md >}}
+
+**Qué observar:**
+
+- La compuerta lee `State`, que `record()` llena a partir de resultados reales de herramientas. Nunca lee el texto del modelo.
+- El primer reembolso nombra los dos prerrequisitos faltantes. Después de `get_customer`, solo falta el pedido.
+- BR-5002 se bloquea incluso después de que `lookup_order` tiene éxito: `the order does not belong to the verified customer`. La existencia no es pertenencia.
+- La compuerta también comprueba el monto. BR-5001 pertenece al cliente verificado, pero el primer intento (900,00) se bloquea por dos motivos a la vez: excede el total del pedido (180,00) y excede el límite de 500. El reembolso reintentado (180,00) se ejecuta.
+- BR-5003 (950,00) está dentro del total de su pedido, así que se bloquea solo por el límite, con `refunds above 500 need a human: escalate with a handoff summary`, así que el límite lo impone la compuerta y no solo el prompt.
+
+## Ejemplo 3 — una solicitud con varios asuntos {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex3_multi_concern.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex3_multi_concern.md >}}
+
+**Qué observar:**
+
+- `resolve_multi_concern` obtiene el cliente **una sola vez** (`shared`) y ejecuta los tres elementos en un grupo de hilos.
+- Una sola línea de resolución cubre todos los elementos de `C-100`.
+- `resolve_multi_concern` se niega a investigar si el cliente no está verificado y, para un pedido que no es del cliente, devuelve `ask the customer to confirm the order number`.
+- BR-5003 suma 950,00, por encima del límite de 500 de los datos de política, así que su acción es `escalate: above refund limit`.
+
+## Ejemplo 4 — un traspaso estructurado {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_4/ex4_handoff.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_4/ex4_handoff.md >}}
+
+**Qué observar:**
+
+- El ejemplo ejecuta primero la compuerta sobre BR-5003: `process_refund` se bloquea por encima del límite de 500 y el mensaje indica escalar con un resumen de traspaso.
+- Luego `compile_handoff` construye el resumen a partir de lo que el flujo encontró e hizo; la causa raíz dice `lookup_order shows damaged=True for BR-5003`, nada más.
+- `HandoffSummary.problems()` informa de los campos obligatorios faltantes por su nombre: a la nota de una línea le faltan `customer_id`, `root_cause`, `recommended_action` y `refund_amount`. `refund_amount` es obligatorio siempre que el problema involucre un reembolso.
+- El resumen compilado no tiene problemas y se serializa a JSON con el monto del reembolso (`950.0`), las acciones realizadas y una pregunta abierta.
+- El límite en `recommended_action` proviene de los datos de política, no de un literal en el texto.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1, ¿por qué la ejecución solo con prompt termina con `verified=False`?
+
+Porque el modelo guionado omitió la verificación y nada en el código la comprobó. El prompt contenía la regla; el ejecutor no la impuso.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Cómo probarías que una llamada bloqueada nunca se ejecuta?
+
+Ejecuta la llamada bloqueada y comprueba que el nombre de la herramienta no está en `state.executed` y que el resultado tiene `is_error` activado, como hacen las pruebas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué no te dicen estos ejemplos?
+
+Con qué frecuencia un modelo real omite un paso. Los turnos del modelo están guionados, así que muestran estructura (qué bloquea la compuerta, qué recibe el agente humano), no el comportamiento medido de un modelo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="implementation"}
+:::

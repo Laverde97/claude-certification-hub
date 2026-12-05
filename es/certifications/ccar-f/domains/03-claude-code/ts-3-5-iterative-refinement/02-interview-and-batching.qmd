@@ -1,0 +1,236 @@
+---
+title: "2 · El patrón de entrevista, un mensaje o varios, recuperación, antipatrones y diagnóstico"
+subtitle: "TS 3.5 · Preguntas antes de construir, cuándo compensa una entrevista, problemas que interactúan frente a independientes, un plan por grupo, detener un mal bucle, los antipatrones de cada técnica y los síntomas que los revelan"
+description: "El patrón de entrevista y las decisiones de diseño que cambia, cuándo vale la pena una entrevista, un grafo de interacción que decide entre un solo mensaje y correcciones en secuencia, un plan por grupo, recuperación con Esc, /rewind y /clear, combinar las técnicas, antipatrones con su arreglo, síntomas de fallo y diagnóstico."
+body-classes: cch-unit
+---
+
+## El patrón de entrevista {#interview}
+
+Las dos primeras técnicas le dan a Claude información que el desarrollador ya tiene: un ejemplo, una prueba. El *interview pattern* o patrón de entrevista cubre lo que el desarrollador **no** sabe que sabe, o en lo que no ha pensado. En lugar de que el desarrollador escriba una especificación larga, Claude hace preguntas sobre los puntos que importan, **antes** de implementar, de modo que las consideraciones que el desarrollador no había previsto salgan mientras actuar sobre ellas todavía es barato. La guía lo plantea para **dominios desconocidos**, con las estrategias de invalidación de la caché y los modos de fallo como ejemplos.
+
+La documentación da una forma concreta de la misma idea: un prompt como «Interview me until you could write the spec, then write it to `SPEC.md`» («Entrévistame hasta que puedas escribir la especificación y luego escríbela en `SPEC.md`»), al que Claude responde con preguntas de opción múltiple, seguido de construir a partir de esa especificación en una **sesión nueva** (D-25, consultada el 2026-11-29).
+
+*Etiqueta: respaldado por la guía para el patrón y su propósito (guía p. 15); respaldado por la documentación para la forma con `SPEC.md`, las preguntas de opción múltiple y la sesión nueva. Que una sesión nueva empiece sin los desvíos de la entrevista es una explicación original; la documentación enuncia la práctica, no la razón.*
+
+El Ejemplo 3 genera la entrevista para una petición inventada, «Poner en caché los precios de los productos delante del servicio de precios», a partir de una lista corta de consideraciones sobre cachés. El desarrollador ya decidió una cosa (la caché cabe en memoria). El generador es una plantilla, no un modelo de lenguaje, y las consideraciones, los costos y las probabilidades son **decisiones didácticas**: muestran lo que una entrevista así saca a la luz y cuándo vale la pena hacerla.
+
+```text
+== design if Claude simply starts to implement
+  invalidation  expire entries after 300 s and do nothing else
+  failure-mode  fail closed: return an error when the service fails
+  stampede      no protection
+  sharing       keep the cache in process memory
+  key           key by product id
+== interview for a team new to caching (...)
+  Q1 [failure-mode, finding it late costs 9, expected saving 5.4] What should shoppers see when the pricing service is down and an entry has expired?
+        a) The last known price, for a limited time
+        b) An error, because a wrong price is worse
+  Q2 [invalidation, ...] How soon must a price change be visible to shoppers?
+  Q3 [key, ...] Does the price depend on who asks (customer tier, region, currency)?
+  ...
+== design after the interview: 6 of 7 decisions changed
+  invalidation  [changed] invalidate on every price-change event, with a 60 s expiry as a safety net
+  failure-mode  [changed] serve an expired entry for up to 10 minutes when the service fails
+  key           [changed] key by product id and tier, so one tier never sees another tier's price
+```
+
+*Salida real del Ejemplo 3 (abreviada).* Tres lecturas:
+
+1. **Las preguntas son sobre decisiones, no sobre datos.** Ninguna pregunta «cómo se escribe una caché». Cada una pregunta lo que el desarrollador tendría que decidir de todos modos, y la respuesta cambia el diseño. Una pregunta cuya respuesta no puede cambiar lo que se construye es una pregunta perdida.
+2. **Una respuesta cambia una decisión de diseño que la primera idea habría tomado en silencio.** «Unos segundos» para los cambios de precio convierte una expiración de 300 segundos en una invalidación por eventos con una expiración corta como red de seguridad. «Mostrar el último precio conocido durante un tiempo» convierte un error en un valor viejo servido. «Depende del nivel del cliente» cambia la clave, lo que evita que un nivel vea el precio de otro.
+3. **Las respuestas se convierten en la especificación.** El modelo las imprime como el texto que iría en `SPEC.md`, seis líneas desde las que una sesión nueva puede empezar sin arrastrar la conversación.
+
+Si el desarrollador hubiera respondido de otra manera (unos minutos, y un error en lugar de un precio viejo), habrían cambiado cuatro de las siete decisiones en lugar de seis; una prueba lo afirma. La entrevista no impone un diseño. Hace visible la elección y la deja en manos de quien es responsable de ella.
+
+## Cuándo vale la pena una entrevista {#interview-value}
+
+Una entrevista cuesta un poco de preparación y uno o dos minutos por pregunta, y solo ahorra retrabajo sobre un punto en el que el desarrollador no había pensado. Por eso su valor depende de **cuán probable es que el desarrollador haya pasado por alto cada punto** y de **cuán caro es descubrir ese punto tarde**. El último bloque del Ejemplo 3 le pone precio para la misma petición y tres equipos distintos (las probabilidades y los costos son decisiones didácticas):
+
+```text
+== is the interview worth it? (the same request, by how familiar the team is with caching)
+  new to caching   chance  0.6: 6 questions pay for themselves, saving  24.6 against cost  11.0 -> interview
+  some experience  chance  0.3: 5 questions pay for themselves, saving  11.4 against cost   9.5 -> interview
+  has built many   chance  0.1: 0 questions pay for themselves, saving     0 against cost   0.0 -> skip the interview
+```
+
+*Salida real del Ejemplo 3 (abreviada).* Tres lecciones:
+
+- **La misma petición necesita una entrevista distinta para un equipo distinto.** El equipo con experiencia probablemente ya decidió esos puntos; una pregunta que puede responder dormido cuesta más de lo que ahorra.
+- **La entrevista se encoge con la familiaridad** antes de desaparecer: cinco preguntas para el equipo intermedio, ninguna para el experimentado. Una buena entrevista pregunta solo lo que el desarrollador aún no puede responder.
+- **El costo de descubrir un punto tarde es lo que ordena las preguntas.** En el modelo, el comportamiento ante fallos y la invalidación van primero porque descubrirlos después del lanzamiento es caro; las métricas van al final.
+
+**Cuándo la entrevista hace perder el tiempo:** una tarea que el equipo ha hecho muchas veces, un cambio pequeño en un área conocida, una petición que ya es una especificación completa, y el caso en que las respuestas no importan porque la decisión es barata de revertir. En esos casos pon las decisiones conocidas en la propia petición, como restricciones, y deja que Claude empiece. Lo mismo vale si las preguntas de Claude son cosas que ya has dejado escritas: el arreglo es escribir la especificación, no repetir la entrevista.
+
+::: {.callout-warning}
+## Una entrevista no sustituye las comprobaciones
+
+La entrevista saca a la luz *decisiones*. No verifica que el resultado las respete. El comportamiento ante fallos acordado en la entrevista («servir un precio viejo durante diez minutos») debe convertirse en una prueba (véase la [página 1](01-examples-and-tests.qmd#test-first)), y las reglas permanentes que la entrevista sacó a la luz y que se aplican a toda sesión futura (por ejemplo, «nunca guardes en caché valores específicos de un usuario bajo una clave compartida») pertenecen a las instrucciones del proyecto, no solo a un `SPEC.md` ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs)).
+:::
+
+## Un mensaje o varios {#batching}
+
+El último elemento de conocimiento trata de *cómo informar los problemas*. Cuando aparece un conjunto de problemas, puedes describirlos todos a la vez o uno tras otro. La regla de la guía: **informa juntos los problemas que interactúan, en un mensaje detallado; corrige de uno en uno los problemas independientes.**
+
+*Etiqueta: respaldado por la guía (guía p. 15). La documentación no da ninguna regla sobre agrupar problemas, así que todo lo que sigue sobre el grafo de interacción, la oscilación y las cifras es una explicación original y un modelo didáctico.*
+
+Dos problemas *interactúan* cuando corregir uno puede cambiar si el otro queda corregido, normalmente porque dependen del mismo código, ajuste o comportamiento. El Ejemplo 4 lo modela con un puñado de ajustes. Cada problema es una comprobación sobre los ajustes que toca, y una corrección cambia la menor cantidad posible de ajustes, que es lo que tiende a hacer una corrección hecha con un solo problema a la vista.
+
+```text
+== issues and the settings each one touches
+  A  Orders are duplicated after a timeout            retries, idempotency
+  B  Checkout gives up after one dropped connection   retries
+  C  Logs are flooded with debug lines                log_level
+  D  Exported dates use the US format                 date_format
+  E  The scheduler runs on server-local time          timezone
+== interaction graph: issues that touch the same setting
+  A -- B (share retries)
+  clusters: [A B] [C] [D] [E]
+```
+
+*Salida real del Ejemplo 4 (abreviada).* A y B interactúan: los pedidos duplicados tras un tiempo de espera agotado se pueden evitar no reintentando nunca o haciendo seguros los reintentos, mientras que el *checkout* necesita reintentos. C, D y E tocan sus propios ajustes y nada más. Corregirlos de uno en uno:
+
+```text
+== strategy 1: one issue per message, in the order they fail
+  message 1: fix A: retries 1->0; failing now: B, C, D, E
+  message 2: fix B: retries 0->3; REGRESSION in A; failing now: A, C, D, E
+  message 3: fix A: retries 3->0; REGRESSION in B; failing now: B, C, D, E
+  ...
+  result: NOT SOLVED after 6 messages, 6 edits (5 overwritten later), 5 regressions
+== strategy 1 again, on the independent issues only (C, D, E)
+  result: all issues pass after 3 messages, 3 edits (0 overwritten later), 0 regressions
+== strategy 2: one message per cluster
+  message 1: fix A+B: retries 1->3; idempotency off->on; failing now: C, D, E
+  ...
+  result: all issues pass after 4 messages, 5 edits (0 overwritten later), 0 regressions
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Cuatro lecturas:
+
+1. **Corregir A primero es razonable, y es el comienzo de la trampa.** Con A a la vista, el cambio más pequeño es dejar de reintentar, lo que arregla A y nada más.
+2. **Corregir B después deshace A.** B quiere reintentos, así que la corrección los devuelve, y los pedidos duplicados vuelven. Cada mensaje arregla entonces un problema y rompe el otro, y nunca termina. Cinco de las seis ediciones solo sobrescriben las anteriores.
+3. **Los problemas independientes no tienen ese inconveniente.** El mismo método secuencial arregla C, D y E en tres mensajes sin regresiones, y cada mensaje tiene una comprobación, así que un fallo se puede rastrear hasta su causa de inmediato.
+4. **Juntos, el par es fácil.** Un mensaje que enumera ambos problemas lleva al cambio que ninguno de los dos sugeriría por separado: conservar los reintentos y hacerlos seguros (reintentos 3, idempotencia activada). Usa dos ediciones donde la ejecución secuencial usó seis.
+
+## Un plan por grupo {#cluster-plan}
+
+La recomendación sale del grafo. El *interaction graph* o grafo de interacción tiene un nodo por problema y una arista donde dos problemas tocan lo mismo; un grupo conexo de nodos es un *cluster* o grupo. Cada grupo es un solo problema (se corrige en su propio mensaje) o varios (van en un mensaje, describiendo cómo interactúan).
+
+```text
+== recommendation per cluster
+  [A B] one message for the whole cluster
+  [C] its own message, in any order
+  [D] its own message, in any order
+  [E] its own message, in any order
+== strategy 3: everything in one message
+  result: all issues pass after 1 message, 5 edits (0 overwritten later), 0 regressions
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Poner *todo* en un solo mensaje también llega al estado correcto aquí, así que ¿por qué no hacerlo siempre? En el modelo no se pierde nada. En la práctica se aplican tres costos (explicación original): un mensaje largo que mezcla problemas sin relación es más difícil de escribir y de revisar, el *diff* de cinco cambios no relacionados es más difícil de comprobar que cinco cambios pequeños, y cuando algo falla no puedes saber qué parte lo causó. Agrupar es para los problemas que **interactúan**, porque ahí es donde hace falta la información; en lo demás, un problema por mensaje mantiene cada resultado fácil de verificar.
+
+Qué contiene un buen mensaje único para un grupo (explicación original): **todos los problemas del grupo**, con el síntoma observado de cada uno; **lo que tienen en común** (el ajuste o el código compartido); la **restricción que debe conservar cada corrección** (para el par anterior, «los pedidos no deben duplicarse, y una conexión caída no debe abortar el *checkout*»); y una **comprobación para cada problema** que se pueda volver a ejecutar.
+
+::: {.callout-tip}
+## Cuándo gana la elección contraria
+
+Corregir en secuencia problemas que interactúan es a veces correcto: dos problemas que comparten un ajuste pero cuyas correcciones resultan compatibles. El grafo muestra dónde una regresión es *posible*, no dónde es segura, y no siempre se puede saber de antemano. Agrupar es un seguro barato. También existe el error opuesto: un grupo que en realidad es un gran rediseño necesita un plan primero ([TS 3.4](../ts-3-4-plan-mode/01-choosing.qmd#criteria)), no un mensaje más largo.
+
+Agrupar también puede revelar que los problemas **se contradicen**. Si un tercer problema dijera «los pagos por encima del límite nunca deben reintentarse», chocaría de frente con B, y ningún ajuste podría satisfacer a ambos. Un mensaje que enumere los tres le permite a Claude informar el conflicto en lugar de oscilar, y la decisión le corresponde al desarrollador. Una prueba de la unidad lo comprueba.
+:::
+
+## Cuando un bucle de correcciones sale mal {#recovery}
+
+Cada técnica anterior es un bucle, y los bucles pueden no converger. La documentación da tres herramientas para eso (D-25, consultada el 2026-11-29, respaldado por la documentación):
+
+- **`Esc`** detiene a Claude en mitad de una acción y conserva el trabajo hecho hasta ese momento, para que puedas redirigirlo antes del siguiente paso.
+- **`/rewind`** (o `Esc` dos veces) deshace el código, la conversación o ambos, hasta un punto anterior a que un cambio saliera mal.
+- **Tras dos correcciones fallidas, ejecuta `/clear` y escribe un mejor prompt** en lugar de una tercera corrección. El razonamiento es que una conversación llena de intentos fallidos es un mal punto de partida, y una nueva con lo que has aprendido suele funcionar mejor.
+
+*Etiqueta: respaldado por la documentación para las tres herramientas y el consejo de las dos correcciones; la guía no las menciona (complementario). La conexión con las técnicas es una explicación original.*
+
+Las técnicas dicen qué contiene un mejor prompt. Dos correcciones fallidas de una petición en prosa significan que la petición necesita un **ejemplo**. Dos correcciones fallidas de un mismo problema significan que probablemente forma parte de un **grupo** y debe describirse junto a sus vecinos. Un tercer intento sobre un diseño que sigue saliendo mal significa que nunca se hicieron las preguntas que lo resolverían: usa la **entrevista**. Un bucle que falla es información sobre qué técnica falta.
+
+## Combinar las técnicas {#combining}
+
+Una tarea realista usa varias en secuencia (explicación original). Una reescritura de un *script* de migración en un área en la que el equipo no ha trabajado podría ir así:
+
+1. **Entrevista**, porque el dominio es desconocido; las respuestas van a un `SPEC.md`.
+2. **Ejemplos** para la transformación que la especificación no pudo enunciar con palabras: dos o tres pares de entrada y salida para los campos incómodos.
+3. **Batería primero**: el comportamiento esperado sale de la especificación, los casos límite (nulos) de los ejemplos y de los incidentes del equipo, y un presupuesto de rendimiento.
+4. **Iterar** sobre el informe de pruebas fallidas, una revisión cada vez.
+5. **Agrupar** los fallos que interactúan al informarlos; mantener aparte los independientes.
+6. **Detenerse y reiniciar** con `/clear` y un prompt más afilado si dos correcciones no han movido un fallo.
+
+El modo de planificación ([TS 3.4](../ts-3-4-plan-mode/02-explore-judgement.qmd#workflow)) va antes de todo esto cuando el enfoque mismo está abierto. Una tarea cuya causa, lugar y corrección se conocen no necesita ninguna de las técnicas; necesita el cambio.
+
+## Antipatrones y sus arreglos {#anti-patterns}
+
+| Antipatrón | Por qué perjudica | Arreglo | Comprobación |
+|---|---|---|---|
+| **Reformular una petición en prosa que sigue fallando** | La información que falta es una decisión, y las palabras no la aportan | Agregar dos o tres ejemplos sobre las decisiones abiertas | Los ejemplos descartan al menos algunas lecturas |
+| **Ocho ejemplos parecidos** | No aportan información nueva y pueden arrastrar un patrón accidental | Conservar los que se sitúan sobre decisiones abiertas; quitar el resto | Cada ejemplo descarta algo |
+| **Una excepción presentada como regla** | El implementador no puede conciliarla y copia los ejemplos | Enunciar las excepciones como excepciones, o quitarlas | Una regla explica todos los ejemplos |
+| **Implementar primero, probar después** | La batería se moldea al código, así que omite lo que el código omite | Escribir la batería a partir de los requisitos antes del código | Existen casos límite y un presupuesto antes de la primera implementación |
+| **Una batería solo con el camino feliz** | «Todo en verde» no dice nada de nulos, tamaño ni velocidad | Agregar casos límite y un presupuesto de rendimiento | La batería falla con un primer intento ingenuo |
+| **Describir un fallo en lugar de informarlo** | «A veces se rompe» no da nada que comprobar | Informar la entrada, la salida esperada y lo que ocurrió | Cada informe es una prueba que se puede volver a ejecutar |
+| **Entrevistar para una tarea que se conoce bien** | Las preguntas cuestan más de lo que ahorran | Escribir las decisiones en la petición | Cada pregunta podría cambiar lo que se construye |
+| **Omitir la entrevista en un dominio desconocido** | El primer diseño se construye sobre supuestos que nadie vio | Pedir la entrevista antes de implementar | Las preguntas sobre fallos y escala tienen respuesta |
+| **Corregir de uno en uno problemas que interactúan** | Cada corrección deshace otra; el bucle oscila | Describir el grupo en un mensaje con las restricciones | El grupo tiene un mensaje y un conjunto de comprobaciones |
+| **Todo en un único mensaje gigante** | Los problemas sin relación son difíciles de revisar y de diagnosticar | Un mensaje por grupo; los problemas independientes por separado | Cada mensaje tiene una causa |
+| **Una tercera corrección tras dos fallidas** | Una conversación llena de intentos fallidos es una mala base | `/clear` y un mejor prompt | El nuevo prompt contiene lo que enseñaron los fallos |
+
+*Etiqueta: explicación original, apoyada en las técnicas de la guía y en las herramientas de recuperación documentadas (D-25).*
+
+## Síntomas de fallo y diagnóstico {#symptoms}
+
+| Síntoma | Causa probable | Primera comprobación | Arreglo |
+|---|---|---|---|
+| La misma petición da un resultado distinto en cada ejecución | Decisiones abiertas en la prosa | ¿Pueden dos lectores discrepar sobre la salida? | Agregar ejemplos sobre esas decisiones |
+| El resultado coincide con los ejemplos y falla con un caso nuevo | Los ejemplos no cubrían una decisión, o solo un patrón | ¿Qué decisión ejercitaría un caso nuevo? | Agregar un ejemplo para ella |
+| El resultado copia los ejemplos, sea cual sea la entrada | Una excepción o una contradicción en los ejemplos | ¿Una sola regla explica todos los ejemplos? | Quitar o rotular la excepción |
+| Los casos límite y las ejecuciones lentas aparecen solo en producción | No hay batería, o una batería sin casos límite ni presupuesto | ¿Qué habría dicho la batería antes del lanzamiento? | Escribir los casos como pruebas, con la entrada real que falló |
+| Una corrección funciona y se rompe algo que funcionaba | No hay comprobación de regresión, o problemas que interactúan corregidos por separado | ¿Hay una prueba que cubra el comportamiento anterior? ¿Los problemas comparten código o un ajuste? | Volver a ejecutar la batería; describir el grupo junto |
+| Cada mensaje corrige un problema y reabre otro | Problemas que interactúan en un bucle | Dibuja el grafo: ¿los problemas comparten un ajuste? | Un mensaje con todos y la restricción |
+| El diseño está equivocado de un modo por el que nadie preguntó | Un dominio que nadie conocía, y ninguna entrevista | ¿Qué pregunta habría cambiado el diseño? | Entrevista primero; agregar las respuestas a una especificación |
+| La conversación se desvía y dos correcciones no han ayudado | Una mala base tras intentos fallidos | ¿Cuántas correcciones han fallado? | `/clear`, un prompt más afilado con ejemplos, pruebas o el grupo completo |
+
+*Etiqueta: explicación original.*
+
+## Ideas erróneas frecuentes {#misconceptions-judgement}
+
+- **«Más ejemplos siempre es mejor».** Un ejemplo vale lo que descarta. Pasadas las decisiones abiertas, más ejemplos agregan lectura y riesgo.
+- **«Si el prompt es lo bastante detallado, los ejemplos sobran».** Un prompt detallado cierra las decisiones en las que pensó quien lo escribió. Los ejemplos atrapan las que nadie vio.
+- **«Pruebas primero significa escribir todas las pruebas antes de cualquier código, una sola vez».** La batería crece con cada caso informado; lo que va primero es que los requisitos estén escritos como comprobaciones antes de que exista la implementación.
+- **«La documentación dice que se escriban primero las pruebas».** Dice que se le dé a Claude algo que devuelva aprobado o fallido y que se pida evidencia, y muestra un prompt que empieza por una prueba fallida para corregir un error; no describe una batería completa primero como procedimiento general. Esa es la técnica de la guía.
+- **«La entrevista es un cuestionario para cada tarea».** Compensa en dominios desconocidos, donde el desarrollador aún no puede decir qué especificar.
+- **«Los problemas que interactúan se resuelven siempre de una vez».** Se informan juntos, pero un grupo grande aún puede necesitar un plan, y los problemas independientes van mejor por separado.
+- **«Tras una corrección fallida, corrige otra vez».** Tras dos, el consejo de la documentación es empezar de nuevo con un mejor prompt.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un desarrollador debe agregar limitación de tasa a una pasarela de API; nunca lo ha hecho. Empieza con «agrega limitación de tasa» y Claude produce un contador por proceso. ¿Qué se pasó por alto y cuál es el camino más barato?
+
+Un dominio desconocido, y nadie hizo las preguntas que deciden el diseño: por cliente o global, qué ocurre con una petición que excede el límite, si el límite debe mantenerse entre varias instancias de la pasarela (algo que un contador por proceso no puede hacer), cómo se cambian los límites. Una entrevista antes de implementar las habría sacado a la luz, y las respuestas irían a una especificación desde la que una sesión nueva construiría.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Tras diez minutos de entrevista, notas que todas las preguntas de Claude son sobre convenciones que tu repositorio ya enuncia. ¿Qué concluyes?
+
+Que la entrevista no está aportando nada. Esas respuestas ya están escritas, así que las convenciones pertenecen a las instrucciones del proyecto, donde Claude las recibe en cada sesión ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs)), y la entrevista debe limitarse a lo que de verdad está abierto en esta tarea.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tras un lanzamiento se informan cuatro problemas: una fecha que aparece en la zona horaria equivocada en el correo, la misma fecha equivocada en el PDF de la factura, una errata en la etiqueta de un botón y una página de ajustes lenta. ¿Cómo los envías?
+
+Los dos problemas de fecha probablemente comparten causa (cómo se aplica la zona horaria), así que van en un mensaje con ambos síntomas y la restricción. La errata y la página lenta son independientes de ellos y entre sí: un mensaje cada una, en cualquier orden. Son tres mensajes, y cada uno es fácil de verificar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Corregiste un problema, otro se rompió, lo corregiste y el primero ha vuelto. ¿Qué haces ahora?
+
+Dejar de corregir de uno en uno. Interactúan, y este es el bucle que muestra el modelo. Describe ambos en un solo mensaje con sus síntomas, lo que comparten y la restricción que debe respetar cada corrección. Si ya lo has intentado dos veces sin avanzar, ejecuta primero `/clear` y empieza el nuevo mensaje con lo que aprendiste.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.5" data-section="interview-batching"}
+:::

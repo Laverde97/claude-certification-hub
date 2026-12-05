@@ -1,0 +1,194 @@
+---
+title: "1 · The CLAUDE.md hierarchy and what belongs where"
+subtitle: "TS 3.1 · User, project and directory files, who receives each one, how they are loaded together, and the anti-patterns that come from putting an instruction at the wrong level"
+description: "The levels of Claude Code memory (user, project, directory, plus managed policy and the local file), who receives each, how files are concatenated rather than overriding, on-demand loading of subdirectory files, what belongs at each level, personal versus team instructions, the 200-line target, and the anti-patterns of secrets and contradictory levels with their fixes."
+body-classes: cch-unit
+---
+
+## Three levels in the guide, more in the documentation {#levels}
+
+A `CLAUDE.md` file is plain Markdown that Claude Code loads into the context at the start of a session, so that Claude begins with your conventions instead of rediscovering them. **Where the file lives decides who receives it and when it loads.** The guide names three levels (guide §6, TS 3.1, p. 12–13):
+
+| Level (guide) | Location | Who receives it |
+|---|---|---|
+| **User** | `~/.claude/CLAUDE.md` | Only you, in every project. It is not in any repository, so it is **not shared with teammates** through version control |
+| **Project** | `./CLAUDE.md` or `./.claude/CLAUDE.md` at the repository root | Everyone who clones the repository, because the file is committed |
+| **Directory** | A `CLAUDE.md` inside a subdirectory, such as `packages/api/CLAUDE.md` | Everyone, but only for work in that part of the tree |
+
+*Label: guide-backed (guide §6, TS 3.1, p. 12–13).*
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** teach and answer with the **three levels** above: user, project and directory.
+
+**In the current documentation (consulted 2026-11-29; discrepancy X-06):** the same idea has two more levels and a loading detail.
+
+- A **managed policy** file, placed by an organisation, at an operating-system-specific path. This unit does not give paths, because they are not needed for the judgement; use the documentation when you must deploy one.
+- **`./CLAUDE.local.md`**: instructions that are yours only and apply to the current project. It is personal, and the documentation asks you to add it to `.gitignore` to keep it out of version control; nothing does that for you.
+- **Subdirectory files load on demand**: they enter the context when Claude reads, writes or edits a file in that subdirectory, not at the start of the session.
+
+None of this contradicts the guide: the documentation refines it. The unit's code models all of it and labels each rule as documented or as a teaching choice.
+:::
+
+The sharing column is the part to remember, because it explains most real problems. **Sharing follows the file's location, not its author.** A rule you wrote carefully in `~/.claude/CLAUDE.md` is still only yours.
+
+| Level (documentation) | Who receives it | In version control? |
+|---|---|---|
+| Managed policy | Everyone the organisation covers | No: set by the organisation |
+| User, `~/.claude/CLAUDE.md` | Only you, all projects | No |
+| Project, `./CLAUDE.md` or `./.claude/CLAUDE.md` | The team | Yes, committed |
+| Local, `./CLAUDE.local.md` | Only you, this project | Not if you add it to `.gitignore`, as the documentation asks |
+
+*Label: docs-backed ([Claude Code memory](https://code.claude.com/docs/en/memory), consulted 2026-11-29).*
+
+[Example 1](03-implementation.qmd#ex1) loads these files for a made-up project and prints the "who gets it" column next to each one.
+
+## What belongs at each level {#belongs}
+
+Choose the level by asking **who must follow the instruction, and where**. Two questions settle almost every case: *would a new teammate need this on their first day?* (then it is project-level or narrower) and *is it about how I like to work, or about how this code must be written?* (the first is personal, the second is the team's).
+
+| Instruction | Level | Why |
+|---|---|---|
+| "Run `make test` before opening a pull request" | Project | Everyone needs it; a clone should carry it |
+| "New endpoints must include a contract test" | Project, or the API package's file | A team convention. If it only concerns one package, put it there so it is not loaded when working elsewhere |
+| "Standards for the web package: keyboard access, no colour-only signals" | Directory (`packages/web/CLAUDE.md`) | Only relevant to that subtree, and loaded when Claude works in it |
+| "Prefer short answers; explain each step before running it" | User | A personal working style that follows you everywhere and that your teammates did not ask for |
+| "The sandbox API listens on port 8081 on my machine" | Local (`CLAUDE.local.md`) | Specific to your machine and this project; no one else should receive it |
+| "Never commit credentials" for the whole organisation | Managed policy | Applies to everyone regardless of project |
+
+Two consequences follow:
+
+- **A convention that the team depends on must not live only at the user level.** It works for you and silently does not exist for anyone else. That is the failure the guide's diagnosis skill is about, worked through [below](02-modular-organisation.qmd#diagnosis).
+- **A personal preference does not belong in the project file.** Committing "prefer short answers" imposes your taste on the team and starts arguments in code review. Keep it personal.
+
+::: {.callout-tip}
+## When the opposite choice wins
+
+Putting a personal habit at project level is occasionally right: if the *whole team* has agreed that answers should be short, that is a team convention and belongs in the repository. The test is agreement, not authorship. Likewise a rule that only one package needs can stay at the root if the repository is small and the rule is two lines long. The cost of a broader level grows with the number of instructions that load where they are not needed.
+:::
+
+## How files are loaded together {#loading}
+
+Several files are usually active at once. The documentation says they are **concatenated, not overriding each other**: all of them enter the context, and the ones closer to the launch directory are **read later**. Conflicting instructions between them may be resolved arbitrarily. Three practical points follow.
+
+1. **The context is a sum.** Adding a file adds to what Claude must keep in mind. There is no "this level wins" setting. Example 1 makes this visible: it prints the files in the order they are concatenated.
+2. **Instructions are context, not enforced configuration.** A line in a `CLAUDE.md` raises the chance that Claude behaves in a certain way; it does not block anything. When something must always or never happen, use configuration that enforces it (permission rules, and the hooks of [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd) and [TS 1.5](../../01-agentic-architecture/ts-1-5-agent-sdk-hooks/01-hooks.qmd)).
+3. **Where a file loads from affects when it loads.** Example 1 shows two launches of the same project:
+
+```text
+launched at the project root:
+  managed  <managed>/CLAUDE.md                <- launch
+  user     ~/.claude/CLAUDE.md                <- launch
+  project  CLAUDE.md                          <- launch
+  ...
+Claude edits packages/api/src/orders.py: its directory files load, the root files stay
+  newly loaded: ['packages/api/CLAUDE.md', 'docs/standards/api-style.md', 'docs/standards/errors.md']
+```
+
+*Real output of Example 1 (abridged).*
+
+At launch, the model loads the launch directory's files and those of its parents. A file in a subdirectory that Claude has not touched yet is **not loaded**. Once Claude reads, writes or edits something under `packages/api`, that directory's file joins the context. Launch the same project from inside `packages/api`, and the root `CLAUDE.md` is loaded as a parent while `packages/web/CLAUDE.md` still waits.
+
+*Label: the on-demand loading of subdirectory files, the concatenation, the loading at launch of the working directory and every directory above it, and the placement of `CLAUDE.local.md` after `CLAUDE.md` in the same directory are docs-backed (consulted 2026-11-29). The order of the managed and user files, and the order of `CLAUDE.md` and `.claude/CLAUDE.md` inside one directory, are **teaching choices**.*
+
+### What this means for a mixed repository {#loading-consequence}
+
+A monorepo with an API and a web client benefits from this design. A rule about SQL migrations placed in `packages/api/CLAUDE.md` does not occupy the context of someone editing React. That is the point of directory-level files: **load the right instructions for the code being touched**. Each instruction at a broader level costs context in every session that does not need it, so move an instruction down to the narrowest level that still reaches everyone who needs it.
+
+A related effect for subagents: a subagent starts with the project's `CLAUDE.md` when project settings are loaded (see [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context)), except the built-in Explore and Plan subagents, which [start without it](../ts-3-4-plan-mode/02-explore-judgement.qmd#explore), which is one more reason the project file should hold what the whole team's agents need and nothing personal.
+
+## Personal versus team instructions {#sharing}
+
+The same failure shows up in many forms, so it is worth stating once: **anything a teammate needs must be in a file that the repository carries.** The files the repository carries are the project-level ones (and, for a subtree, the directory-level ones). The user file is never in a clone, and neither is `CLAUDE.local.md` once it is in `.gitignore`.
+
+Example 3 reproduces the typical case. Alice added "New endpoints must include a contract test" to her user file. It works for her. A new teammate, Bob, clones the repository and gets none of it:
+
+```text
+== who gets the rule 'contract test'
+  Alice  gets it: True  from: [('~/.claude/CLAUDE.md', 'user')]
+  Bob    gets it: False  from: []
+  verdict: the rule is only in ['~/.claude/CLAUDE.md']: personal files are not in the repository, so ['Bob'] never receive it; move it to the project CLAUDE.md or a file under .claude/rules/
+```
+
+*Real output of Example 3.* The symptoms in practice are "it works on my machine" for Claude's behaviour: the same prompt gives a different result for two people, and the one whose output is wrong has nothing wrong with their session. The fix is to **move the instruction to project level**, and the diagnosis tool is the `/memory` report, which [page 2](02-modular-organisation.qmd#memory-command) teaches.
+
+The mirror image is also an anti-pattern: a team file full of one person's habits. [TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config) applies the same sharing idea to MCP servers: what the team needs goes in the committed `.mcp.json`; personal servers stay in your own scope.
+
+## Size and focus {#size}
+
+The documentation gives a **target of under 200 lines per `CLAUDE.md`**. The reason is practical: every line is loaded in every session that includes the file, and a long file dilutes the instructions that matter most while costing context. A file near or over the target is a signal to move content, not to compress sentences. [Page 2](02-modular-organisation.qmd#splitting) shows how: imports and a `.claude/rules/` directory.
+
+*Label: docs-backed (the 200-line target; consulted 2026-11-29). Why long files work worse is an original explanation, not a documented measurement.*
+
+Write instructions that are specific and checkable ("run `make test`", "map each domain error to one HTTP status") rather than vague ("write good tests"). A line the reader cannot act on is a line that costs context and changes nothing.
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | Why it hurts | Fix |
+|---|---|---|
+| **A team rule at user level only** | Works for its author; every teammate and every new clone lacks it | Move it to the project file (or the package's file) and commit it |
+| **A personal preference in the project file** | Imposes one person's taste on the team; review friction | Move it to `~/.claude/CLAUDE.md`, or to `CLAUDE.local.md` if it is about this project only |
+| **Secrets in a CLAUDE.md** | The file is committed and read by every session and every teammate; a leaked value is public | Remove the value; name the environment variable instead; rotate the credential if it was ever committed |
+| **Contradictory levels** | "Always" in one file and "never" in another: the documentation says the outcome may be arbitrary | Decide once, at the level that owns the question, and delete the other line |
+| **A monolith over 200 lines** | Long, hard to review, loads everything everywhere | Split by topic ([page 2](02-modular-organisation.qmd#splitting)) |
+| **Instructions that should be enforced** | A CLAUDE.md line is guidance; Claude may not follow it every time | Use a permission rule or a hook for what must never be violated |
+
+Two of these are shown by code. Example 4 flags a secret-like assignment without printing its value:
+
+```text
+secret-like assignments: [('CLAUDE.md', 226, 'DEPLOY_TOKEN')]
+```
+
+*Real output of Example 4. The value is never echoed.* Fix: delete the value from the file, put the variable name in the instruction ("deploys read `DEPLOY_TOKEN` from the environment"), and rotate the token if the file was ever committed, because version control remembers. [TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#secrets) teaches the same discipline for MCP configuration.
+
+Example 3 flags contradictory levels:
+
+```text
+conflict on 'squash fixup commits before opening a pull request': always=['CLAUDE.md (project)'] never=['~/.claude/CLAUDE.md (user)']
+```
+
+*Real output of Example 3.* The model reports the clash and picks no winner, because the documentation says conflicting instructions may be resolved arbitrarily. The detector only compares directives with identical wording; real conflicts are often phrased differently, so a person has to read the `/memory` report, too. The fix is a decision: the question "do we squash fixups?" is a team question, so it is answered in the project file, and the personal line is removed.
+
+## Common misconceptions {#misconceptions-hierarchy}
+
+- **"The closest file wins."** Closer files are read later, but all of them are loaded, and conflicts may be resolved arbitrarily. Do not rely on position to settle a disagreement.
+- **"If it is in my `~/.claude/CLAUDE.md`, the team has it."** Only you have it. Sharing follows the location.
+- **"A CLAUDE.md line guarantees the behaviour."** It is context. Guarantees come from enforcement.
+- **"All CLAUDE.md files load at launch."** The documentation says subdirectory files load when Claude reads, writes or edits a file there.
+- **"`CLAUDE.local.md` is a good place for the team's rules."** It is personal: it stays out of version control only because you add it to `.gitignore`, and then a clone does not carry it.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team lead added "Run the linter before every commit" to her `~/.claude/CLAUDE.md` and is puzzled that two new engineers never run it. What happened, and what would you do?
+
+The file is personal: it is not in the repository, so the engineers never received the line. Move the instruction to the project `CLAUDE.md` (or to `.claude/rules/` if the file is getting long) and commit it. If the linter must run without exception, a pre-commit hook enforces it; the instruction only asks.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. You maintain a monorepo and the web package has strict accessibility rules that the backend engineers never touch. Where do they go, and what do you gain?
+
+In `packages/web/CLAUDE.md`, the directory level. The file loads when Claude works on a file in that subtree, so backend sessions do not carry the web rules. If the root file held them, every session would load them and they would compete for attention with instructions that apply to the work at hand.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The project file says "Always add a changelog entry" and a developer's user file says "Never edit the changelog; I do it at release time". Which one does Claude follow?
+
+There is no rule that settles it: both are loaded, the closer file is read later, and the documentation says conflicting instructions may be resolved arbitrarily. Treat the clash as a defect in the configuration. The changelog policy is the team's, so the project file owns the answer; the developer should delete the personal line or change their release habits.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A teammate wants to put a staging API key in `CLAUDE.md` "so Claude can call the staging service". Why not, and what do you write instead?
+
+The file is committed and loaded in every session, so the key would be in the repository history and in every teammate's context. Write the instruction without the value: which environment variable holds the key and how the service is called, and keep the key in the environment or a secrets manager. If a key was ever committed, rotate it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 5. A repository's root `CLAUDE.md` says "Run `make test` before every pull request", and `packages/api/CLAUDE.md` imports `docs/standards/errors.md`. Priya's user file says "Prefer short answers". Sam has no user file. Both launch Claude at the root and ask it to edit an API file. Who receives what?
+
+Both receive the root file at launch. Once Claude edits a file under `packages/api`, both also receive `packages/api/CLAUDE.md` and, with it, the imported `errors.md`: files are concatenated and the directory file loads on demand. Only Priya receives "Prefer short answers", because it sits in her user file and Sam never gets it. Nobody's configuration is wrong here: if the team wants short answers, that is a team decision to put in the project file.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="hierarchy"}
+:::

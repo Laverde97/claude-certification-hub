@@ -1,0 +1,253 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 1.4 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 1.4."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Code or prompt? {#ex-basic-1}
+
+Classify each rule as **code-enforced** or **prompt guidance**, with a reason:
+
+1. Verify the caller's identity before any refund.
+2. Refunds above 500 need a human.
+3. Keep a friendly tone.
+4. Suggest accessories that fit the product.
+5. Never reveal another customer's data.
+6. Ask the customer before closing a ticket.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Code.** A skipped check moves money; the verified ID is a recorded fact a gate can test.
+2. **Code.** A numeric limit is checkable, and the cost of a miss is financial.
+3. **Prompt.** Tone is a judgement; no code can verify it and a miss is cheap.
+4. **Prompt.** Relevance of a suggestion is a judgement, and nothing breaks if it is omitted.
+5. **Code.** A leak is irreversible. Enforce by scoping every lookup to the verified customer ID, so other customers' data is never in the model's context. The prompt can repeat the rule.
+6. **Depends, usually prompt.** It is a courtesy and a judgement. If the business requires explicit consent, record it as state and gate the close action on it.
+
+The pattern: code for rules with a checkable fact and a costly miss; prompt for judgement. Code-enforced rules still deserve a prompt line, to reduce blocked calls.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Escalate or not? {#ex-basic-2}
+
+In each case the customer is verified and the order is theirs. Decide whether the agent should escalate to a human agent, name the trigger, and say what the handoff must contain. The refund limit is 500.
+
+1. The customer wants a refund of 620.00 for a damaged oven (order BR-6001).
+2. The customer wants a refund of 120.00 for a damaged lamp (order BR-6002) and writes: "I would rather talk to a person."
+3. The customer asks why a marketplace seller's invoice shows a different tax code. None of the agent's tools can see marketplace invoices.
+4. The customer wants a refund of 85.00 for a damaged mug (order BR-6004). The customer is verified, the order is theirs and the amount is within the order total.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Escalate. Trigger: policy limit.** 620.00 is above 500, so the gate blocks `process_refund`. The handoff carries `customer_id`, the issue, the root cause (damage confirmed by `lookup_order`), `refund_amount` (620.00), the actions taken and a recommended action (approve or decline).
+2. **Escalate. Trigger: explicit request for a person.** The refund is within the limit, but the customer asked for a human, so the limit is not the only reason to escalate. The handoff holds the same fields, plus the refund as an open decision: the human can approve 120.00 without asking again, and the request itself is stated in `issue`.
+3. **Escalate. Trigger: the issue cannot be resolved with the available tools.** There is no refund here, so `refund_amount` is null; the handoff carries the customer ID, the exact question, what the agent checked, the root cause as far as it is known (the invoice is outside its reach) and `open_questions` (the seller's tax treatment). Inventing an answer would be worse.
+4. **Do not escalate.** Every prerequisite holds and the amount is within the limit, so the gate lets `process_refund` run. Escalating anyway sends routine work to a person and gives the customer a slower answer. Escalate only for a trigger, not out of caution.
+
+The pattern: the three triggers are a limit exceeded, an explicit request for a person and an issue the tools cannot resolve. Each escalation needs a validated summary, because the human agent has no transcript.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Write a prerequisite gate {#ex-int-1}
+
+Write a prerequisite check for `change_email(customer_id, new_email)`. It requires a **verified identity AND a one-time code confirmed in the same session**. Show the structured error and two tests.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class State:
+    verified_customer_id: str | None = None
+    otp_confirmed_for: str | None = None   # customer id the code was confirmed for, this session
+
+def missing_for_change_email(args: dict, state: State) -> list[str]:
+    missing = []
+    if state.verified_customer_id is None:
+        missing.append("verify the customer first (get_customer)")
+    elif state.verified_customer_id != args.get("customer_id"):
+        missing.append("customer_id does not match the verified customer")
+    if args.get("customer_id") is None or state.otp_confirmed_for != args["customer_id"]:
+        missing.append("confirm the one-time code first (confirm_code)")
+    return missing
+
+def execute_change_email(args, state, run):
+    missing = missing_for_change_email(args, state)
+    if missing:
+        return {"blocked": "change_email", "missing_prerequisites": missing,
+                "next_step": "complete the prerequisites, then retry"}, True
+    return run(**args), False
+
+def test_blocked_without_code():
+    ran = []
+    state = State(verified_customer_id="C-1")
+    content, is_error = execute_change_email(
+        {"customer_id": "C-1", "new_email": "a@b.c"}, state, lambda **k: ran.append(k))
+    assert is_error and not ran
+    assert "confirm_code" in content["missing_prerequisites"][0]
+
+def test_allowed_with_both():
+    ran = []
+    state = State(verified_customer_id="C-1", otp_confirmed_for="C-1")
+    _, is_error = execute_change_email(
+        {"customer_id": "C-1", "new_email": "a@b.c"}, state, lambda **k: ran.append(k))
+    assert not is_error and len(ran) == 1
+```
+
+The state is filled from real tool results, never from the model's text. The code is bound to the customer, so a code confirmed for another account does not count. The tests cover both paths and assert that a blocked call never runs.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Write the handoff summary {#ex-int-2}
+
+From this excerpt, write the handoff summary JSON and say which fields the human needs first.
+
+> **Customer (verified as C-210):** My order BR-7001, a 780.00 oven, arrived with a cracked door. I want my money back, not a replacement.
+> **Agent:** `lookup_order` shows `damaged=true`, carrier "FastShip". The refund is above my approval limit of 500, so I'm passing this to a colleague.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{
+  "customer_id": "C-210",
+  "issue": "BR-7001 (oven) arrived with a cracked door; customer wants a refund, not a replacement",
+  "root_cause": "lookup_order shows damaged=true for BR-7001; carrier FastShip",
+  "actions_taken": ["verified customer with get_customer", "ran lookup_order for BR-7001"],
+  "refund_amount": 780.0,
+  "recommended_action": "approve or decline a refund of 780.00 (above the 500 agent limit)",
+  "open_questions": []
+}
+```
+
+The human needs first: `customer_id` (find the case), `refund_amount` and `recommended_action` (the decision to make). `root_cause` supports that decision, and `actions_taken` stops them repeating verification. Note that the customer's preference (refund, not replacement) is in `issue`, so it is not asked again.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Decompose a multi-concern message {#ex-int-3}
+
+A customer writes: "I was charged twice for my March invoice, my package is two weeks late, and I want to cancel my subscription." Decompose it, say what context is shared and what runs in parallel, and write the unified reply outline.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Items:** (1) double charge, (2) late delivery, (3) subscription cancellation.
+
+**Shared context, fetched once:** customer record and verified ID, the account's subscription status, and the order list.
+
+**In parallel:** the billing check for the March invoice, the shipment status for the package, and the cancellation eligibility check (notice period, pending charges). They read independent systems.
+
+**Dependency to watch:** cancellation may depend on the double charge. If the refund is pending, cancel after it is settled, or state the order in the reply. If you find such a dependency, run those two items sequentially.
+
+**Unified reply outline:**
+
+1. Acknowledge all three items in one message.
+2. Double charge: finding, refund action and timing (escalate if above the limit).
+3. Late delivery: shipment status and next step.
+4. Cancellation: confirm the effective date and anything owed.
+5. One closing line with what the customer should expect next.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Post-incident review {#ex-adv-1}
+
+An agent refunded 2,300 to an unverified caller, although the system prompt said to verify the customer first. Find the root cause, design the fix (gate, threshold escalation and handoff) and say what to monitor.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Root cause.** The verification rule existed only as prompt guidance, and a financial operation needs deterministic compliance. The prompt has a non-zero failure rate, and nothing in code checked that `get_customer` had returned a verified ID before `process_refund` executed. A second gap: no threshold in code, so 2,300 needed no human.
+
+**Fix.**
+
+- **Gate:** in the tool executor, block `process_refund` until recorded state shows a verified customer ID and an order owned by that customer. Return an `is_error` result naming the missing prerequisite and next step.
+- **Threshold escalation:** the policy limit (500) lives in code or configuration. The gate blocks `process_refund` above it (and above the order total), and the message says to escalate with a handoff summary.
+- **Handoff:** the escalation carries a validated summary (customer ID, issue, root cause, actions taken, refund amount, recommended action).
+- **Keep the prompt line:** it reduces blocked calls and explains the rule.
+
+**Monitor.** Count of blocked calls per prerequisite (a spike means the prompt and code disagree); gate loops that hit the turn limit (the error is not actionable); refunds above the limit that were escalated; handoffs rejected for missing fields; any refund whose order owner differs from the verified customer (should be zero).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.4" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a support workflow with enforcement and handoff {#integrative}
+
+Build a small support workflow, reusing `workflow.py`:
+
+1. Write down every business rule of your workflow as **code-enforced** or **prompt guidance**, with the reason.
+2. Gate a financial tool on recorded prerequisites (and a threshold), with a structured error.
+3. Handle a multi-concern request with one shared context fetch, parallel investigation and one resolution.
+4. Escalate with a validated handoff summary.
+
+Write offline tests that show a blocked call is never executed, an allowed call executes, the items run in parallel, and an incomplete summary is rejected. Write down which rules you left to the prompt and why.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-1.4"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 1.4 in realistic scenarios, plus q-0014 from TS 1.1, which also assesses this task statement. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-1.4"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.4"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.4" data-unit="ts-1.4"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 1.4 when you can, without notes:
+
+- explain the difference between programmatic enforcement and prompt guidance, and classify a rule;
+- explain why a prompt rule cannot be the only safeguard when money moves;
+- implement a prerequisite gate that checks recorded facts, blocks before execution and returns a structured error;
+- check ownership as well as existence of the data the gate depends on;
+- decompose a multi-concern request, fetch shared context once, investigate in parallel and synthesise one resolution;
+- write a handoff summary with every required field for a human without the transcript, and validate it in code;
+- diagnose an incident caused by relying on the prompt where a gate was needed;
+- explain that the model turns in the examples are scripted and the prompt-only run is not a measured failure rate.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.4, p. 7 | Official exam guide | Knowledge K1–K3, skills S1–S3 | 2026-11-25 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Official documentation | Error tool results (is_error) | 2026-11-25 |
+| [TS 1.1](../ts-1-1-agentic-loops/index.qmd), [TS 1.2](../ts-1-2-coordinator-subagent/index.qmd) and [TS 1.3](../ts-1-3-subagent-invocation/index.qmd) units | This hub | The loop and tool results, decomposition by a coordinator, parallel spawning | 2026-11-25 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope.
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="practice"}
+:::

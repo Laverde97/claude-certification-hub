@@ -1,0 +1,141 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 3.1 · Un cargador de memoria sobre un árbol de archivos en memoria, expansión de imports con @, un informe de archivos cargados con diagnóstico y un divisor de monolitos, todo sin conexión"
+description: "Modelo didáctico en Python de la memoria de CLAUDE.md: el cargador de la jerarquía con archivos de subdirectorios bajo demanda, la expansión de imports con @ con límite de saltos y omisión de fragmentos de código, un informe al estilo /memory que diagnostica una regla que le falta a un compañero y un divisor que convierte un monolito en archivos por tema con comprobaciones de tamaño, contenido y secretos, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (árboles de archivos sintéticos: un repositorio compartido, los archivos personales de dos personas, un laboratorio de imports y un monolito de 227 líneas), `memory.py` (el cargador y el expansor de imports), `report.py` (el informe de archivos cargados, el diagnóstico de la regla faltante y una comprobación de conflictos), `splitter.py` (divisor por secciones, comprobación de contenido, búsqueda de secretos) |
+| Datos | Cadenas en memoria; no se lee ni se escribe ningún archivo y no se usa shell, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts31_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_1.ex1_hierarchy_loading
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no es Claude Code. Los comportamientos documentados que reproduce son los nombrados en las páginas: los archivos se concatenan y los más cercanos al directorio de lanzamiento se leen después; los archivos de subdirectorios se cargan cuando se toca un archivo de ese subdirectorio; los imports con `@` se resuelven respecto al archivo que importa, se detienen a los cuatro saltos, se omiten en fragmentos y bloques de código, y un import fuera del proyecto espera aprobación; los archivos de reglas sin `paths` se cargan al iniciar. **Decisiones didácticas que no son afirmaciones sobre el producto:** el orden de los archivos administrados y de usuario, el orden de `CLAUDE.md` y `.claude/CLAUDE.md` dentro de un directorio, la regla de que una referencia necesita un `.` o un `/`, cargar una sola vez un archivo importado dos veces, cortar los ciclos de imports, el formato de columnas del informe y la redacción del diagnóstico. La comprobación de conflictos compara solo directivas con redacción idéntica. El divisor es una ayuda de refactorización, no una función del producto.
+
+Las pruebas demuestran estructura: el alcance de cada ubicación; que un archivo de subdirectorio espera a que se toque algo y luego se carga una sola vez; que los archivos se concatenan; que un clon nunca contiene `CLAUDE.local.md` (el modelo supone que figura en `.gitignore`, como pide la documentación); que las reglas por ruta no se cargan al iniciar; que los imports se resuelven respecto al archivo que importa y omiten código y direcciones; que el límite de saltos es cuatro y un import externo espera; que un ciclo se corta; que cada paquete carga solo sus propios estándares; que el diagnóstico de la regla faltante encuentra el archivo de nivel de usuario y que la corrección lo resuelve; que un conflicto se informa sin ganador; y que la división no pierde ninguna línea de contenido y deja todo archivo por debajo de 200 líneas. **No** demuestran que Claude Code real ordene o deduplique los archivos exactamente así.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (árboles de archivos sintéticos)
+
+{{< include /_generated/code/ccar_f/ts_3_1/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: memory.py (el cargador y el expansor de imports)
+
+{{< include /_generated/code/ccar_f/ts_3_1/memory.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: report.py (el informe, el diagnóstico y la comprobación de conflictos)
+
+{{< include /_generated/code/ccar_f/ts_3_1/report.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: splitter.py (el divisor de monolitos y sus comprobaciones)
+
+{{< include /_generated/code/ccar_f/ts_3_1/splitter.md >}}
+:::
+
+## Ejemplo 1 — la jerarquía y la carga bajo demanda {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex1_hierarchy_loading.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex1_hierarchy_loading.md >}}
+
+**Qué observar:**
+
+- En la raíz del proyecto se cargan seis archivos: la política administrada, el archivo de usuario de Alice, el archivo del proyecto, el `README.md` que este importa, el archivo de reglas `security.md` y el `CLAUDE.local.md` de Alice. Los dos archivos de paquete y la regla por ruta `api-docs.md` aparecen como en espera.
+- Editar `packages/api/src/orders.py` carga `packages/api/CLAUDE.md` y los dos estándares que importa. `packages/web/CLAUDE.md` sigue esperando: tocar un subárbol no carga otro.
+- La lista numerada es el orden de concatenación. Nada se reemplaza: los nueve archivos están juntos en el contexto, y el modelo no elige ganador entre ellos.
+- Al lanzar dentro de `packages/api`, el archivo raíz se carga como padre y el paquete web no. Tocar un archivo web agrega el archivo del paquete web y su único import de estándares.
+- El último bloque repite la columna de quién lo recibe: de los cuatro niveles, solo `project` llega al equipo.
+
+## Ejemplo 2 — imports: rutas relativas, cuatro saltos, código y archivos externos {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex2_imports.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex2_imports.md >}}
+
+**Qué observar:**
+
+- Solo tres referencias del `CLAUDE.md` del laboratorio son imports. La referencia en código en línea, la línea delimitada y la dirección `support@example.org` no lo son.
+- `../../docs/standards/api-style.md` se resuelve desde el directorio del archivo que importa, así que es el mismo archivo desde cualquier directorio de lanzamiento.
+- La cadena `one → two → three → four → five` carga cuatro archivos importados (saltos 1 a 4) y se detiene: `five.md` sería el quinto salto y se informa como omitido. La corrección para un archivo de estándares demasiado profundo es aplanar la cadena, no subir un límite.
+- El archivo inexistente se informa con una razón. Un fallo silencioso es el problema; uno con nombre es un error tipográfico que puedes corregir.
+- El import externo (`../shared/notes.md`, fuera del proyecto) se omite hasta que se aprueba, y se carga tras la aprobación. Un import omitido es una decisión para una persona, por eso el informe lo lista.
+- El ciclo `a → b → a` se detiene donde se cierra, con una razón.
+- El último bloque es la habilidad de la guía por paquete: cada paquete carga solo sus propios estándares.
+
+## Ejemplo 3 — el informe, la regla faltante y la contradicción {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex3_memory_diagnosis.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex3_memory_diagnosis.md >}}
+
+**Qué observar:**
+
+- Los dos informes difieren en exactamente dos líneas: Alice tiene un archivo de usuario de cuatro líneas y un `CLAUDE.local.md`; Bob tiene un archivo de usuario de tres líneas y ningún archivo local. Todo lo del proyecto es idéntico. Eso es lo primero que hay que buscar cuando dos personas ven comportamientos distintos.
+- Cada fila tiene una etiqueta de «quién lo recibe», así que el alcance de una regla se ve junto a su archivo. Una regla cuya única fuente tiene alcance `user` o `local` es el caso de diagnóstico de la guía.
+- El diagnóstico se ejecuta sobre una copia del repositorio sin la regla en el archivo de estándares, para reproducir el problema: la regla de Alice viene de `~/.claude/CLAUDE.md` y Bob no recibe nada. El veredicto nombra el archivo y el remedio. Tras la corrección, ambos reciben la regla desde `docs/standards/api-style.md`, un archivo del proyecto; Alice además conserva su propia copia, que ahora es redundante y puede borrarse.
+- El bloque de conflicto muestra el «Always squash fixup commits...» del proyecto y el «Never squash fixup commits...» de Bob: el informe dice qué archivos discrepan y no elige. El mensaje de la última línea es la razón documentada.
+
+## Ejemplo 4 — dividir un monolito {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex4_split_monolith.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex4_split_monolith.md >}}
+
+**Qué observar:**
+
+- El monolito tiene 227 líneas, por encima del objetivo, y una asignación con aspecto de secreto en la línea 226. La búsqueda informa el **nombre** (`DEPLOY_TOKEN`), nunca el valor.
+- La división la decide una persona: la llamada pasa `keep` (la visión general y los comandos se quedan en el archivo principal) y `personal` (la configuración del editor sale del proyecto). La sección de credenciales se borra antes de dividir: la corrección para un secreto es quitarlo, no reubicarlo.
+- Los cuatro archivos de tema tienen 65, 64, 41 y 31 líneas, y el archivo principal tiene 16: todos están muy por debajo de 200.
+- No se pierde nada: la comprobación compara las líneas no vacías que no son encabezados antes y después, y encuentra 0 faltantes. También informa de la única línea que agrega la división (el puntero a los archivos de tema), de modo que lo agregado es visible, no oculto.
+- Una carga nueva del árbol resultante muestra que se cargan las mismas viñetas al iniciar. Esa es la propiedad que hay que verificar después de cualquier división.
+- La última línea muestra que un único tema de 210 líneas se señala por nombre. Dividir solo traslada el problema si el propio tema no tiene foco.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un compañero quiere que `Memory.touch` cargue el archivo de cada subdirectorio al iniciar «para que no falte nada». ¿Qué cambia y lo aceptarías?
+
+En el modelo, la lista de «waiting» desaparecería y el lanzamiento desde la raíz cargaría los dos archivos de paquete y sus estándares. Eso pierde el sentido de los archivos de nivel de directorio: las instrucciones del paquete web se cargarían en sesiones que solo trabajan en la API. La documentación dice que los archivos de subdirectorios se cargan cuando Claude lee, escribe o edita un archivo allí, y el modelo lo sigue. Si una instrucción debe aplicar en todas partes, pertenece al nivel de proyecto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. La comprobación de conflictos no encuentra nada en una configuración donde el archivo del proyecto dice «Use tabs for indentation» y un archivo de usuario dice «Indent with four spaces». ¿Es segura la configuración?
+
+No. La comprobación solo compara directivas escritas como la misma frase «Always ...» y «Never ...», así que estas dos, que se contradicen semánticamente, pasan. Es una invitación a leer, no una prueba. El informe de `/memory` lista los archivos para leerlos lado a lado, y la corrección es una decisión: la sangría es un asunto del equipo, así que decide el archivo del proyecto y la línea de usuario se va.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tras dividir, la comprobación informa 0 líneas perdidas y una línea agregada. Un colega pregunta si la división aún pudo haber cambiado el comportamiento. ¿Qué respondes?
+
+Sí, de dos maneras que la comprobación no cubre. Un archivo de reglas con campo `paths` ya no se cargaría al iniciar, y un import con `@` que se movió con una sección podría apuntar al lugar equivocado, porque las rutas se resuelven desde el archivo que importa. La comprobación de contenido prueba que el texto está presente; cargar el resultado y comparar el informe antes y después prueba que las instrucciones llegan. El último paso del modelo hace esa comparación.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="implementation"}
+:::

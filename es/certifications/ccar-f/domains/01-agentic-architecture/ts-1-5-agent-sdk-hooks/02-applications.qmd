@@ -1,0 +1,133 @@
+---
+title: "2 · Normalización, bloqueo y cuándo usar hooks"
+subtitle: "TS 1.5 · Una sola forma para el modelo, una redirección ante las infracciones de la política y los límites de la garantía"
+description: "Normalización de marcas de tiempo Unix, ISO 8601 y códigos de estado numéricos con PostToolUse, bloqueo y redirección con PreToolUse, elección de hooks frente a prompts, modos de fallo y una tabla de diagnóstico."
+body-classes: cch-unit
+---
+
+## Normalizar resultados heterogéneos {#normalisation}
+
+Los distintos servidores MCP rara vez coinciden en los formatos. En el Ejemplo 1, el servidor de pedidos devuelve una marca de tiempo Unix en segundos, un estado numérico y un monto en centavos; el servidor de envíos devuelve una marca de tiempo ISO 8601 con desfase UTC y un estado en mayúsculas. Si se deja así, el modelo debe interpretar cada convención, y una suposición errónea ("¿`3` significa enviado?") pasa inadvertida. El código de los ejemplos está en [Implementación en Python](03-implementation.qmd).
+
+Un hook PostToolUse con el matcher `"^mcp__"` lo resuelve una sola vez, para todos los servidores:
+
+| Valor de origen | Valor normalizado | Regla |
+|---|---|---|
+| `1774003200` (segundos Unix) | `2026-03-20T10:40:00+00:00` | Convertir a ISO 8601 en UTC |
+| `2026-03-21T14:05:00-05:00` | `2026-03-21T19:05:00+00:00` | Convertir el desfase a UTC |
+| `status: 3` | `status: "shipped"` | Buscar el código en una tabla documentada; los códigos desconocidos pasan a `unknown(n)` |
+| `state: "IN_TRANSIT"` | `status: "in_transit"` | Usar un solo nombre de campo, en minúsculas |
+| `total_cents: 18000` | `total: 180.0` | Unidades de moneda |
+
+Reglas de diseño para un hook de normalización:
+
+1. **Una sola forma de salida documentada.** Escríbela; la prueba compara los resultados originales y los normalizados.
+2. **Convertir, nunca adivinar.** Un código desconocido sigue siendo visiblemente desconocido en lugar de asignarse a algo plausible.
+3. **Mantener recuperable el original.** La herramienta no cambia y el hook puede registrar la respuesta original; el modelo simplemente no la necesita.
+4. **Mantenerlo barato y total.** El hook se ejecuta con cada resultado coincidente; no debe lanzar una excepción ante un valor sorpresivo (véase [Modos de fallo](#failure-modes)).
+
+La alternativa, un prompt que explique las convenciones de cada servidor, cuesta tokens en cada turno y falla en silencio cuando un servidor cambia. La normalización es determinista y se puede probar.
+
+## Bloquear y redirigir {#block-and-redirect}
+
+Un hook PreToolUse impone una regla de cumplimiento antes de la ejecución. En el Ejemplo 2 el modelo pide reembolsar 950,00. El hook deniega la llamada con un motivo que le dice al modelo qué hacer en su lugar: llamar a `escalate_to_human`. El reembolso nunca se ejecuta, el modelo sigue el motivo y el cliente se redirige a una persona. Un reembolso de 180,00 pasa por el mismo hook sin cambios porque el hook devuelve `{}`. El hook también falla de forma cerrada: un monto ausente, renombrado o no numérico se deniega con un motivo, nunca se lee como 0 (Avanzado 1 lo pide).
+
+Buenas prácticas:
+
+- **Nombra el flujo alternativo en el motivo**, con lo que necesita la siguiente llamada (cliente, pedido, monto, motivo).
+- **Pon el umbral en una configuración** que el hook lea, no en prosa repetida en varios lugares.
+- **Usa el matcher de la herramienta más específica que lleve el riesgo** y comprueba que coincida con su nombre real.
+- **Un hook puede consultar un estado registrado**, como los reembolsos ya emitidos para el mismo pedido, y denegar una llamada que llevaría el total por encima del límite. Una comprobación de cada llamada por separado se puede eludir dividiendo un monto en varias llamadas menores.
+- **No reescribas en silencio.** `updatedInput` podría limitar 950,00 a 500,00, pero eso cambia lo que recibe el cliente sin que nadie lo haya decidido. Es preferible denegar y redirigir cuando se aplica una política; reserva la reescritura para una canonicalización segura.
+
+::: {.callout-note}
+## Más allá de la guía
+
+Además de denegar, un hook PreToolUse puede devolver `"ask"` (pausar para pedir aprobación) o `"defer"`, que termina el turno para poder reanudar la llamada a la herramienta más tarde; `defer` es un detalle del producto actual y no se evalúa. Cuando varios hooks deciden, gana la decisión más estricta: deny > defer > ask > allow. El examen se centra en bloquear y redirigir; estas decisiones son útiles cuando una persona debe confirmar en lugar de rechazar toda la llamada.
+:::
+
+## Hooks frente a prompts {#hooks-vs-prompts}
+
+La posición de la guía: los hooks dan **garantías deterministas**, los prompts dan **cumplimiento probabilístico**. El [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#deterministic-compliance) explicó por qué un prompt tiene una tasa de fallo distinta de cero y por qué la defensa en profundidad es el diseño robusto; esta unidad no repite ese argumento. Agrega el mecanismo: un hook es una forma de poner la regla en código.
+
+El Ejemplo 3 ejecuta un caso guionado. El prompt dice «nunca reembolses más de 500 sin una persona», y el modelo guionado pide 950,00 de todos modos. Solo con prompt: el reembolso se ejecuta. Con el hook: se deniega antes de la ejecución. Es **una sola ejecución guionada**, una demostración de estructura; no es una tasa de fallo medida y no dice nada sobre la frecuencia con que un modelo real ignoraría la regla.
+
+::: {.callout-note}
+## La documentación actual agrega condiciones
+
+La garantía "determinista" se cumple **siempre que el hook mismo se ejecute correctamente**. En el Agent SDK actual, si un callback lanza una excepción o devuelve una salida no válida, la acción continúa por defecto; las versiones recientes del SDK permiten configurar un hook para que **falle de forma cerrada** (`on_failure="block"` en Python, `onFailure: "block"` en TypeScript). Un hook PreToolUse que agota el tiempo no bloquea. Sobre el filtro `if` de los hooks, que es de mejor esfuerzo, la documentación recomienda usar el sistema de permisos en lugar de un hook para imponer un permitir o denegar estricto; ese consejo se refiere a ese filtro, no es una afirmación general de que los hooks no puedan imponer reglas. En la CLI de Claude Code, los hooks son comandos de shell en `settings.json`; un comando PreToolUse bloquea al **terminar con el código 2**, y su stderr se muestra a Claude. Las respuestas del examen usan la posición de la guía; véase [Guía frente a documentación actual](../../../resources/index.qmd#discrepancies), elemento X-13.
+:::
+
+## Cómo elegir hooks en lugar de prompts {#choosing}
+
+Usa la prueba del TS 1.4 (¿qué pasa si el modelo la ignora?) y agrega dos preguntas propias de los hooks.
+
+| Pregunta | Si la respuesta es sí | Si es no |
+|---|---|---|
+| ¿Debe cumplirse la regla siempre, con un costo alto si falla? | Hook (o el sistema de permisos) | Prompt |
+| ¿Es un hecho comprobable sobre la llamada o los datos (un monto, una ruta, un nombre)? | Hook | Prompt: el código no puede juzgarlo |
+| ¿Trata la regla de la **forma de los datos** que lee el modelo? | Normalización con PostToolUse | Solo prompt si el modelo puede manejarlo |
+| ¿Necesita la regla una conversación (preguntar, explicar, empatizar)? | Prompt, opcionalmente con una decisión `ask` | Hook |
+
+| Regla | Dónde va | Por qué |
+|---|---|---|
+| Los reembolsos por encima de 500 requieren una persona | Hook PreToolUse | Un número que el código puede comprobar; un fallo cuesta dinero |
+| Nunca escribir fuera del repositorio | Hook PreToolUse (o permisos) | Una comprobación de ruta, irreversible si falla |
+| Mostrar las fechas en ISO 8601 UTC | Hook PostToolUse | La conversión de formato es mecánica |
+| Ser amable y conciso | Prompt | Es cuestión de criterio; un fallo es barato |
+
+Conserva la línea del prompt para las reglas impuestas por hooks: reduce las llamadas denegadas y explica la denegación cuando ocurre.
+
+```{mermaid}
+%%| fig-cap: "Elegir dónde vive una regla."
+flowchart TD
+  R["A business rule"] --> Q1{"Must hold every time, costly miss?"}
+  Q1 -- "yes" --> Q2{"Checkable from the call or the data?"}
+  Q1 -- "no" --> P["Prompt guidance"]
+  Q2 -- "yes" --> H["Hook (or permission rule), plus a prompt line"]
+  Q2 -- "no" --> P2["Prompt plus human review"]
+```
+
+## Modos de fallo {#failure-modes}
+
+El Ejemplo 4 ejecuta tres maneras en que un hook deja de garantizar algo:
+
+- **A. El hook lanza una excepción.** El hook con error lee un campo que fue renombrado. Por defecto la llamada continúa (`executed`); con `on_failure="block"` queda `blocked`. Un hook que impone una política debe **fallar de forma cerrada**, y necesita pruebas que le pasen entradas inesperadas.
+- **B. El matcher no coincide con ninguna herramienta.** `"mcp__payments"` es una cadena exacta y no coincide con nada, así que el reembolso se ejecuta. `"^mcp__payments__"` coincide con el nombre real de la herramienta y el reembolso se bloquea. **Prueba cada matcher con los nombres reales de las herramientas.**
+- **C. Dos hooks discrepan.** Uno permite, otro deniega; **gana la denegación**, y el orden completo es deny > defer > ask > allow. Un hook permisivo no puede deshacer uno restrictivo. El SDK ejecuta en paralelo los hooks que coinciden; el modelo didáctico los ejecuta en orden y se detiene en el primer deny, una simplificación con el mismo ganador.
+
+Una cuarta condición no se ejecuta sin conexión: un hook PreToolUse que **agota el tiempo** no bloquea. Mantén los hooks de imposición rápidos y sin llamadas de red, o usa el sistema de permisos para la regla estricta.
+
+## Diagnosticar fallos {#diagnose}
+
+| Síntoma | Causa probable | Primer paso de diagnóstico |
+|---|---|---|
+| Un reembolso por encima del límite se ejecutó y ningún hook se ejecutó | El matcher es un prefijo escrito como cadena simple, o el nombre de la herramienta cambió | Imprime el nombre real de la herramienta y prueba el matcher con él |
+| La llamada continuó después de un error del hook | El callback lanzó una excepción y el valor por defecto es fallar de forma abierta | Busca errores de hooks en los registros; configura el fallo cerrado en los hooks de imposición |
+| El modelo reintenta una y otra vez una llamada denegada | El motivo no nombra la alternativa | Lee el motivo que recibió el modelo |
+| El modelo interpreta mal fechas o estados | No hay un hook de normalización, o el matcher no incluye a ese servidor | Compara el resultado original con lo que vio el modelo |
+| Un hook reescribió la entrada y desapareció un campo | `updatedInput` reemplaza toda la entrada | Comprueba que el hook copie cada campo que conserva |
+| Un hook que normaliza falló con una herramienta | Supuso un campo que esa fuente no tiene | Prueba el hook con cada forma de respuesta real, incluidas las raras |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué normalizar en un hook en lugar de explicar en el prompt los formatos de cada servidor?
+
+El hook es determinista, no cuesta tokens en cada turno y se puede probar; una explicación en el prompt puede aplicarse mal y deja de coincidir en silencio cuando un servidor cambia su formato.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Qué debe contener el motivo de un reembolso denegado?
+
+La regla (por encima del límite se necesita una persona) y el flujo alternativo con lo que necesita, como "llama a `escalate_to_human` con cliente, pedido, monto y motivo". El modelo la recibe y puede seguirla.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un hook de política tiene un error y el reembolso se ejecuta de todos modos. ¿Contradice eso que «los hooks son deterministas»?
+
+No en los términos de la guía, pero la documentación actual muestra que la garantía depende de que el hook se ejecute correctamente: un hook que lanza una excepción deja que la llamada continúe por defecto. Falla de forma cerrada, prueba el hook y usa el sistema de permisos para las reglas estrictas.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="applications"}
+:::

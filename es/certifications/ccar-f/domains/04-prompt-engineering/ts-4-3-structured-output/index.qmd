@@ -1,0 +1,85 @@
+---
+title: "TS 4.3 · Salida estructurada con herramientas y esquemas"
+subtitle: "Contratos de esquema, tool_choice, campos que admiten nulos, enums y normalización"
+description: "Unidad de aprendizaje del task statement 4.3 de CCAR-F: por qué el uso de herramientas (tool use) con un esquema JSON elimina los errores de sintaxis JSON donde una petición de JSON en prosa no lo hace, en qué se diferencian tool_choice auto, any y la selección forzada, por qué una extracción válida según el esquema puede seguir siendo semánticamente incorrecta, cómo diseñar campos obligatorios, opcionales, que admiten nulos y de enum, y cómo normalizar valores de origen inconsistentes. Incluye tres modelos simulados, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 4 · 20 %]{.cch-pill} [Guía v1.1, pp. 17–18]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en el TS 4.2]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Una instrucción en texto libre que dice «devuelve JSON» deja al analizador (*parser*) a su suerte. El modelo puede envolver el objeto en prosa, usar comillas simples, dejar una coma final o cerrar una llave de menos, y cada uno de esos fallos es un fallo de **sintaxis** que cuesta un reintento. Esta unidad enseña el contrato que elimina esa clase de fallo: definir una **herramienta** (*tool*) cuyos parámetros de entrada son un esquema JSON, dejar que el modelo la llame y leer los datos estructurados de la respuesta `tool_use`. La guía lo llama el enfoque más fiable para una salida garantizada conforme al esquema, y la primera lección es por qué: el valor llega como un objeto estructurado que sigue una forma declarada, no como un texto que se espera poder analizar.
+
+La segunda lección es más difícil. Un esquema restringe la forma, no el significado. Las partidas pueden no sumar el total, una fecha de vencimiento puede llegar en el formato equivocado, un campo obligatorio puede llenarse con una invención plausible, y un esquema que solo declara tipos aceptará los tres. La unidad enseña la diferencia entre **sintaxis** y **semántica**, las decisiones de diseño que reducen los fallos semánticos (campos obligatorios frente a opcionales, valores nulos, un *enum* con `other` y una cadena de detalle) y las reglas de *prompt* que normalizan los valores desordenados de origen antes de que el esquema los vea.
+
+- **El JSON roto.** La instrucción dice JSON y el analizador sigue fallando en cuatro de doce documentos.
+- **La herramienta equivocada.** `auto` devuelve una frase amable, o `any` llama a una herramienta pero no a la correcta.
+- **La factura válida pero errónea.** Cada campo tiene el tipo correcto y las partidas no suman.
+- **El valor inventado.** Un campo obligatorio no está en el documento y el modelo lo llena de todos modos.
+- **La categoría que no encaja.** Aparece un tipo de documento nuevo y el enum fijo no tiene una opción honesta.
+
+La unidad usa tres modelos pequeños que se pueden ejecutar sin conexión: un validador de esquemas para la forma, un extractor simulado que llama a una de tres herramientas bajo `auto`, `any` o una elección forzada, y un comprobador de valores que busca errores semánticos que el esquema no ve. La técnica *few-shot* que vuelve consistente un formato está en el [TS 4.2](../ts-4-2-few-shot/index.qmd); los criterios explícitos que un esquema formaliza están en el [TS 4.1](../ts-4-1-explicit-criteria/index.qmd).
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Los nombres de la API en esta unidad están **respaldados por la guía**: `tool_use`, `tool_choice` con `"auto"`, `"any"` y una selección forzada `{"type": "tool", "name": ...}`, y la idea de que los parámetros de entrada de una herramienta son un esquema JSON. Donde la documentación vigente pone condiciones a una garantía (una herramienta estricta, y los modelos que aceptan `any` o una elección forzada), lo dice un recuadro titulado «Redacción de la guía y documentación actual» (*respaldado por la documentación*). Todo lo cuantitativo viene de un **modelo didáctico** que se puede leer: el corpus de doce documentos, las cuatro corrupciones de la salida en texto libre, la elección de herramienta del simulador por documento, los dieciocho valores ausentes y los cuatro formatos de fecha son decisiones didácticas, no mediciones de ningún modelo. La unidad no afirma cómo elige una herramienta un modelo Claude concreto; enseña el contrato y el juicio que describe la guía.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando lo puedas hacer sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-4.3"}
+1. Explicar por qué el uso de herramientas con un esquema JSON da una salida estructurada conforme al esquema y elimina los errores de sintaxis JSON, donde una petición de JSON en prosa no lo hace.
+2. Elegir `tool_choice` `auto`, `any` o una herramienta forzada por nombre para una situación dada, y decir qué garantiza cada ajuste y qué deja abierto.
+3. Distinguir un error de esquema o de sintaxis de un error semántico como partidas que no suman el total, y diseñar una segunda comprobación para los semánticos.
+4. Diseñar un esquema con campos obligatorios y opcionales, valores nulos para datos ausentes, y enums capaces de acoger categorías que nadie listó.
+5. Describir los campos deseados en el esquema de entrada de una herramienta y tomar los valores del bloque `tool_use`, sin tener que analizar texto libre.
+6. Elegir `tool_choice` `any` si no se sabe la clase de documento y podría encajar más de un esquema; nombrar una herramienta si su extracción debe preceder al enriquecimiento.
+7. Especificar en el *prompt* cómo escribir los formatos variados de origen, y diagnosticar los síntomas de fallo de un esquema, una elección de herramienta y un *prompt* que no concuerdan.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Que un ejemplo resuelto fija un formato que la prosa deja abierto, y cuántos ejemplos dar | [TS 4.2](../ts-4-2-few-shot/01-formats-and-ambiguity.qmd#consistency) |
+| Que un criterio explícito vence a una cualidad vaga como «sé preciso» | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) |
+| Qué son en JSON un objeto, un arreglo, una cadena y un número | — |
+| Python 3.10+ y clases de datos básicas | — |
+| Qué es la firma de una función; los esquemas de herramientas de la guía toman la misma idea | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro puntos de conocimiento y seis habilidades para el TS 4.3 (los de conocimiento en la p. 17 de la guía y las habilidades en la p. 18), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Explicar por qué pedir la salida mediante el esquema de una herramienta es la forma fiable de obtener una salida que se ajuste al esquema y nunca sea JSON mal formado | [Por qué un esquema elimina errores de sintaxis](01-schema-contracts.qmd#syntax) | 1 | Básico 1, Intermedio 1 | 224 |
+| K2 | Saber qué asegura cada ajuste de `tool_choice`: `auto` puede responder con texto, `any` garantiza una llamada a una herramienta que el modelo escoge y la selección forzada fija cuál se llama. | [Los tres ajustes](02-tool-choice-and-values.qmd#tool-choice) | 2 | Básico 2, Intermedio 2 | 225, 226 |
+| K3 | Separar lo que un esquema estricto garantiza, la forma, de lo que no puede: que las sumas cuadren o que cada valor esté en su campo | [Válido no es correcto](01-schema-contracts.qmd#semantic) | 3 | Intermedio 1, Intermedio 3 | 227 |
+| K4 | Sopesar las decisiones de diseño: qué debe estar siempre, qué puede faltar y cómo una lista de categorías deja margen con other más un detalle en texto libre | [Diseñar el esquema](01-schema-contracts.qmd#schema-design) | 4 | Básico 2, Avanzado 1 | 228, 229 |
+| S1 | Declarar un extractor como una herramienta cuyos parámetros describe un esquema, y tomar los valores del bloque `tool_use` | [Definir la herramienta](01-schema-contracts.qmd#tool-use) | 1 | Básico 1 | 230 |
+| S2 | Cuando varios esquemas podrían aplicar y se desconoce la clase de documento, exigir alguna llamada con `any` | [Cuando debe haber una llamada](02-tool-choice-and-values.qmd#any) | 2 | Intermedio 2 | 231 |
+| S3 | Nombrar `extract_metadata` en `tool_choice` `{"type": "tool", "name": "extract_metadata"}` cuando ese paso tiene que ocurrir antes del enriquecimiento | [Cuando debe ejecutarse una herramienta](02-tool-choice-and-values.qmd#forced) | 2 | Avanzado 2 | 232 |
+| S4 | Permitir que un campo quede vacío cuando el documento puede no traer el dato, porque exigir un valor invita a inventarlo | [Valores ausentes](01-schema-contracts.qmd#nullable) | 4 | Avanzado 1 | 233 |
+| S5 | Dar a una lista de categorías que seguirá creciendo una salida (`other`, con un campo de texto que lo acompañe) y a las entradas dudosas un miembro propio, `unclear` | [Categorías que crecen](01-schema-contracts.qmd#enums) | 4 | Intermedio 3 | 234 |
+| S6 | Las fuentes escriben un mismo valor de muchas maneras, así que conviene indicar en el *prompt* la única forma que se debe devolver; un esquema estricto por sí solo no impide que un formato mal leído acabe en un dato erróneo | [Normalizar los valores](02-tool-choice-and-values.qmd#normalise) | 4 | Avanzado 1, Avanzado 2 | 235 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.3"}
+1. [Contratos de esquema: por qué el uso de herramientas elimina los errores de sintaxis, campos obligatorios y opcionales, enums con other y detalle, y errores semánticos que un esquema no ve](01-schema-contracts.qmd)
+2. [Elección de herramienta y valores: auto, any y selección forzada, varios esquemas, normalización, antipatrones y diagnóstico](02-tool-choice-and-values.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. Las condiciones de los dos recuadros «Redacción de la guía y documentación actual» están *respaldadas por la documentación* (consultada el 2026-12-04). El alcance (uso de herramientas con esquemas JSON, los tres ajustes de `tool_choice`, errores de sintaxis frente a semánticos, campos obligatorios y opcionales, enums con `other` y detalle, forzar una herramienta, campos que admiten nulos y normalización) viene de la guía (*respaldado por la guía*). Las explicaciones de **por qué** funciona cada cosa, los tres modelos simulados, los doce documentos, las corrupciones, los valores ausentes y toda cifra de la salida son **decisiones didácticas**, señaladas donde aparecen; ninguna cifra es una medición de ningún modelo ni de ningún equipo. El juicio sobre cuándo forzar una herramienta y cuándo un esquema es demasiado estricto, los antipatrones y los síntomas de fallo son una **explicación original**.

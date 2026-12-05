@@ -1,0 +1,139 @@
+---
+title: "2 · Configuring tool_choice"
+subtitle: "TS 2.3 · auto, any and forced selection, requiring a tool call, forcing a first step and the documented restrictions"
+description: "What the tool_choice values auto, any and a forced tool guarantee, when to require a tool call, how to force a first step and continue in follow-up turns, the documented restrictions on forced choices, and how to choose per step."
+body-classes: cch-unit
+---
+
+## The options {#options}
+
+`tool_choice` is a field of the request that says what the model **may or must** do about tools in that response. The guide teaches three settings (guide §6, TS 2.3, p. 10), and the current API documentation lists a fourth:
+
+| Setting | Request shape | What it guarantees | What it does not |
+|---|---|---|---|
+| **auto** | `{"type": "auto"}` | Nothing: the model may answer in text or call one or more tools | That a tool is called |
+| **any** | `{"type": "any"}` | The model calls **some** tool from those offered | Which tool |
+| **forced** | `{"type": "tool", "name": "extract_metadata"}` | The model calls **that** tool | That anything follows; the conversation does not move on by itself |
+| **none** (docs) | `{"type": "none"}` | The model calls no tool | — |
+
+*Label: guide-backed for auto, any and forced; docs-backed for none and for the restrictions below. Source: [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), consulted 2026-11-28.*
+
+The settings differ in **how much of the decision is left to the model**. Example 4 gives the mock model the same conversational intent ("Happy to help. Which document do you mean?") under each setting. Under `auto` it answers in text; under `any` it must call a tool, and picks `enrich_entities`, a tool it only chose because it had to; under the forced setting it calls `extract_metadata`; under `none` it answers in text. The mock's `validate_response` accepts each of those four responses, and flags a text-only reply to `any` with `tool_choice 'any' but the response has no tool call`.
+
+That validator is the shape of a real test: whatever the model returns, your application can check the response against what the request required, before acting on it.
+
+## Requiring a tool call {#any}
+
+The task is to use `any` so that the model **calls a tool instead of returning conversational text** (guide §6, TS 2.3, p. 11). It fits a step whose output the application will parse, where chat would be a failure: classifying an incoming item into a structured record, or choosing among several extraction tools depending on the input.
+
+What `any` leaves open is *which* tool. That is right when the correct tool depends on the input (a PDF invoice and a scanned receipt need different extractors) and wrong when exactly one tool is correct (then force it).
+
+It is just as important to know when **not** to use it. Because `any` removes the text reply, it also removes it from turns where a text reply is the correct behaviour. A support agent that runs under `any` on every turn will answer a greeting with an invented lookup, and can never ask a clarifying question in text. The common mistake is to treat `any` as a safety net for the whole conversation; it is a requirement for **one step**. Use `auto` for ordinary turns and `any` where the workflow needs a tool call.
+
+| Situation | Setting |
+|---|---|
+| Open conversation with a customer | `auto` |
+| Step that must produce a structured record, tool depends on the input | `any` |
+| Step that must produce one specific record | forced |
+| Final answer to the user after tool results | `auto` (or `none` if no further tool calls are acceptable) |
+
+## Forcing a first step {#forced-first}
+
+Some pipelines have an order that must hold. In the guide's example, `extract_metadata` has to run before the enrichment tools, because the enrichment tools depend on what the metadata says. Telling the model so in the prompt makes the right order likely, not certain. **Forced selection makes it certain for that request.** The pattern is:
+
+1. **First request:** `tool_choice: {"type": "tool", "name": "extract_metadata"}`. The response is a call to that tool.
+2. The application runs the tool and appends the `tool_result`.
+3. **Follow-up request:** `tool_choice: auto` (or `any` if a tool call is required again), with the enrichment tools available. The model proceeds, using the metadata in context.
+
+Example 4 runs three documents through the pipeline in four modes. Document 1 behaves well under `auto`, `any` and `forced_first`; document 2 would jump to `enrich_entities` if left to itself, and document 3 would answer in text. The outcomes:
+
+| Mode | doc-1 | doc-2 | doc-3 |
+|---|---|---|---|
+| `auto` | ok | **order violation** | **no tool called** |
+| `any` | ok | **order violation** | **order violation** (it had to call something, and picked enrichment) |
+| `forced_first` (then `auto`) | ok | ok | ok |
+| `forced_always` | never finishes | never finishes | never finishes |
+
+*The scripted behaviours are assumptions standing in for what a model sometimes does; they say what each setting guarantees, not how often the problem happens.*
+
+Read the last row as carefully as the third. **Forcing the same tool on every turn makes the pipeline loop**: each turn must call `extract_metadata`, so the conversation never reaches enrichment or a final answer. In Example 4 the loop is cut off at four turns. The forced choice belongs to the step that needs it, and the next step returns the choice to the model.
+
+And read the second row: `any` does not fix the order, because "some tool" includes the wrong one.
+
+::: {.callout-note}
+## The conversation moves in turns
+
+Forcing a tool does not make the model also run the rest of the pipeline in that response. The forced response ends with the tool call; the application executes it and sends the result back. That is why the guide's wording is to process **subsequent steps in follow-up turns**.
+:::
+
+## Guide wording and current documentation {#current-docs}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** `any` and forced selection guarantee a tool call, and forcing the first tool is the way to enforce an order. Answer that way.
+
+**In real deployments** (current documentation, consulted 2026-11-28; discrepancy X-08), check the following before relying on a forced choice:
+
+- With **manual extended thinking** (`thinking: {"type": "enabled"}`), `any` and forced selection return an error. Adaptive thinking does not block a forced choice on models that accept it, but a forced call **skips thinking**.
+- On **Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1**, `any` and forced selection return **HTTP 400**.
+- For models not named on the documentation page, the documentation does not state a per-model guarantee. Test the request on your model and keep the test.
+- `disable_parallel_tool_use` goes inside `tool_choice`. Whether it matters to your design is outside this unit.
+
+The mock's `request_error` reproduces the documented rejections offline; it prints the 400 for `Claude Sonnet 5.5` and for manual thinking, and `None` for adaptive thinking on `Claude Opus 5`. This is a teaching reproduction of the documentation, not a call to the API.
+:::
+
+What do you do when the restriction applies and the order still has to hold? **If the step is deterministic** (its arguments are known to the application), move it **out of the model**. Run `extract_metadata` in your application code, then give the model only the enrichment tools, with the metadata already in the conversation. That gives the same guarantee without a forced choice, and it is a perfectly good design even where forcing works; forcing earns its place when the first step is something only the model can decide to do (for example, choosing the tool's arguments from free text).
+
+## Choosing per step {#choosing}
+
+Treat `tool_choice` as a **per-request** decision, not a property of the agent:
+
+| Question | If yes |
+|---|---|
+| Is the answer allowed to be text? | `auto` |
+| Must the model call a tool, and the right one depends on the input? | `any` |
+| Must a specific tool run, and the arguments come from the model's reading of the input? | forced |
+| Must a specific tool run, and the arguments are known to the application? | call it in code |
+| Must no tool run, because the next response is the final answer? | `none` (docs) |
+
+Anti-patterns to recognise: `any` on every turn of an assistant that also talks; forced on every turn of a loop; a prompt line used as the only enforcement of an order that matters; and a forced choice with a tool name that is not in the `tools` list (the validator in Example 4 reports an unknown tool).
+
+## Common misconceptions {#misconceptions-choice}
+
+- **"`any` picks the best tool."** It only guarantees *a* call. The choice is the model's.
+- **"Forcing a tool also runs the rest of the pipeline."** One response, one forced call. Later steps are later turns.
+- **"The prompt is as good as a forced choice."** It lowers the odds of skipping the step; it guarantees nothing.
+- **"Forced selection always works."** Per the current documentation it does not on the listed models or with manual extended thinking. The exam answer assumes it does.
+- **"Setting `tool_choice` once for the conversation is enough."** It is a field of each request.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A classification step must return a structured record, and which of four classifier tools applies depends on the ticket. A colleague proposes forcing the most common classifier. What is wrong with that?
+
+Forcing fixes the tool. Every ticket that needs a different classifier would be pushed through the wrong one, and nothing would signal it. `any` guarantees a tool call and leaves the choice to the model, which is what a step like this needs.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A pipeline forces `extract_metadata` and then, in the next request, forces it again "to be safe". What happens, and what would you check in the logs?
+
+The conversation cannot move on: every response is the same forced call, so the run ends at the turn limit with no enrichment and no answer. In the logs, look for the same `tool_choice` on consecutive requests and repeated calls to one tool. The second request should return the choice to the model.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Your team enables manual extended thinking to improve an extraction step that also forces its first tool. What should you expect, and what are your options?
+
+Per the current documentation, `any` and forced selection return an error with manual extended thinking enabled, so the requests fail. The options are to drop manual thinking for that request, to use a model and configuration where the combination is documented as accepted (and note that a forced call skips thinking), or to run the deterministic first step in application code. Test whichever you choose.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A support assistant uses `any` only on the turn that must fetch an order, and `auto` elsewhere. A reviewer asks for `any` everywhere "for consistency". What do you answer?
+
+Consistency would take the text reply away from every conversational turn, so greetings, clarifications and the final answer would become tool calls. The setting is a property of the step, and the step that needs the guarantee already has it.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex4).
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="tool-choice"}
+:::

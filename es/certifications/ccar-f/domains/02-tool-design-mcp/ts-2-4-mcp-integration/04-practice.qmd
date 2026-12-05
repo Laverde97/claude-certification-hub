@@ -1,0 +1,230 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 2.4 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, tarjetas, glosario, lista de dominio y referencias del TS 2.4."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Elegir el ámbito {#ex-basic-1}
+
+Para cada servidor, di si pertenece al ámbito de proyecto o al de usuario, y por qué.
+
+1. El rastreador de incidencias de la empresa, que usan todos los colaboradores del repositorio.
+2. Un servidor que consulta una copia local de una base de datos que guardas para depurar.
+3. Un servidor de búsqueda en la documentación que el equipo acordó adoptar tras dos semanas de prueba en las que solo lo usó un desarrollador.
+4. Un servidor para un producto de un proveedor sobre el que estás leyendo y que quizá descartes mañana.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Proyecto.** Lo necesitan todos los colaboradores y debe llegar con el repositorio; credenciales mediante `${VAR}`.
+2. **Usuario.** La copia está en tu máquina y nadie más puede usarla; una entrada de proyecto fallaría para todos los demás.
+3. **Proyecto, tras la promoción.** Estuvo en el ámbito de usuario durante la prueba. Ahora que el equipo lo adoptó, pásalo a `.mcp.json` mediante un *pull request* (una propuesta de cambio que el equipo revisa antes de fusionarla), reemplazando cualquier credencial personal por una referencia.
+4. **Usuario.** Un experimento que nadie más aceptó; si falla o se descarta, solo te afecta a ti.
+
+La prueba común: ¿quién debe tener este servidor, y debe viajar con el repositorio?
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Reemplazar literales por referencias {#ex-basic-2}
+
+Este fragmento se propuso para `.mcp.json`. Reescríbelo para que pueda subirse al repositorio, y di a qué valores les pones un valor por defecto.
+
+```json
+{ "mcpServers": { "reports": {
+    "command": "reports-server",
+    "args": ["--region", "eu-west", "--token=abc-not-real"],
+    "env": { "REPORTS_PASSWORD": "pw-not-real", "CACHE_DIR": "/tmp/reports" } } } }
+```
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{ "mcpServers": { "reports": {
+    "command": "reports-server",
+    "args": ["--region", "${REPORTS_REGION:-eu-west}", "--token=${REPORTS_TOKEN}"],
+    "env": { "REPORTS_PASSWORD": "${REPORTS_PASSWORD}", "CACHE_DIR": "${REPORTS_CACHE:-./.cache/reports}" } } } }
+```
+
+- **Sin valor por defecto** para el token y la contraseña: un valor por defecto ocultaría una credencial ausente.
+- **Con valor por defecto** para la región y el directorio de caché: valores inofensivos que sirven para la mayoría de las máquinas. La ruta de la caché pasa a ser relativa para que funcione en un clon nuevo.
+- Las dos credenciales literales, ya expuestas en el borrador, deben **tratarse como comprometidas** si el borrador llegó a subirse o a pegarse en algún sitio compartido: reemplázalas por otras nuevas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Revisar un pull request {#ex-int-1}
+
+Un *pull request* cambia `.mcp.json` así: agrega un servidor `metrics` con `"url": "https://metrics.example.org/mcp"` y `"headers": { "X-Auth": "${METRICS_TOKEN}" }`; cambia la URL del servidor `issues` existente a un host que la descripción no explica; y agrega `"env": { "DEBUG_KEY": "k-not-real" }` a `docs`. Enumera los comentarios de revisión y di cuáles pueden automatizarse.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- **`metrics`:** bien en cuanto a credenciales. Pregunta quién lo necesita (el ámbito de proyecto es para herramientas compartidas) y cuáles son sus herramientas; un servidor nuevo es una capacidad nueva para todos.
+- **URL de `issues`:** el cambio de mayor riesgo. Un host distinto significa que el tráfico del rastreador del equipo y su token van a otro lugar. Pide una explicación y verifica el host antes de aprobar.
+- **Literal `DEBUG_KEY`:** un **campo con aspecto de secreto con un valor literal**. Pide reemplazarlo por `${DEBUG_KEY}`; si el valor era real, revócalo.
+- Como los servidores de proyecto se cargan sin aviso en las ejecuciones no interactivas, esta revisión es la única barrera.
+
+**Automatizable:** el literal en un campo con aspecto de secreto (el *lint*, la revisión automática de reglas simples, en CI o previo al *commit* (registro de un cambio en el repositorio)). **No automatizable:** si el servidor hace falta y si el nuevo host es el correcto; son juicios de un revisor.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Predecir el descubrimiento {#ex-int-2}
+
+Con los *fixtures* (datos de prueba fijos) del Ejemplo 3, y el entorno que tiene `ISSUES_TOKEN` pero no `DOCS_API_KEY`, enumera las herramientas que descubre el agente y luego las que permite `["mcp__issues__get_issue", "mcp__scratch-db__*"]`. Después di qué cambia si se define `DOCS_API_KEY`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Descubiertas (el servidor `docs` no está disponible): `mcp__deploys__deploy_status`, `mcp__issues__search_issues`, `mcp__issues__get_issue`, `mcp__issues__list_issue_ids`, `mcp__scratch-db__query`.
+
+Permitidas por los patrones: `mcp__issues__get_issue` y `mcp__scratch-db__query`. El patrón con `*` cubre todo el servidor de pruebas; el nombre exacto cubre una herramienta del rastreador y deja fuera las otras dos.
+
+Con `DOCS_API_KEY` definida, `mcp__docs__find_page` se suma a la lista descubierta; el conjunto permitido no cambia, porque los patrones no nombran el servidor `docs`.
+
+Observación: permitir por patrón de servidor es cómodo, y también permite las herramientas que se agreguen después a ese servidor. Prefiere nombres exactos donde la lista de herramientas de un servidor pueda crecer.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Reescribir una descripción {#ex-int-3}
+
+Un servidor MCP del sistema de despliegues expone `deploy_status` con la descripción «Deploy status». Los desarrolladores informan de que el agente lee el archivo de configuración de despliegues en lugar de llamarla. Reescribe la descripción y di cómo comprobarías que la reescritura ayudó.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+*Report the state of the most recent deploy of one service: result (succeeded, failed or running), start and finish time, and the failing step if any. Takes a service name. Use it for questions about what happened or is happening in a deploy; it reflects actual runs, not configuration. Do not use it to read deploy settings, which are in the repository's configuration files.*
+
+(En español: informa el estado del último despliegue de un servicio: resultado, hora de inicio y de fin, y el paso que falló si lo hubo; recibe el nombre del servicio; se usa para preguntas sobre lo que pasó o está pasando en un despliegue, refleja ejecuciones reales y no la configuración; no se usa para leer ajustes de despliegue, que están en los archivos de configuración del repositorio.)
+
+Indica los datos, la entrada, la forma de la salida y el límite con el archivo que el agente leía. Para comprobarlo: repite el mismo conjunto de preguntas antes y después, cuenta qué herramienta usó cada ejecución e incluye preguntas de configuración para confirmar que el agente sigue leyendo archivos para ellas. Si ahora el agente llama a la herramienta para preguntas de configuración, la frase del límite no está funcionando.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-3"}
+:::
+
+### Intermedio 4 — Conseguir los servidores {#ex-int-4}
+
+Para cada necesidad, elige comunidad o propio, y nombra una comprobación.
+
+1. Leer y comentar pull requests en un servicio de alojamiento de código muy usado.
+2. Hacer cumplir la regla de la empresa de que un cambio que toque la facturación necesita un aprobador designado de una lista que se mantiene en un sistema interno.
+3. Consultar una base de datos relacional común para analistas.
+4. Buscar en el sitio público de documentación de tu empresa, para el que no encontraste ningún servidor.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Comunidad**: una integración estándar. Comprobación: leer sus herramientas y los permisos que pide antes de habilitarlo, y pasar el token mediante `${VAR}`.
+2. **Propio**: la lista de aprobadores y la regla son específicas de la empresa. Comprobación: mantener la herramienta estrecha (verificar un cambio, devolver el aprobador) y describirla con precisión.
+3. **Comunidad**, con una configuración de **solo lectura** donde se ofrezca. Comprobación: que pueda limitarse a lecturas, ya que los analistas no necesitan escrituras.
+4. **Propio, tras una segunda búsqueda.** Las necesidades de aspecto estándar merecen una segunda mirada, pero un sitio de documentación sin servidor es una construcción pequeña. Comprobación: registrar por qué nada sirvió y considerar si un catálogo de recursos (el árbol de páginas del sitio) sirve mejor que una herramienta de búsqueda.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-4"}
+:::
+
+### Avanzado 1 — Diseñar un catálogo {#ex-adv-1}
+
+Un servidor de documentación sirve 400 páginas en un árbol de secciones. Los agentes llaman ahora varias veces a `search_docs` con términos adivinados para encontrar la página correcta, con seis a diez llamadas por pregunta. Diseña un catálogo de recursos: qué contiene el listado, el esquema de URI, qué queda detrás de `resources/read`, cómo manejas el tamaño y la actualidad, y qué medirías. Di qué empeora tu diseño.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Listado:** el **árbol de secciones**, no las páginas: cada sección con un URI como `docs://billing/` y un propósito de una línea, y para cada página bajo ella solo un título (o la lista de páginas leída por sección). Un listado plano de 400 páginas con resúmenes sería demasiado grande.
+
+**URI y plantillas:** `docs://{section}/{page}`, anunciado mediante `resources/templates/list`, de modo que una página pueda leerse directamente una vez elegida.
+
+**Detrás de `resources/read`:** el contenido de la página, con su fecha de última modificación.
+
+**Tamaño:** dos niveles. El listado de primer nivel es el árbol de secciones (unas pocas decenas de líneas); la lista de páginas de una sección se lee bajo demanda. Conserva `search_docs` para las preguntas que el árbol no resuelve.
+
+**Actualidad:** pon una hora de generación en el listado de primer nivel y mantén barato reconstruir el árbol; un árbol desactualizado envía al agente a una página que ya no existe, y la lectura de un URI inexistente debe devolver un error estructurado con una pista para volver a listar.
+
+**Medir:** sobre un conjunto fijo de preguntas, las llamadas por pregunta respondida y la tasa de páginas equivocadas, antes y después; y el contexto que ocupa el listado.
+
+**Qué empeora:** el listado ahora cuesta contexto en cada sesión que lo carga, y requiere mantenimiento cuando cambia la estructura. Si la mayoría de las preguntas se responden con una búsqueda dirigida, el catálogo agrega costo sin quitar llamadas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: una configuración MCP segura y descubrible {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `config.py`, `discovery.py` y `resources.py`:
+
+1. Elige un **escenario de equipo** (un rastreador, un sitio de documentación y un experimento personal). Escribe un archivo de proyecto y uno de usuario como diccionarios en un módulo de fixtures; usa solo referencias `${VAR}` y un entorno falso con valores de relleno.
+2. Escribe un **resolvedor** que combine los ámbitos, expanda `${VAR}` y `${VAR:-default}` en los campos documentados, informe como no disponible un servidor con una variable sin definir e informe los nombres tapados. **Indica qué ámbito gana y que el orden está documentado, sin combinar campos; rotula como decisión propia el tratamiento de la variable sin definir.**
+3. Escribe una **revisión de secretos** que informe campos y formas y nunca imprima el valor. Muestra que acepta tu archivo y rechaza uno con fugas hecho a propósito.
+4. Lista las **herramientas descubiertas** como `mcp__<server>__<tool>`, con un auxiliar de patrones de permiso y una prueba de que una lista vacía no permite nada.
+5. Escribe **dos descripciones** de una misma herramienta MCP, una mínima y una detallada, y un evaluador que rotules como **supuesto ilustrativo**. Muestra que la detallada cambia la preferencia en las tareas a las que apunta y no en una tarea sobre código fuente.
+6. Dale a un servidor simulado **herramientas y un catálogo de recursos** y cuenta las llamadas para la misma pregunta de ambas formas. Incluye un error estructurado por un URI inválido.
+7. Agrega un **auxiliar de comunidad o propio** con tres casos.
+8. Escribe pruebas sin conexión. Anota qué partes dependen de que el simulado sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-2.4"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 2.4 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor no lo es. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-2.4"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.4"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.4" data-unit="ts-2.4"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 2.4 cuando puedes, sin apuntes:
+
+- elegir el ámbito de proyecto o de usuario para un servidor y decir a quién alcanza cada archivo;
+- escribir un `.mcp.json` compartido con `${VAR}` y `${VAR:-default}`, sabiendo qué valores pueden tener un valor por defecto y cuáles no;
+- explicar por qué un secreto subido al repositorio necesita revocarse y no solo borrarse, y nombrar los controles que atrapan uno;
+- predecir qué entrada gana un choque de nombres en tus propias herramientas y evitar depender de ello;
+- explicar qué se descubre al conectar, nombrar las herramientas como `mcp__<server>__<tool>` y escribir un patrón de permiso;
+- enunciar la respuesta del examen sobre el descubrimiento y el aplazamiento documentado de la tool search de la discrepancia X-16;
+- reescribir una descripción mínima de herramienta MCP para que indique datos, entrada, salida y un límite con la herramienta integrada;
+- explicar qué es un recurso, diseñar un listado de catálogo que alcance para elegir y no para responder, y contar las llamadas que ahorra;
+- elegir entre un servidor de la comunidad y uno propio, y nombrar las comprobaciones de cada caso.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.4, p. 11 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-11-28 |
+| [Claude Code: MCP](https://code.claude.com/docs/en/mcp) | Documentación oficial | Ámbitos y archivos, `--scope`, expansión `${VAR}`, aprobación de servidores de proyecto, `mcp__<server>__<tool>`, tool search, menciones `@server:` de recursos (X-16) | 2026-11-28 |
+| [MCP specification: Resources](https://modelcontextprotocol.io/specification/latest/server/resources) | Especificación del protocolo (2026-07-28) | Recursos, URI, `resources/list`, `resources/read`, `resources/templates/list` | 2026-11-28 |
+| [Agent SDK: MCP](https://code.claude.com/docs/en/agent-sdk/mcp) | Documentación oficial | `mcp_servers`, `allowed_tools` con `mcp__server__*` | 2026-11-28 |
+| [Unidad TS 2.1](../ts-2-1-tool-interfaces/index.qmd) | Este hub | Descripciones y solapamiento | 2026-11-28 |
+| [Unidad TS 2.3](../ts-2-3-tool-distribution/index.qmd) | Este hub | Acotar herramientas por rol | 2026-11-28 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. El ámbito local y la tool search son **docs-backed** y se rotulan como una diferencia respecto de la redacción de la guía. El orden de precedencia es documentado; el tratamiento de la variable sin definir, las reglas del *lint* y el evaluador de preferencia del código son decisiones didácticas o supuestos ilustrativos.
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="practice"}
+:::

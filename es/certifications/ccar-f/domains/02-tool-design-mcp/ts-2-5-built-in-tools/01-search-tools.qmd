@@ -1,0 +1,215 @@
+---
+title: "1 · Encontrar cosas: Grep, Glob, Bash y exploración incremental"
+subtitle: "TS 2.5 · Buscar por contenido o por ruta, cuándo la shell es la herramienta adecuada, el conjunto de herramientas por defecto, construir comprensión por pasos y seguir una función a través de envoltorios"
+description: "Cómo elegir entre Grep y Glob, cuándo Bash es la herramienta adecuada, qué dice la documentación actual sobre el conjunto de herramientas por defecto en cada plataforma, cómo explorar un código de forma incremental en lugar de leerlo todo y cómo rastrear una función a través de reexportaciones, alias y módulos envoltorio."
+body-classes: cch-unit
+---
+
+## Seis herramientas, seis preguntas {#tools}
+
+Cada herramienta integrada responde un tipo de pregunta. Elegir bien consiste sobre todo en formular la pregunta antes de tomar la herramienta (guía §6, TS 2.5, p. 12).
+
+| Herramienta | La pregunta que responde | Qué devuelve |
+|---|---|---|
+| **Grep** | ¿Qué líneas, en qué archivos, contienen este patrón? | Depende del modo de salida. El predeterminado, `files_with_matches`, devuelve solo las rutas; `content` devuelve las líneas coincidentes con archivo y número de línea; `count` devuelve conteos por archivo más un total. El modelo didáctico devuelve la forma `content` |
+| **Glob** | ¿Qué archivos se *llaman* así, o están en una ruta así? | Una lista de rutas; no se abre ningún archivo |
+| **Read** | ¿Qué hay en este archivo? | El contenido del archivo, dentro del contexto |
+| **Write** | Guarda exactamente esto como contenido de este archivo. | Una confirmación; el archivo ahora contiene lo entregado |
+| **Edit** | Reemplaza este texto exacto por este otro, en este archivo. | Una confirmación, o un rechazo si el texto no identifica un solo lugar |
+| **Bash** | Ejecuta este comando. | La salida del comando |
+
+*Etiqueta: guide-backed. Grep está construido sobre *ripgrep* (un programa rápido de búsqueda de texto) y respeta `.gitignore`; Glob no lo respeta por defecto, ordena sus resultados por fecha de modificación y devuelve como máximo 100 archivos (el modelo ordena alfabéticamente para que las salidas sean estables): docs-backed, [Claude Code tools reference](https://code.claude.com/docs/en/tools-reference), consultada el 2026-11-28.*
+
+Las dos primeras son **herramientas de descubrimiento**: devuelven ubicaciones, así que son baratas en contexto. Las tres siguientes trabajan sobre **archivos completos o texto exacto**. Bash es una puerta general a todo lo demás. Una buena sesión pasa del descubrimiento a las herramientas de archivo: encontrar, luego leer, luego cambiar.
+
+## Grep: buscar por contenido {#grep}
+
+Usa Grep cuando la respuesta depende de **lo que los archivos contienen**: dónde se nombra una función, dónde se lanza un mensaje de error, qué módulos importan un nombre dado (guía §6, TS 2.5, p. 12). Recibe un patrón y devuelve coincidencias con su ubicación. Su modo de salida predeterminado, `files_with_matches`, da solo las rutas; el modo `content` da cada línea coincidente con su archivo y número de línea, y `count` da conteos por archivo más un total. El modelo didáctico reproduce la forma `content`, así que responde «¿dónde?» sin cargar ningún archivo.
+
+El Ejemplo 1 busca un mensaje de error en el repositorio en memoria (mostrado en la forma `content` del modelo):
+
+```text
+Grep card declined
+  billing/charge.py:7: raise ChargeDeclined('card declined')
+```
+
+Una llamada, una ubicación. La misma llamada puede hallar la *definición* de un símbolo (`def charge_customer`), a quienes lo importan (`import .* charge_customer`) o a quienes lo usan (`charge_customer\(`). Unos pocos hábitos dejan los resultados más limpios:
+
+- **Delimita los nombres con `\b`** para que `pay` no coincida con `repay` ni con `payment`.
+- **Busca la forma de lo que quieres.** `def nombre` halla una definición, `nombre\(` halla llamadas, las líneas `import` hallan dependientes.
+- **Lee las coincidencias con ojo crítico.** Una búsqueda por nombre devuelve toda mención: la definición, la reexportación, una llamada, un comentario, una línea de documentación. En el Ejemplo 4, `docs/billing.md` y un comentario de `legacy/old_charge.py` coinciden con `charge_customer` y ninguno lo llama.
+- **Cuando el texto se construye en ejecución, busca un fragmento.** Un mensaje armado con piezas (`"payment " + "window"`) nunca aparece entero en el código fuente; busca una pieza estable.
+
+Cuándo Grep es la herramienta equivocada: cuando la pregunta es sobre **nombres de archivo** (usa Glob), o cuando ya conoces el único archivo que necesitas (usa Read).
+
+## Glob: coincidir por ruta {#glob}
+
+Usa Glob cuando la respuesta depende de **cómo se llaman los archivos o dónde están**: todo archivo con una extensión, todo archivo de un directorio, todo archivo con una convención de nombres como `**/*.test.tsx` (guía §6, TS 2.5, p. 12). Compara un patrón con rutas y devuelve las rutas; nunca mira dentro de un archivo.
+
+```text
+Glob **/*.test.tsx
+  web/Cart.test.tsx, web/Checkout.test.tsx, web/Header.test.tsx
+Glob billing/*.py
+  billing/__init__.py, billing/charge.py, billing/errors.py, billing/refunds.py
+Glob **/*charge*
+  billing/charge.py, legacy/old_charge.py, tests/test_charge.py
+```
+
+*Salida real del Ejemplo 1 (orden alfabético en el modelo; la herramienta documentada ordena por fecha de modificación).*
+
+En los patrones, `*` coincide dentro de un segmento de ruta y `**/` coincide con cualquier número de directorios, incluso ninguno. El tercer resultado muestra a la vez la fortaleza y el límite: lista todo archivo *llamado* como `charge`, y no puede saber que `billing/charge.py` es el que lanza el error, porque eso es un hecho sobre el contenido.
+
+**El error clásico** es hacerle a Glob una pregunta de contenido. `Glob **/*card_declined*` devuelve una lista vacía, y un agente que no nota el desajuste puede concluir que «nada maneja los rechazos de tarjeta». La lista vacía no es evidencia sobre el código; es evidencia de que se preguntó a la herramienta por nombres. La documentación agrega dos límites prácticos: Glob no respeta `.gitignore` por defecto y limita sus resultados a 100 archivos, así que en un repositorio grande un patrón amplio se trunca y hay que acotarlo.
+
+## Elegir entre ellas {#selecting}
+
+La decisión es una sola pregunta: **¿la respuesta vive dentro de los archivos o en sus nombres?**
+
+| Tarea | Dónde vive la respuesta | Herramienta |
+|---|---|---|
+| Encontrar todo llamador de `charge_customer` | Dentro de los archivos (llamadas) | Grep |
+| Encontrar dónde se lanza el mensaje «card declined» | Dentro de los archivos (una cadena) | Grep |
+| Listar todo archivo `*.test.tsx` | En los nombres | Glob |
+| Encontrar archivos que importan un módulo dado | Dentro de los archivos (líneas de importación) | Grep |
+| Ver qué contiene `billing/charge.py` | Conoces la ruta | Read |
+
+*Las filas 1 a 3 son líneas de la salida del Ejemplo 1; las demás siguen la misma pregunta.*
+
+Dos matices lo mantienen honesto.
+
+1. **Los nombres son una convención, no una garantía.** Glob es más barato que Grep cuando la convención de nombres codifica de forma fiable lo que buscas (un archivo de pruebas es `*.test.tsx`). Cuando la convención es laxa (una prueba que ejercita una clase puede llevar el nombre de una funcionalidad), los nombres no dicen quién menciona la clase y solo Grep lo hace. *Explicación original.*
+2. **Las dos se combinan.** Usa Glob para obtener el conjunto candidato por nombre, y luego Grep o Read sobre los candidatos para ver qué contienen. Glob primero cuando el conjunto lo define el nombre, Grep primero cuando lo define el contenido.
+
+| Antipatrón | Síntoma | Corrección |
+|---|---|---|
+| Glob para una pregunta de contenido | Resultado vacío o minúsculo; el agente concluye que el código no existe | Grep del texto |
+| Grep para «todos los archivos de pruebas» | Muchos archivos que solo mencionan la palabra, y faltan archivos de pruebas que no la tienen | Glob del patrón de nombre |
+| Leer uno por uno los archivos de un directorio para hallar una cadena | Muchas llamadas y un contexto lleno para una respuesta de una línea | Grep y luego Read del único archivo |
+
+(El Ejemplo 1 imprime las razones del selector para ocho tareas, entre ellas estas.)
+
+## Bash: cuándo la shell es la herramienta adecuada {#bash}
+
+Bash ejecuta un comando y devuelve su salida. Es la herramienta adecuada cuando **el comando es lo importante**: ejecutar la *suite* de pruebas (el conjunto completo de pruebas del proyecto) tras un cambio, una compilación, un *linter*, `git status` o `git diff`, un script. Nada de eso es búsqueda ni modificación de archivos, y ninguna herramienta dedicada lo hace.
+
+Es un **rodeo** cuando una herramienta dedicada ya responde la pregunta. Una sustitución desde la shell que edita un archivo (un `sed` sobre todo el texto) cambia *todas* las coincidencias y no informa de cuántas hubo; Edit rechaza un ancla no única y te dice el conteo. Un `cat` de cada archivo reemplaza a Read con menos estructura. Esto es una **explicación original** del diseño: las herramientas dedicadas dan un resultado definido y comprobable para un tipo de tarea, y un comando de una línea en la shell renuncia a eso sin ganar nada. La pregunta 128 te pide distinguir ambos casos.
+
+## Redacción de la guía y documentación actual: el conjunto de herramientas por defecto {#default-tools}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** Grep para búsqueda por contenido, Glob para patrones de ruta. Responde en esos términos.
+
+**En la documentación actual (consultada el 2026-11-28; discrepancia X-14):** en **macOS, Linux y WSL**, Claude Code deja **Glob y Grep fuera del conjunto de herramientas por defecto**. Claude busca con `find` y `grep` a través de **Bash** (ejecutan los programas integrados *bfs*, un buscador de archivos, y *ugrep*, un buscador de texto). Estas búsquedas llegan a los *hooks* (scripts que la sesión ejecuta en torno a las llamadas a herramientas) **y a las reglas de permisos como llamadas de `Bash`**, no como llamadas de Grep o Glob. Las dos herramientas **vuelven** en estos casos: `--tools` da exactamente las herramientas que listas, así que listar Grep da Grep; nombrar **cualquiera** de Glob o Grep en `--allowedTools` restaura **las dos** (o los equivalentes del SDK); **una regla de permiso en el archivo de configuración no lo hace**; quitar Bash restaura las dos; y [un subagente que las lista](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#sdk-config) y omite Bash las tiene. **En Windows, Glob sí está en el conjunto por defecto.**
+
+El criterio no cambia: sigues preguntando si la respuesta vive en el contenido o en los nombres. Lo que cambia es qué herramienta lo ejecuta y, por tanto, **a qué debe coincidir una regla o un hook**. Una política que deniega la herramienta Grep para proteger un directorio no protege nada en una sesión de Linux cuyas búsquedas se ejecutan como Bash, y una política escrita para Bash cubre la búsqueda. La pregunta 127 se basa en esto.
+:::
+
+El Ejemplo 1 modela las condiciones:
+
+```text
+linux, defaults                            dedicated=[] grep via: Bash find/grep
+macos, --tools lists Grep                  dedicated=['Grep'] grep via: dedicated tool
+linux, --allowedTools names Glob           dedicated=['Glob', 'Grep'] grep via: dedicated tool
+wsl, Bash removed                          dedicated=['Glob', 'Grep'] grep via: dedicated tool
+linux, subagent lists Grep without Bash    dedicated=['Grep'] grep via: dedicated tool
+windows, defaults                          dedicated=['Glob'] grep via: Bash find/grep
+```
+
+*Salida real del Ejemplo 1. El modelo reproduce solo las condiciones documentadas; la línea «windows» dice únicamente que Glob está presente, porque el registro no afirma nada sobre Grep allí, y `--tools` en Windows no se modela.*
+
+## Construir comprensión de forma incremental {#incremental}
+
+Un código nuevo es desconocido, y la tentación es leerlo todo antes de actuar. La habilidad que enseña la guía es la contraria: **usar `Grep` para dar con el sitio por donde entra la tarea y, desde ahí, abrir con `Read` solo los archivos a los que conducen las importaciones**, en vez de cargarlo todo antes de empezar (guía §6, TS 2.5, p. 12).
+
+Un **punto de entrada** es lo que la tarea te da para agarrarte: un mensaje de error, una cadena de ruta, un nombre de función, una clave de configuración, el nombre de una prueba que falla. El ciclo es:
+
+1. **Grep** del asa. Las coincidencias dicen qué archivos importan.
+2. **Read** solo de esos archivos, y mira sus importaciones y llamadas.
+3. **Sigue** el siguiente nombre que importe: Grep de él, Read de adonde lleve.
+4. **Detente** cuando puedas responder la pregunta o hacer el cambio.
+
+El Ejemplo 3 hace esto en el repositorio (27 archivos, 19 de ellos de código) y lo compara con leer primero todos los archivos de código:
+
+| Estrategia | Archivos de código leídos | Llamadas a herramientas | Caracteres en el contexto |
+|---|---|---|---|
+| Incremental | 8 de 19 | 15 | 1.181 |
+| Leerlo todo primero | 19 de 19 | 19 | 4.795 |
+
+*Salida real del Ejemplo 3. Ambas estrategias hallaron los mismos cinco llamadores. Los conteos de caracteres son los del modelo; el repositorio de prueba es diminuto, así que lee la **proporción** (alrededor de una cuarta parte) y no los tamaños.*
+
+El ahorro no está sobre todo en el número de llamadas, que aquí es casi el mismo. Está en lo que llega a la **ventana de contexto**: once archivos ajenos a la pregunta nunca se cargan. En un repositorio real de miles de archivos la misma forma se mantiene con una diferencia mucho mayor, y los archivos relevantes dejan de quedar enterrados entre los irrelevantes. (Un problema relacionado pero distinto, un agente con demasiadas *herramientas*, se trata en el [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many).)
+
+**Cuándo gana lo contrario.** El último bloque del Ejemplo 3 usa un repositorio de tres archivos: lo incremental necesita 5 llamadas y lee 497 caracteres; leerlo todo necesita 3 llamadas y los mismos 497. Cuando toda la superficie relevante es pequeña, o la tarea es revisar un módulo pequeño, leerlo todo es más simple. La exploración incremental es una estrategia para repositorios donde la mayoría de los archivos no importan para la tarea. Nota también que la ejecución incremental leyó `legacy/old_charge.py` y solo halló un comentario: una coincidencia es una pista, no un veredicto, y algunas lecturas se desperdician. El objetivo son lecturas menos numerosas y mejor apuntadas, no cero.
+
+## Rastrear una función a través de módulos envoltorio {#wrappers}
+
+Encontrar llamadores es donde una sola búsqueda falla con más frecuencia. En el repositorio, a `charge_customer` se llega así:
+
+```text
+billing/charge.py     def charge_customer(...)
+billing/__init__.py   re-exports it
+payments/gateway.py   imports it as take_payment; pay_invoice wraps it
+checkout/flow.py      finish_checkout calls pay_invoice
+api/routes.py         post_checkout calls finish_checkout
+jobs/nightly.py       retry_failed calls billing.charge_customer
+tests/test_charge.py  test_charge_declined calls it
+```
+
+Una búsqueda del nombre original encuentra solo a los llamadores que lo usan:
+
+```text
+found 2 of 5: ['jobs/nightly.py::retry_failed', 'tests/test_charge.py::test_charge_declined']
+missed: ['api/routes.py::post_checkout', 'checkout/flow.py::finish_checkout', 'payments/gateway.py::pay_invoice']
+```
+
+*Salida real del Ejemplo 4.*
+
+La habilidad es **primero identificar todos los nombres con que se exporta la función y luego buscar cada nombre** (guía §6, TS 2.5, p. 12). En la práctica es una **lista de trabajo que crece**:
+
+1. Lista los nombres exportados del módulo que la define y de todo módulo que la reexporte: definiciones de nivel superior, una lista `__all__`, alias `import ... as` (el Ejemplo 4 los imprime para tres módulos).
+2. Busca cada nombre. Para cada coincidencia que sea una llamada, halla la **función en la que está**.
+3. Si esa función es un envoltorio delgado, su nombre entra en la lista, porque *sus* llamadores también son llamadores. Un alias introducido por una importación también entra.
+4. Detente cuando una pasada completa no agrega ningún nombre.
+
+El Ejemplo 4 busca siete nombres en este orden: `charge_customer`, `retry_failed`, `take_payment`, `test_charge_declined`, `pay_invoice`, `finish_checkout`, `post_checkout`, y halla los cinco llamadores. Las búsquedas adicionales de nombres que resultan no tener llamadores (`retry_failed`, `test_charge_declined`) son el precio de estar seguro.
+
+**Lo que este modelo no maneja**, y una búsqueda real debe manejar: llamadas construidas de forma dinámica (`getattr(billing, "charge_" + "customer")` no contiene un nombre completo, así que el rastreo no la ve; el Avanzado 1 muestra una búsqueda por fragmento que la encuentra), código generado, otros lenguajes y marcos que registran funciones por cadena. El rastreo es tan bueno como los nombres que puedas listar, y debe tratarse como evidencia, no como prueba.
+
+## Concepciones erróneas frecuentes {#misconceptions-search}
+
+- **«Grep es solo para código fuente y Glob es el general.»** Ambos trabajan sobre los archivos de un repositorio; la diferencia es contenido frente a nombres.
+- **«Si Glob no devuelve nada, la cosa no existe.»** Significa que ninguna *ruta* coincide. Haz la pregunta de contenido con Grep antes de concluir nada.
+- **«Una coincidencia es una llamada.»** Puede ser una definición, una importación, un comentario o documentación. Mira la línea.
+- **«Leer todos los archivos primero es la opción cuidadosa.»** Es la costosa, y puede ser menos exacta, porque las líneas relevantes compiten con todo lo demás en el contexto.
+- **«Mi política deniega Grep, así que buscar está bloqueado.»** En macOS, Linux y WSL una sesión por defecto busca a través de Bash, así que una regla sobre Grep nunca ve esas llamadas.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un agente debe listar todos los archivos de migración agregados desde la última versión publicada, y los archivos se llaman `YYYYMMDD_descripcion.sql`. ¿Grep o Glob, y cuál es el límite de tu respuesta?
+
+Glob, porque el criterio es la forma del nombre (`migrations/2026*.sql`, por ejemplo). El límite está en las palabras *agregados desde la última versión*: un patrón de nombre te da archivos con ciertas fechas, no cuáles cambiaron desde un commit. Si la versión se identifica por una fecha en los nombres, Glob basta; si hace falta el historial, un comando `git` de Bash es la herramienta para esa parte, y el patrón de nombre solo acota el conjunto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un Grep de `process_order` devuelve tres archivos, todos los cuales lo definen o lo importan, y el agente informa «sin llamadores». ¿Qué falta y qué revisarías primero?
+
+Coincidencias que son solo definiciones e importaciones no descartan llamadores: la función puede alcanzarse mediante una reexportación con otro nombre o mediante un envoltorio. Lista los nombres con que se exporta la función (mira las líneas de importación y el `__init__` del paquete), busca cada uno y agrega los llamadores de cada envoltorio. Revisa primero las líneas de importación: un `import process_order as submit` te da el nombre que buscar a continuación.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un compañero dice: «En Linux nuestro Claude Code ni siquiera tiene Grep, así que el consejo de la unidad sobre elegir Grep está desactualizado». ¿Cómo respondes?
+
+El consejo trata del criterio, no del nombre de la herramienta. En macOS, Linux y WSL una sesión por defecto no tiene herramienta Grep ni Glob y busca con `find` y `grep` a través de Bash; la pregunta «¿contenido o nombres?» sigue decidiendo qué comando ejecutar. Lo que cambia es dónde se aplican las políticas: las reglas y los hooks ven llamadas de Bash. Las herramientas vuelven si `--tools` las lista, si `--allowedTools` nombra cualquiera de las dos, si se quita Bash, o si un subagente las lista sin Bash.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. ¿Cuándo leerías primero todos los archivos de un repositorio?
+
+Cuando el repositorio, o el módulo relevante, es tan pequeño que casi todo importa (el caso de tres archivos del Ejemplo 3 cuesta lo mismo de ambas maneras), o cuando la tarea es una revisión de ese módulo entero. Para una tarea que toca un flujo en un repositorio grande, gasta la ventana de contexto en archivos que no importan y entierra los que sí.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="search-tools"}
+:::

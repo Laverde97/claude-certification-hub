@@ -1,0 +1,98 @@
+---
+title: "1 · Sesiones con nombre, reanudación y bifurcaciones"
+subtitle: "TS 1.7 · Volver a encontrar la conversación correcta, saber qué se recupera y ramificar desde un análisis compartido"
+description: "Cómo poner nombre a las sesiones, reanudarlas por nombre o ID en la CLI y en el SDK, qué restaura la reanudación y qué no, y cómo bifurcar una sesión para comparar dos enfoques."
+body-classes: cch-unit
+---
+
+## Sesiones con nombre {#named-sessions}
+
+Una **sesión** es una conversación guardada: los mensajes, las llamadas a herramientas y sus resultados. Ponle nombre a una investigación cuando la empieces, para poder volver a esa conversación y no a «la de la semana pasada».
+
+En la CLI de Claude Code:
+
+| Tarea | Cómo |
+|---|---|
+| Ponerle nombre a una sesión al iniciarla | `claude -n auth-ttl-investigation` (o `--name`) |
+| Nombrar o renombrar una sesión que ya está en marcha | `/rename` |
+| Reanudar una sesión concreta | `claude --resume auth-ttl-investigation`, por nombre o por ID de sesión |
+| Continuar la conversación más reciente del directorio actual | `claude --continue` (o `-c`) |
+
+Dos detalles importan. `--continue` elige la conversación **más reciente** del directorio, sea cual sea; si ayer en la tarde trabajaste en otra cosa, esa es la equivocada. Un nombre es deliberado: `--resume <name>` va a la investigación que querías. Y si un nombre es ambiguo, la CLI abre un selector en lugar de adivinar.
+
+::: {.callout-warning}
+## En el SDK, reanudar usa un ID, no un nombre
+
+Reanudar **por nombre** es una función de la CLI; no está documentada para el Agent SDK. En el SDK, `resume` recibe un **ID** de sesión, que se lee de `session_id` en el mensaje de resultado de la ejecución anterior. Por lo tanto, una aplicación que quiera investigaciones con nombre mantiene su propia tabla de nombre a ID (como estado de la aplicación) y pasa el ID a `resume`. `continue_conversation` es el equivalente en el SDK de `--continue`.
+:::
+
+El modelo didáctico de esta unidad hace exactamente eso: `NamedSessionStore` mantiene un diccionario `names` sobre el almacén de sesiones del TS 1.3. Un nombre conocido reanuda la misma sesión; un nombre desconocido lanza un error que lista los nombres conocidos, de modo que un error de escritura falla de forma visible y nunca inicia una sesión sin relación. El Ejemplo 1 lo ejecuta; el código está en [Implementación en Python](03-implementation.qmd#ex1).
+
+## Qué restaura la reanudación {#what-resume-restores}
+
+Reanudar carga el **historial de la conversación**: los mensajes, las llamadas a herramientas y los resultados de herramienta. Tras una compactación, carga el resumen más los mensajes posteriores. Por lo tanto, el modelo continúa con lo que había aprendido: los archivos que leyó, los hallazgos que anotó.
+
+Lo que **no** se recupera:
+
+- **Las opciones de lanzamiento.** Opciones como `--mcp-config`, `--add-dir` y `--allowedTools` no se restauran desde la sesión; vuelve a pasarlas al reanudar.
+- **El sistema de archivos.** Las sesiones conservan la conversación, no el sistema de archivos. Los archivos son lo que son hoy, y el historial dice cómo eran cuando la sesión los leyó.
+
+El segundo punto es el tema de la página siguiente: el historial es un registro del pasado, y el código puede haber cambiado. La sesión que se reanuda sabe lo que leyó, no lo que leería ahora.
+
+::: {.callout-note}
+## El código de esta unidad es un modelo didáctico
+
+`sessions.py` es un pequeño modelo sin conexión cuyas formas reflejan las ideas de esta unidad; **no es Claude Code ni el Agent SDK**. Extiende el `SessionStore` del TS 1.3 con nombres, hashes del contenido y las tres estrategias de continuación. Muestra estructura, no cómo se comporta una sesión real.
+:::
+
+## Bifurcación: un uso a nivel de sesión {#forking}
+
+Una **bifurcación (fork)** crea una sesión nueva a partir de una existente, con el mismo historial hasta ese punto y un futuro independiente. La mecánica (qué copia una bifurcación, en qué se diferencia de un subagente nuevo) se explica en [TS 1.3, Bifurcaciones](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#forks) y [Bifurcación, subagente nuevo o la misma sesión](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#fork-or-fresh); no se repite aquí.
+
+A nivel de sesión, la bifurcación es una herramienta para **enfoques divergentes a partir de una base compartida**. El caso típico: pasaste una hora analizando un servicio y ahora quieres comparar dos estrategias de pruebas, por ejemplo pruebas de contrato contra un simulador del proveedor de pagos y pruebas de integración contra un entorno de pruebas (sandbox). Reanudar dos veces la misma sesión mezclaría las dos líneas de trabajo en un solo historial. Una bifurcación por enfoque no lo hace:
+
+- el análisis se hace una sola vez, y ambas ramas parten de él;
+- cada rama acumula solo su propio razonamiento y sus propios resultados, así que no se contaminan entre sí;
+- comparas los resultados al final.
+
+Cómo bifurcar: en la CLI, `--fork-session` junto con `--resume` o `--continue` crea un ID de sesión nuevo, y `/branch` ramifica desde dentro de una conversación y deja intacta la original. En el SDK, `fork_session` con `resume` bifurca a un ID de sesión nuevo en lugar de continuar la original. El Ejemplo 1 muestra el equivalente en el modelo didáctico: la bifurcación tiene su propio identificador y los mismos cinco mensajes.
+
+::: {.callout-note}
+## Más allá de la guía
+
+La documentación afirma de forma explícita que la original queda intacta con `/branch`. Con `--fork-session` solo, toma el ID de sesión nuevo como la señal de que estás en una rama y sigue trabajando allí, en lugar de depender de cómo se comporte la original.
+:::
+
+## Ideas equivocadas frecuentes {#misconceptions}
+
+- **«Reanudar restaura mis opciones y permisos.»** Restaura la conversación. Vuelve a pasar `--mcp-config`, `--add-dir` y `--allowedTools`.
+- **«Reanudar le da a la sesión el estado actual del código.»** Le da el historial. Los resultados de herramienta que contiene describen los archivos como eran.
+- **"`--continue` reanuda mi investigación."** Reanuda la conversación más reciente del directorio, que puede ser otra. Usa un nombre.
+- **«El SDK puede reanudar por nombre.»** No según la documentación: recibe un ID de sesión.
+- **«Para comparar dos enfoques, se reanuda dos veces.»** Ambas líneas compartirían un solo historial. Bifurca una vez por enfoque.
+- **«Una bifurcación es una copia de seguridad del código.»** Copia la conversación, no los archivos.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Qué diferencia hay entre `claude --resume auth-ttl-investigation` y `claude --continue`?
+
+El primero va a la sesión con nombre que elegiste. `--continue` carga la conversación más reciente del directorio actual, que puede ser otra distinta.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Al reanudar, falta el servidor MCP que usaste ayer. ¿Por qué?
+
+Reanudar restaura los mensajes, las llamadas a herramientas y los resultados, no las opciones de lanzamiento como `--mcp-config`. Vuelve a pasar la opción.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Quieres comparar dos estrategias de pruebas a partir de un análisis largo. ¿Qué haces y por qué?
+
+Bifurca la sesión analizada una vez por estrategia (`--fork-session` con `--resume`, o `fork_session` en el SDK). Ambas ramas parten de la misma base y mantienen historiales independientes; reanudar dos veces la misma sesión los mezclaría.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="sessions"}
+:::

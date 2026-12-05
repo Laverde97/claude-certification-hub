@@ -1,0 +1,226 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 3.2 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, eleven original practice questions, flashcards, glossary, mastery checklist and references for TS 3.2."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Where does it live? {#ex-basic-1}
+
+For each workflow, say where the file goes and who receives it. Use the guide's locations and name the documented form where it differs.
+
+1. A `/deploy-notes` prompt that every engineer should have after cloning.
+2. Your own standup-notes workflow.
+3. A security baseline that the whole organisation must apply.
+4. A linter that a plugin ships for many repositories.
+5. A review recipe you would like the team to adopt, which they have not yet seen.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Project**: `.claude/commands/deploy-notes.md` (or a skill in `.claude/skills/`), committed. Version control delivers it to every clone. This is the guide's S1.
+2. **Personal**: for the exam, `~/.claude/commands/` (user-scoped); in the documentation, a skill in `~/.claude/skills/`, which is the documented form (X-02, pending for the commands directory). Only you receive it.
+3. **Enterprise** location: it applies to everyone and **outranks** personal and project skills of the same name.
+4. **Plugin**: its skills are namespaced, so they do not collide with local names.
+5. Keep it **personal** until the team agrees, then **propose it through a pull request** into `.claude/skills/`. A committed skill is a team decision.
+
+Example 1 prints, for each name, whether the winning file is in the team repository.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Skill or CLAUDE.md? {#ex-basic-2}
+
+Choose where each instruction goes and say what it costs in context.
+
+1. "Never log customer card data."
+2. A twenty-step procedure for cutting a release, run once a month.
+3. "Write documentation in British English."
+4. A checklist for reviewing a database migration, used on migration pull requests, with the standing rule that migrations must be reversible.
+5. "I prefer to see the plan before any edit", for you only.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **CLAUDE.md** (or a rules file): a universal standard that must be there in every session. If it must be *enforced*, add a permission rule or a hook.
+2. **A skill**: a task-specific workflow, and only its description is in context until someone runs it.
+3. **CLAUDE.md**: a universal standard.
+4. **Both, split**: the one-line rule "migrations must be reversible" in CLAUDE.md, and the checklist as a skill. This is the `migrations` case of Example 4.
+5. **Your user-level CLAUDE.md** (a personal standard): it follows you everywhere and the team did not ask for it. It is not a workflow, so it is not a skill.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Predict which file answers {#ex-int-1}
+
+Use the world of Example 1. For each name, say which file answers and what it shadows: `/review`, `/security-baseline`, `/fix-issue`, `/deploy-notes`, `/standup`.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- `/review`: the **personal** skill answers, and the project skill is shadowed. It is not in the team repository.
+- `/security-baseline`: the **enterprise** skill answers, and the project skill is shadowed.
+- `/fix-issue`: the **project skill** answers, and the older command file with the same name is shadowed.
+- `/deploy-notes`: the **project command file**, because no skill uses the name. The older format keeps working.
+- `/standup`: **ambiguous**. A project command and a personal command share the name, no source says which wins, and the personal one is only the guide's statement. Rename one.
+
+The unit's tests assert this table. Example 1 prints it.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Write the frontmatter {#ex-int-2}
+
+A skill `changelog-entry` drafts a changelog entry for one merged pull request. Developers must be told to give the pull request number. The skill reads and searches files and edits `CHANGELOG.md`, and those three tools should run without prompts. The security lead says it must **never** run `Bash`. Write the frontmatter and the first line of the body, and say what the guide and the documentation each say about the tools.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```text
+---
+description: Draft a changelog entry for one merged pull request
+argument-hint: [pr-number]
+allowed-tools: Read, Grep, Edit
+disallowed-tools: Bash
+---
+Draft a changelog entry for pull request $ARGUMENTS and add it to CHANGELOG.md.
+```
+
+- `description` keeps the skill findable; `argument-hint` tells the developer to give a number; `$ARGUMENTS` puts it in the body. The hint and the placeholder agree, so the lint has nothing to say about them.
+- **Guide:** `allowed-tools` limits the tools while the skill runs, so for the exam the three names are the expected answer.
+- **Documentation (X-17, confirmed verbatim):** `allowed-tools` only **pre-approves** `Read`, `Grep` and `Edit`. It does not block `Bash`. The line `disallowed-tools: Bash` (or a permission rule) is what makes the lead's requirement true while the skill is active; `disallowed-tools` clears at the next message, so a permission rule is what holds in every turn.
+
+The unit's tests check that this frontmatter lints clean and that `Bash` is denied in the documented reading.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Fork or not? {#ex-int-3}
+
+Decide for each skill, and say what you pass to a forked one.
+
+1. A dependency audit that reads three hundred lockfile entries and reports risks.
+2. "Continue the refactor we agreed on above and update the tests."
+3. A brainstorm of eight module layouts that must respect the constraints the team agreed earlier in the conversation.
+4. A fifteen-word skill that turns the staged diff into a commit message.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Fork.** Verbose output, and you only need the conclusion. Ask the body for a short report. The work is not cheaper; the main conversation stays small.
+2. **Do not fork.** The body depends on the conversation, which a forked subagent does not receive. Example 3 flags exactly this.
+3. **Fork, and pass the constraints** as arguments or write them into the body. It is exploratory, so the trail should not stay in the session, and the subagent knows only what it is given.
+4. **Do not fork.** It is tiny, you want to see the result, and a second context buys nothing.
+
+The check for any fork: *does the body, with its arguments, contain everything the work needs?*
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-3"}
+:::
+
+### Intermediate 4 — A personal variant {#ex-int-4}
+
+You want a stricter version of the team's `/review`, and a relaxed version of the organisation's `security-baseline` for your own experiments. Say what you name each, what happens, and what you do about the second.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- **Stricter review:** create `~/.claude/skills/review-strict/SKILL.md` (a different name). Both skills exist, the team's keeps updating, and teammates are unaffected. If it is good, propose it to the team by pull request. With the same name `review` it would **shadow** the team's for you only, and you would silently stop getting its updates.
+- **Relaxed baseline:** a personal skill named `security-baseline` **never runs**, because an enterprise skill with the same name wins. A variant under another name would run, but it would not replace the mandatory baseline, and trimming a mandatory baseline is not a personal decision: raise the slow step with its owners.
+
+Example 4 prints both verdicts and suggests `review-mine` as a name.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-int-4"}
+:::
+
+### Advanced 1 — Repair a team's setup {#ex-adv-1}
+
+A team reports five symptoms: (1) Ana's `/review` gives different output from Ben's, and Ana has a `review` folder in her personal skills; (2) edits to `.claude/commands/fix-issue.md` change nothing, and there is also `.claude/skills/fix-issue/`; (3) `/audit-codebase` floods the session; (4) the security lead wants the audit to never write files, and the author wrote `allowed-tools: Read, Grep`; (5) the 25-step release procedure sits in the root CLAUDE.md. Give the diagnosis, the order of the fixes and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) A same-named personal skill shadows the project one for Ana. (2) A skill beats a command file of the same name, so the command file is dead text. (3) The verbose skill runs in the main conversation. (4) `allowed-tools` pre-approves the listed tools in the documentation and does not block `Write`; the guide's wording reads it as a limit. (5) A workflow loaded in every session.
+
+**Order.** Start with **(4)**, the only item about something that must *not* happen: add `disallowed-tools: Write, Edit` (or a permission rule) so the guarantee does not rest on an unlisted tool. Then **(1)**: rename Ana's skill (`review-mine`) so she runs the team's version and her own on purpose. Then **(2)**: delete the old command file. Then **(3)**: add `context: fork` and ask the body for a short report; check first that the body does not refer to the conversation. Last, **(5)**: move the procedure into a skill and leave a one-line rule behind.
+
+**Verification.** The registry shows `review` answered by the project skill for Ana and no shadowed file for `fix-issue`; the lint passes; a run of the audit adds only the report to the main conversation; a permission check shows `Write` denied; the root CLAUDE.md is back under the size target and the procedure's description is the only part always in context. Remember that all of this only improves the odds for anything that is guidance: what must never happen belongs to permission rules or hooks.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.2" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a skill registry and a configuration doctor {#integrative}
+
+Build a small module, reusing the ideas of `registry.py`, `frontmatter.py`, `fork.py` and `chooser.py`:
+
+1. Create a **synthetic world** as a dictionary of path to text: project skills and commands, personal skills, an enterprise skill and a plugin skill, with at least two name collisions.
+2. Implement a **registry** that classifies each path, resolves every name with the documented order (enterprise, personal, project; a skill beats a command file; plugin skills namespaced), reports a clash between two commands as ambiguous and says whether the winner is in the team repository.
+3. Write a **frontmatter parser and validator** that lints misspelt fields, an `agent` with no fork, a hint with no placeholder and a placeholder with no hint, and a body that refers to the conversation in a forked skill.
+4. Implement **argument substitution** for `$ARGUMENTS` and `$0`, and an invocation that shows the hint when arguments are missing. Write down which part is a teaching choice.
+5. Implement a **tool decision** with the guide's reading and the documented reading side by side, plus `disallowed-tools` and a deny rule.
+6. Write a **fork simulator** that prints the main context with and without a fork, the subagent's context, and a warning when the body needs the conversation. Make clear in the output that the work is the same.
+7. Write a **chooser** between a skill and CLAUDE.md and a **personal-variant check** that spots a same-named shadow and an enterprise name that can never run.
+8. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-3.2"}
+:::
+
+## Practice questions {#practice-questions}
+
+Eleven original questions on TS 3.2 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-3.2"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.2"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.2" data-unit="ts-3.2"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 3.2 when you can, without notes:
+
+- say where project and personal commands and skills live, who receives each, and that the guide's user-level commands directory is not mentioned in the current documentation pages;
+- explain the merge of commands into skills, that a skill beats a command file of the same name, and the order enterprise, personal, project;
+- read the frontmatter fields the guide names and explain `description`, `context`, `agent`, `allowed-tools`, `disallowed-tools` and `argument-hint`;
+- give the guide's answer for `allowed-tools` and the documented one, and name what really restricts a tool;
+- use `argument-hint` and `$ARGUMENTS` together, and say that the documentation describes the hint as an autocomplete aid;
+- decide when `context: fork` helps and when it hurts, and say that it protects the main context without reducing the work;
+- choose between a skill and CLAUDE.md, between team and personal placement, and name a personal variant so that it does not shadow the team's skill;
+- recognise the anti-patterns and failure symptoms and give the fix and the first check for each.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.2, p. 13 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-29 |
+| [Claude Code: skills](https://code.claude.com/docs/en/skills) | Official documentation | The merge of commands into skills, locations and precedence, the frontmatter fields, `allowed-tools` as pre-approval, `context: fork` and `agent`, `argument-hint` and the placeholders, descriptions in context and bodies on use (X-02, X-17; the `allowed-tools` semantics verbatim, other frontmatter details from a summary of the page) | 2026-11-29 |
+| [TS 3.1 unit](../ts-3-1-claude-md/01-hierarchy.qmd) | This hub | Sharing follows the location of a file; what is always in context | 2026-11-29 |
+| [TS 1.3 unit](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#allowed-tools) | This hub | The SDK's `allowed_tools` as pre-approval (X-11) and what a subagent receives | 2026-11-29 |
+| [TS 2.3 unit](../../02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.qmd) | This hub | Per-role tool restriction versus pre-approval | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The merge of commands into skills, the precedence between levels, the frontmatter fields, the meaning of `allowed-tools`, `context: fork`, `agent` and `argument-hint` are **docs-backed** and are labelled as differences from the guide's wording where they differ. The judgement on team versus personal placement, forking, skill versus CLAUDE.md, anti-patterns and symptoms is an original explanation; the registry, the validator, the fork simulator, the chooser and every count in the code are teaching models.
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="practice"}
+:::

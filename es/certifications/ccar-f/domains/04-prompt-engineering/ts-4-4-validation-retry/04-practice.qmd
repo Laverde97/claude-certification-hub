@@ -1,0 +1,165 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 4.4 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, doce preguntas originales de práctica, tarjetas, glosario, lista de dominio y referencias del TS 4.4."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos que se usan abajo: un *error de validación* nombra un campo, lo que se encontró y lo que se esperaba; un *seguimiento* es una petición nueva que se hace después de una comprobación fallida.
+
+### Básico 1 — ¿Reintentar o no? {#ex-basic-1}
+
+Un extractor de solicitudes de viáticos recibe solo el formulario de la solicitud. Fallan cuatro registros: (a) `trip_date` es `6/12/26` donde se exige ISO, y el formulario dice que usa día/mes/año; (b) `cost_centre` es *null*, y los centros de costo se guardan en el sistema de personal; (c) el nombre del hotel está en `city`; (d) el formulario imprime un total de 80 y dos líneas de 40 y 30, extraídas con exactitud. ¿Cuáles reintentas?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Reintenta (a) y (c): el formulario tiene lo necesario, y el error puede nombrar el campo y la regla. No reintentes (b): obtén el centro de costo del sistema de personal, en el código si es una consulta. No reintentes (d): la extracción es fiel y el formulario no concuerda consigo mismo; conserva los dos valores, marca el conflicto y envíalo a revisión. En producción el código no puede saber que una extracción es fiel, así que un bucle permitiría un reintento informado ante una suma que falla, salvo que `conflict_detected` esté activado; aquí el enunciado te dice que es fiel.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Escribe el seguimiento {#ex-basic-2}
+
+Un manifiesto de carga imprime `Net 410 kg` y `Gross 455 kg`. La extracción devolvió `net_weight_kg: 455` y `gross_weight_kg: 410`, y falló la comprobación «el bruto no es menor que el neto». Escribe el seguimiento.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Incluye el texto del manifiesto, el objeto fallido tal como volvió y un error como: «`gross_weight_kg` es 410 y `net_weight_kg` es 455; el bruto no puede ser menor que el neto. Toma cada campo de su etiqueta impresa; no calcules ni ajustes valores». El mensaje informa la observación y la regla sin dictar los dos números. Ejecuta las mismas comprobaciones sobre la respuesta y agrega, si puedes, una de que cada valor coincide con su etiqueta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — ¿Qué capa lo atrapa? {#ex-int-1}
+
+Un extractor de anuncios inmobiliarios usa una herramienta estricta. Clasifica: (a) `bedrooms` devuelto como la palabra «three» donde el esquema dice entero; (b) el área construida escrita en `price`; (c) `rooms_total` menor que `bedrooms`; (d) la respuesta se detiene en `max_tokens`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Un error de esquema que el esquema estricto está para impedir; conserva de todos modos la comprobación de tipo (ver X-21). (b) Semántico, ubicación equivocada: los dos son números, así que usa un rango plausible y descripciones de campo. (c) Semántico, una relación entre valores: compruébalo en el código. (d) Ni un error semántico ni uno que cubra la garantía del esquema: lee `stop_reason` y trata la salida como inservible; el remedio es un límite de salida mayor o una tarea más pequeña, no retroalimentación sobre campos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Presupuesta el bucle {#ex-int-2}
+
+Supón, como escenario de planeación, que se extraen una vez 500 documentos y fallan 60. De esos, 15 no tienen el valor en la fuente, 40 pasarían en el segundo intento y 5 no pasan nunca. Con un tope de tres intentos, ¿cuántas llamadas hace una política ciega y cuántas una que reconoce los 15? ¿Qué supuesto hace optimista la segunda cifra?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Ciega: 500 primeros intentos, 60 segundos intentos y luego 20 terceros intentos (15 más 5): 580. Clasificada: 500, 45 segundos intentos y 5 terceros intentos: 550. El supuesto optimista es que el código identifica los 15 con exactitud y sin una llamada. Una regla real reintentará algunos registros sin esperanza y rechazará algunos recuperables. Además, las llamadas no son el costo principal si un bucle ciego deja pasar valores inventados.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Lee una tabla de descartes {#ex-int-3}
+
+Hallazgos emitidos y descartados: `missing-timeout` 40 y 6; `log-inside-loop` 30 y 24; `secret-like-literal` 12 y 9; `magic-number` 4 y 4. ¿Qué haces con cada uno?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+`missing-timeout`: conservarlo. `log-inside-loop`: leer una muestra de los descartes; si comparten un rasgo, como registros de nivel de depuración, escribirlo en el criterio. `secret-like-literal`: muestrearlo primero y no suprimirlo, porque pasar por alto un secreto real es costoso; estrecharlo, por ejemplo para excluir marcadores de posición evidentes, y comprobar los casos reales conocidos. `magic-number`: todos descartados pero son solo cuatro, así que reunir más o leer los cuatro; no concluir una tasa.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Diseña un informe de gastos que se comprueba solo {#ex-adv-1}
+
+Los informes de gastos imprimen un total reclamado, listan conceptos y a veces declaran dos fechas distintas de fin del viaje. Diseña los campos, las comprobaciones en el código y la derivación.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Campos:** los conceptos; `stated_total` copiado del informe; `calculated_total`; `conflict_detected` con una cadena `conflict_detail` que cite las dos versiones; una fecha de fin que admita nulos. **Comprobaciones:** recalcular la suma y compararla con los dos totales; analizar las fechas; exigir un detalle cuando la marca es verdadera. **Derivación:** un desliz aritmético del modelo lo sobrescribe el código o se reintenta; una suma inferior o superior al total declarado sin marca merece un reintento informado, por si se omitió una línea; si persiste, o si la marca es verdadera, revisión. Nunca escribas el total calculado sobre el declarado. Agrega una comprobación independiente para reclamos grandes, ya que las malas lecturas coherentes pasan.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — El bucle que tiene demasiado éxito {#ex-adv-2}
+
+Después de que un equipo agregó «reintentar hasta que sea válido, sin tope» a un *pipeline* (cadena de procesamiento) de formularios de proveedores, la aceptación pasó a ser total. Luego Compras encontró identificadores tributarios que no son de ningún proveedor. El identificador es obligatorio y algunos formularios no lo imprimen. Diagnostica y corrige.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El mensaje de error exigía un valor, el esquema no admitía la ausencia y el bucle solo se detendría con éxito, así que la salida era un valor inventado con la forma correcta. Corrección: hacer que el identificador admita nulos; no reintentar cuando el formulario no lo tiene; obtenerlo del registro de proveedores; limitar los intentos; registrar por qué salió cada registro. Luego volver a comprobar contra sus formularios los registros ya aceptados tras un reintento, porque no se pueden dar por correctos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.4" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un bucle de validación {#integrative}
+
+Amplía o reconstruye el modelo didáctico para un tipo de documento tuyo:
+
+1. Escribe **al menos cuatro comprobaciones** que devuelvan campo, hallazgo y expectativa.
+2. Construye un seguimiento con el documento, la extracción fallida y los errores.
+3. Clasifica los fallos, limita los intentos y deriva lo que quede con su razón. Siembra un valor ausente y una contradicción.
+4. Agrega valores calculados y declarados con una marca de conflicto, y recalcula en el código.
+5. Agrega `detected_pattern` a un conjunto de hallazgos de revisión, agrupa las decisiones y escribe qué cambiarías y qué muestrearías primero.
+6. Escribe pruebas sin conexión e indica qué resultados dependen de tu simulador.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-4.4"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 4.4 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor está mal. Usa **Ver en inglés** para la versión original.
+
+::: {data-cch="practice-set" data-ts="ts-4.4"}
+El conjunto de práctica interactivo requiere JavaScript.
+:::
+
+## Tarjetas {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.4"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.4" data-unit="ts-4.4"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Dominas el TS 4.4 cuando puedes, sin apuntes:
+
+- nombrar las tres partes de un seguimiento y la función de cada una;
+- decir qué fallos puede corregir otro intento y a dónde van los demás;
+- separar los errores de sintaxis de esquema de los errores semánticos;
+- diseñar totales calculado y declarado con una marca de conflicto, y decir su límite;
+- registrar `detected_pattern` y leer los descartes sin concluir de más;
+- reconocer un bucle que aprueba registros cambiando los datos.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.4, p. 18 | Guía oficial del examen | Conocimiento K1–K4, habilidades S1–S4 | 2026-12-04 |
+| [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) | Documentación oficial | `strict: true` y la garantía (X-21) | 2026-12-04 |
+| [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | Documentación oficial | Salvedad sobre negativas y `max_tokens` | 2026-12-04 |
+| [TS 4.3](../ts-4-3-structured-output/index.qmd) | Este hub | Esquemas, campos que admiten nulos, sintaxis frente a semántica | 2026-12-04 |
+| [TS 4.1](../ts-4-1-explicit-criteria/index.qmd) | Este hub | Falsos positivos y confianza | 2026-12-04 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Las condiciones de la garantía del esquema están *respaldadas por la documentación* (X-21). El simulador, los documentos, los hallazgos y todas las cifras son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="practice"}
+:::

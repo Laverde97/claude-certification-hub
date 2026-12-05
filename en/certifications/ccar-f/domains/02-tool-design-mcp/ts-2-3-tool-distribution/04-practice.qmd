@@ -1,0 +1,209 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 2.3 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 2.3."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Audit a manifest {#ex-basic-1}
+
+A research system gives its **synthesis agent** these tools: `merge_findings`, `write_report`, `web_search`, `run_shell` and `verify_fact`. `verify_fact` checks one claim against a curated store and was declared cross-role for synthesis. List every problem you see, and give the manifest you would use.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- `web_search` is **out of role**: it belongs to the search agent, and the synthesis agent has a plausible reason to use it (a claim with no source). Remove it.
+- `run_shell` is **generic and out of role**: it accepts any command, and nothing in synthesis needs it. Remove it.
+- `verify_fact` is fine: it is declared cross-role for synthesis, narrow, and serves a frequent need.
+- The remaining set is also missing `format_citation`, if the report cites sources. That is not an audit finding; it is a check that the manifest still covers the role.
+
+Manifest: `merge_findings`, `format_citation`, `write_report`, `verify_fact`. Four tools, one declared cross-role. Anything the agent then lacks, it asks the coordinator for.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Match tool_choice to the requirement {#ex-basic-2}
+
+For each step, choose `auto`, `any`, a forced tool or `none`, and say why.
+
+1. The assistant's turn after a lookup has returned the order status: it must tell the customer.
+2. A step that must turn a free-text complaint into a structured ticket; three creation tools exist, one per ticket type.
+3. A step that must call `extract_metadata`, with its arguments read from the user's message, before anything else.
+4. An open conversation in which the customer may greet, ask questions or request actions.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **`auto`**, or `none` if the application will not accept another tool call. The answer is text; requiring a tool would make the model call one instead of answering.
+2. **`any`**. A tool call is required (the output is parsed), and which of the three depends on the complaint. Forcing one would misfile the other types.
+3. **Forced** (`{"type": "tool", "name": "extract_metadata"}`). One tool must run and its arguments come from the model's reading of the message. If the arguments were already known to the application, calling the tool in code would do.
+4. **`auto`**. Any other setting removes the text reply from turns that need one.
+
+For 2 and 3, check the current documentation's restrictions on `any` and forced choices before using them on a production model (page 2).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Constrain a generic tool {#ex-int-1}
+
+An agent that summarises customer contracts has `read_file(path)`, which opens any path on the server. Design a replacement `load_contract` with its validation rules, its refusal payload, and the tests you would write. State one thing the replacement can no longer do and where that need goes.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Rules** (all in code): the argument is a contract **id** (`CTR-` plus digits), not a path; the id is looked up in the contract store, so no path is ever built from the input; the caller's access to that contract is checked; the file type is a contract format.
+
+**Refusal payload**, using the TS 2.2 shape:
+
+```json
+{"isError": true, "errorCategory": "validation", "isRetryable": false,
+ "description": "'../../etc/hosts' is not a contract id",
+ "hint": "contract ids look like CTR-10234"}
+```
+
+An id that is well formed but belongs to another customer is a **permission** error, a different payload.
+
+**Tests**: one per rejected shape (a path, a traversal, an id with a wrong prefix, an id of another customer) asserting the category and `isRetryable`; one accepted id; and a test that the tool never receives anything that looks like a path.
+
+**What it can no longer do:** read arbitrary files, such as a log or a configuration file. That need does not vanish; it goes to the role that owns it, through the coordinator, and not into a wider `load_contract`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Scope a cross-role tool {#ex-int-2}
+
+In an incident-response system, the **report-writing agent** often needs the current status of a single service (healthy, degraded, down) and sometimes needs a root-cause investigation across several systems. Design the cross-role tool, say what it must not be able to do, and describe the handoff for the investigation.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Tool:** `get_service_status(service_id)`, read-only, one service per call, from the status store. It returns the status, the time of the last check and the source.
+
+**It must not:** query logs, run diagnostics, take several services in one call, or call other systems. If it could, it would be the investigator's toolkit under another name.
+
+**Declare it** as cross-role for the report-writing agent, with the audit's limit of one cross-role tool for that role.
+
+**Handoff for an investigation** (to the coordinator): the service ids, what the report needs to say ("why did checkout degrade at 14:05?"), what the agent already has (the status values), and why the simple path is not enough ("needs a correlation across systems"). The coordinator delegates to the investigation role and returns the finding.
+
+Frequency is the justification. If the writer needs status in nearly every run, the narrow tool pays off; if only a few, the coordinator route alone is simpler.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Plan the turns of a forced first step {#ex-int-3}
+
+An intake agent must call `classify_request` first (its argument comes from the user's message), after which it may call `create_ticket` or `answer_from_kb`, and then it replies in text. Write the `tool_choice` of each request, say what the application does between requests, and name two things that would break the plan.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+| Request | `tool_choice` | Why |
+|---|---|---|
+| 1 | `{"type": "tool", "name": "classify_request"}` | The order must hold and the argument comes from the message |
+| (application) | runs the tool, appends the `tool_result` | The forced response ends with the tool call |
+| 2 | `{"type": "auto"}`, with `create_ticket` and `answer_from_kb` offered | The model decides which follows, using the classification |
+| (application) | runs the chosen tool, appends the result | |
+| 3 | `{"type": "auto"}` (or `none`) | The model writes the reply |
+
+**What would break it:** forcing `classify_request` again on request 2 (the loop never moves on), and running the pipeline on a model or with manual thinking where the documentation says forced choices fail (the first request would return an error, so a fallback to application code is needed). A third: not appending the `tool_result` before request 2.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Redesign an overloaded agent {#ex-adv-1}
+
+A "research assistant" agent has 16 tools: web search, page fetch, shell, three document readers, two table tools, an entity enricher, a fact checker, a citation formatter, a report writer, a merge tool, a calendar tool, an email tool and a spreadsheet tool. Traces show: it sends emails the user did not ask for; the page-fetch tool is used on internal addresses; the same task goes through different readers on different runs. Redesign it, say what you would measure to show the redesign helped, and name one thing your redesign makes worse.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Split by role**, with a coordinator: search (web search, constrained document loader), document (readers merged behind one constrained loader, table tool, enricher), synthesis (merge, citation, writer, scoped fact check), and a separate, **approval-gated** actions role for email, calendar and spreadsheet writes.
+
+**Fixes by symptom:**
+
+- Unrequested emails: the email tool leaves the research agents entirely and sits behind the actions role. Preventing it is structural; a prompt line is not.
+- Internal addresses: replace page fetch with a constrained loader (approved hosts, document types, https only) with structured refusals.
+- Inconsistent readers: three readers for the same job are an overlap problem (TS 2.1). Merge or rename and describe them by input type, and keep one per role.
+
+**Measure:** on a fixed set of tasks, count out-of-role calls and wrong-reader runs before and after, and compare the number of handoffs. Do not quote a rate from an illustrative curve.
+
+**What gets worse:** coordination. More agents mean more handoffs, more context passing and a coordinator that can be wrong about routing. The redesign is right if the reliability gain outweighs that; a very small system might not split.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a role-scoped multi-agent toolset {#integrative}
+
+Build a small module, reusing the ideas of `catalog.py`, `choice.py` and `pipeline.py`:
+
+1. Choose a **multi-agent workflow** you know (research, support, code review). Name its roles and give each tool a **home role**.
+2. Write the **role manifests** and an `audit` that reports out-of-role tools, generic tools, undeclared cross-role tools and oversized manifests. Show that your manifests pass it and an "everything for everyone" manifest does not.
+3. Write a **selection mock** with scripted preferences, and run the same tasks with scoped and unscoped manifests. If you print a curve of assumed error against tool count, **label it as an assumption**.
+4. Replace one generic tool with a **constrained** one: validate the input, return structured refusals and test each rejected input.
+5. Add one **scoped cross-role tool** for a frequent need and route the complex cases to the coordinator with their reason.
+6. Implement the **`tool_choice` mock and validator**, a pipeline with a forced first step, and show that forcing every turn does not finish. Add the documented restrictions as a request check.
+7. Write offline tests. Write down which parts depend on the mock being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-2.3"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 2.3 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-2.3"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.3"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.3" data-unit="ts-2.3"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 2.3 when you can, without notes:
+
+- explain why a large tool set degrades selection, and why no number in the unit is a measured limit;
+- explain why an agent misuses tools from another specialism, and why removing the tool works better than a prompt rule;
+- design role manifests, declare cross-role tools explicitly and audit a manifest;
+- say what an omitted `tools` field means in an `AgentDefinition`, and why `allowed_tools` is a different lever;
+- replace a generic tool with a constrained one and return a structured refusal;
+- scope a cross-role tool to a frequent, simple need and route the complex cases through the coordinator with their reason;
+- state what `auto`, `any` and a forced tool each guarantee, and choose per step;
+- force a first step, continue in follow-up turns under `auto`, and explain why forcing every turn never finishes;
+- state the exam answer for forced selection and the documented restrictions of discrepancy X-08.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.3, pp. 10–11 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-28 |
+| [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) | Official documentation | `tool_choice` values and restrictions (X-08) | 2026-11-28 |
+| [Subagents in the Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Official documentation | `AgentDefinition` `tools` and `disallowedTools`; omitted `tools` inherits | 2026-11-28 |
+| [TS 1.3 unit](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition) | This hub | Defining and spawning subagents | 2026-11-28 |
+| [TS 2.1 unit](../ts-2-1-tool-interfaces/index.qmd) | This hub | Descriptions and misrouting | 2026-11-28 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The restrictions on forced selection are **docs-backed** and are labelled as a difference from the guide's wording. The selection numbers in the code are illustrative assumptions.
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="practice"}
+:::

@@ -1,0 +1,152 @@
+---
+title: "2 · Contexto obsoleto: informar o empezar de nuevo"
+subtitle: "TS 1.7 · Los resultados de herramienta describen el pasado; di qué cambió o parte de un resumen estructurado"
+description: "Por qué los resultados de herramienta de una sesión reanudada se vuelven obsoletos, cómo nombrar los archivos cambiados para releerlos de forma dirigida, cuándo empezar de nuevo con un resumen estructurado, una regla de decisión, compromisos de diseño y una tabla de diagnóstico."
+body-classes: cch-unit
+---
+
+## Por qué los resultados reanudados se vuelven obsoletos {#stale-results}
+
+Cuando una sesión lee un archivo, el contenido entra en el historial como un `tool_result` ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)). Ese resultado es una **fotografía del archivo en ese momento**. Si reanudas la sesión al día siguiente, la fotografía sigue ahí, y se ve tan actual como el día en que se tomó.
+
+En el Ejemplo 2, un compañero cambia `auth/session.py` durante la noche: `TOKEN_TTL` pasa de `3600` a `900`. La sesión reanudada leyó ese archivo el día 1. Al preguntarle por la duración del token, responde desde su historial: `TOKEN_TTL = 3600`. La respuesta es segura, plausible y errónea, y nada en la sesión señala el problema. La sesión no puede saber que el archivo cambió: solo tu aplicación, o tú, pueden comparar el historial con el repositorio de hoy.
+
+El código está en [Implementación en Python](03-implementation.qmd#ex2). Registra cada lectura **con un hash del contenido**, de modo que la obsolescencia sea detectable: un archivo cuyo hash actual difiere del registrado está `changed`, y un archivo que ya no existe está `deleted`.
+
+## Informar a la sesión de los cambios {#inform-changes}
+
+Cuando solo cambiaron unos pocos de los archivos que leyó la sesión, la mayor parte del historial sigue siendo válida. Volver a explorar todo desperdiciaría el trabajo anterior. Lo mejor es un **aviso de cambios**: un mensaje que nombra exactamente qué archivos cambiaron, para que la sesión relea esos y solo esos (nuevo análisis dirigido).
+
+Un buen aviso:
+
+- **nombra los archivos y el tipo de cambio** (modificado, eliminado, nuevo), tomados de una fuente confiable como `git diff --stat` o los hashes del contenido;
+- **le indica a la sesión que relea esos archivos antes de responder**, y que no se apoye en sus resultados anteriores para ellos;
+- **no parafrasea el cambio.** «Se redujo el TTL» invita a la sesión a actualizarse a partir del aviso y omitir el archivo; el archivo mismo es la evidencia. Adjuntar el diff sin editar está bien;
+- **menciona los archivos nuevos** que la sesión no ha visto, para que sepa que existen.
+
+El Ejemplo 2 imprime el propio aviso y lo que hace el flujo basado en él: un archivo obsoleto, una relectura en lugar de cinco y, después, la sesión cita `TOKEN_TTL = 900` y nada en su historial está obsoleto.
+
+::: {.callout-note}
+## Más allá de la guía
+
+No se encontró una indicación explícita en la documentación sobre decirle a una sesión reanudada qué archivos cambiaron; esta es la posición de la guía. El patrón es sensato por una razón práctica: la documentación del SDK afirma que las sesiones conservan la conversación y no el sistema de archivos, así que el historial no puede saber qué pasó con los archivos después de escribirse. Un aviso es una forma de llevar ese dato faltante a la conversación.
+:::
+
+Una precaución más: un aviso de cambios cubre los archivos que nombras. Si un cambio de firma rompe a un llamador que la sesión leyó pero que no incluiste en la lista, ese historial está obsoleto de una manera que el aviso no muestra. Revisa los llamadores de lo que cambió antes de decidir que solo importan unos pocos archivos.
+
+## Empezar de nuevo con un resumen estructurado {#fresh-with-summary}
+
+Cuando la mayoría de los archivos que leyó la sesión cambiaron, un aviso de cambios es una lista larga que le pide a la sesión rehacer casi todo, mientras el resto de su historial sigue confundiéndola. En ese punto, reanudar cuesta más de lo que aporta. La alternativa es una **sesión nueva** cuyo primer mensaje es un **resumen estructurado** escrito a partir de la anterior.
+
+En el Ejemplo 3, una refactorización movió `auth/` a `identity/`. Los tres archivos que leyó la sesión están modificados o eliminados. La sesión nueva empieza con un solo mensaje y **cero** resultados de herramienta obsoletos; la sesión anterior habría arrastrado tres.
+
+Qué incluye el resumen y qué deja fuera:
+
+| Incluir | Dejar fuera |
+|---|---|
+| El objetivo de la investigación | El contenido bruto de los archivos y los resultados de herramienta |
+| Los hallazgos hasta ahora, **marcados como hipótesis por verificar** | Hallazgos escritos como hechos establecidos |
+| Qué archivos cambiaron desde entonces (una lista, no su contenido anterior) | Rutas y números de línea del diseño anterior, presentados como actuales |
+| Las preguntas abiertas y lo que ibas a hacer | Los callejones sin salida, salvo que ahorren trabajo |
+
+Un resumen con esta forma se ve así (el Ejemplo 3 produce los mismos campos):
+
+```json
+{
+  "goal": "Why do users get logged out after an hour?",
+  "findings_from_previous_session": [
+    "Hypothesis: TOKEN_TTL is 3600 s in auth/session.py; refresh() is never called by the middleware."
+  ],
+  "files_changed_since": ["api/middleware.py", "auth/login.py", "auth/session.py"],
+  "instruction": "Treat earlier findings as hypotheses; verify them against the current code."
+}
+```
+
+La palabra **hipótesis** es lo que lo hace seguro. Una conclusión que se transmite como un hecho vuelve a ser el resultado obsoleto, solo que más corto. La documentación del SDK recomienda un enfoque de la misma forma: captura los resultados que necesitas como estado de la aplicación y pásalos al prompt de una sesión nueva, lo cual «suele ser más robusto» (en el original, «is often more robust») que enviar archivos de transcripción de un lado a otro.
+
+## Cómo elegir cómo continuar {#choosing}
+
+Cuatro situaciones y tres estrategias, según cuánto del contexto previo sigue siendo válido:
+
+| Situación | Estrategia | Por qué |
+|---|---|---|
+| Nada cambió | Reanudar tal cual | El historial está al día; reanudar es lo más rápido |
+| Cambiaron pocos de los archivos leídos | Reanudar e informar de los archivos cambiados | La mayor parte del trabajo se mantiene; relee solo lo que cambió |
+| La mayoría de los resultados están obsoletos, o el código se reestructuró | Empezar de nuevo con un resumen estructurado | Un historial de resultados obsoletos cuesta más de lo que ahorra |
+| La tarea nueva no tiene relación | Empezar de nuevo | El contexto anterior es ruido |
+
+```{mermaid}
+%%| fig-cap: "Cómo elegir cómo continuar una sesión."
+flowchart TD
+  S["Próxima sesión de trabajo"] --> Q0{"¿El contexto previo es relevante para la tarea nueva?"}
+  Q0 -- "no" --> F0["Empezar de nuevo"]
+  Q0 -- "sí" --> Q1{"¿Cambió algún archivo que leyó la sesión?"}
+  Q1 -- "no" --> R["Reanudar tal cual"]
+  Q1 -- "sí" --> Q2{"¿La mayoría de los resultados están obsoletos?"}
+  Q2 -- "no" --> RI["Reanudar e informar: nombrar los archivos cambiados"]
+  Q2 -- "sí" --> FS["Empezar de nuevo con un resumen estructurado"]
+```
+
+El Ejemplo 4 aplica esta regla con un umbral: más del **50 %** de los archivos leídos obsoletos implica empezar de nuevo. Esa cifra es un **supuesto didáctico** del modelo, no una regla de la guía. La guía habla de «mayormente válido» frente a «obsoleto»; dónde cae la línea depende de cuánto importa cada archivo. Tres de cinco archivos cambiados pueden justificar empezar de nuevo cuando son los tres que sostienen la investigación, y un cambio pequeño en un archivo central también puede justificarlo.
+
+El Ejemplo 4 lo imprime para tres estados del mismo repositorio: nada cambió (`resume as is`), uno de tres archivos cambió (`resume and inform about changed files`), una refactorización grande (`start fresh with a structured summary`), más una tarea sin relación (`start fresh`).
+
+## Trade-offs (compromisos de diseño) {#trade-offs}
+
+| | Reanudar tal cual | Reanudar e informar | Nuevo con resumen |
+|---|---|---|---|
+| Rapidez para empezar | La más rápida | Rápida; unas pocas relecturas | La más lenta: alguien escribe el resumen |
+| Riesgo de respuestas obsoletas | Alto si algo cambió | Bajo para los archivos nombrados; pueden quedar dependencias sin nombrar | Bajo: no entra ningún resultado obsoleto |
+| Qué se conserva | Todo, correcto o no | Todo, más lecturas nuevas | Las conclusiones, como hipótesis |
+| Qué se pierde | Nada | Nada | El razonamiento y los resultados exactos de la sesión anterior |
+| Qué requiere de ti | Nada | Una lista confiable de cambios | Un buen resumen |
+
+Reanudar tal cual, con cambios en el código, es la única opción sin ninguna salvaguarda. Las otras dos se apoyan en un **dato sobre lo que cambió**, y por eso vale la pena registrar hashes en el momento de la lectura.
+
+## Ideas equivocadas frecuentes {#misconceptions-stale}
+
+- **«Basta con un resumen del cambio.»** No: una paráfrasis invita a la sesión a omitir el archivo. Nombra el archivo cambiado y pide que lo relea.
+- **«Reanudar siempre es más barato.»** No cuando la mayoría de los resultados está obsoleta: un historial de resultados obsoletos cuesta más de lo que ahorra.
+- **«El agente notará por sí solo los archivos cambiados.»** No: la sesión no ve el sistema de archivos, así que solo un aviso, una relectura o una comprobación de hash revelan el cambio.
+
+## Diagnosticar un problema de contexto obsoleto {#diagnose}
+
+| Síntoma | Causa probable | Primer paso de diagnóstico |
+|---|---|---|
+| Una sesión reanudada cita con seguridad un valor antiguo | La respuesta salió de un resultado de herramienta del historial, y el archivo cambió | Compara el hash registrado de la lectura con el archivo actual |
+| La sesión vuelve a explorar toda la base de código tras un cambio pequeño | No hubo aviso de cambios, o fue demasiado vago para dirigirse a algo concreto | Comprueba que el aviso nombre archivos y diga que se relean |
+| La sesión ignora el aviso y conserva el valor antiguo | El aviso parafraseó el cambio y el archivo nunca se releyó | Busca una relectura del archivo nombrado después del aviso |
+| El comportamiento es incorrecto en un archivo que nadie incluyó en la lista | No se nombró a un llamador de un archivo cambiado | Revisa los llamadores de los archivos cambiados |
+| Una sesión nueva repite una conclusión errónea anterior | El resumen transmitió los hallazgos como hechos | Comprueba que los hallazgos estén marcados como hipótesis |
+| A la sesión reanudada le faltan herramientas que tenía ayer | Las opciones de lanzamiento no se restauran al reanudar | Vuelve a pasar `--mcp-config`, `--add-dir` y `--allowedTools` |
+
+Las versiones ejecutables de estos casos están en [Implementación en Python](03-implementation.qmd#ex2).
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué una sesión reanudada responde con un valor que cambió durante la noche?
+
+El resultado de herramienta anterior está en su historial y describe el archivo como era. La sesión no puede saber que el archivo cambió; necesita un aviso, una relectura o empezar de nuevo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Qué debe contener un aviso de cambios, y por qué no simplemente resumir el cambio?
+
+Los nombres de los archivos cambiados (y de los nuevos o eliminados) y la instrucción de releerlos antes de responder. Una paráfrasis invita a la sesión a omitir el archivo; el archivo es la evidencia.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Por qué el resumen de una sesión nueva debe llamar hipótesis a los hallazgos anteriores?
+
+Porque salieron de archivos que han cambiado desde entonces. Como hipótesis se comprueban contra el código actual; como hechos vuelven a ser el resultado obsoleto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. ¿El umbral del 50 % de los ejemplos es una regla?
+
+No. Es un supuesto didáctico del modelo. La guía contrasta «mayormente válido» con «obsoleto»; la línea correcta depende de cuánto importa cada archivo cambiado para la investigación.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.7" data-section="staleness"}
+:::

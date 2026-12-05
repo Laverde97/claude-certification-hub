@@ -1,0 +1,73 @@
+---
+title: "TS 2.1 · Tool interfaces: descriptions and boundaries"
+subtitle: "Tool descriptions that guide selection · Tools that Claude can tell apart"
+description: "Learning unit for CCAR-F task statement 2.1: why descriptions drive tool selection, what a good description contains, how overlap causes misrouting, renaming and splitting tools, keyword-sensitive system prompts, code, exercises and ten practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 2 · 18 %]{.cch-pill} [Guide v1.1, p. 9]{.cch-pill} [≈ 2.3 hours]{.cch-pill} [Builds on TS 1.1]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Claude never sees your code. When it decides to call a tool, it has the tool's **name**, its **description** and its **input schema**, plus the request and the system prompt. Everything the model knows about when to use a tool has to be in those few lines. That makes the tool interface a design problem with real consequences:
+
+- **Two tools with thin, similar descriptions get confused.** A retail assistant that picks `check_stock` for a question about a branch's opening hours, or a research agent that sends a web page to the document tool, is usually not "making mistakes": the definitions gave it no reason to choose otherwise.
+- **The fix is mostly editing, not engineering.** Rename a tool, say what it takes and what it is not for, split a tool that does three jobs. These are cheap changes with large effects.
+- **A system prompt can undo all of it.** One instruction that keys on a common word can drag unrelated requests towards one tool, whatever the descriptions say.
+
+This unit is about writing the interface so that selection is reliable. How tools fail and report errors is [TS 2.2](../ts-2-2-structured-errors/index.qmd); how many tools each agent should hold, and forcing a choice with `tool_choice`, is [TS 2.3](../ts-2-3-tool-distribution/index.qmd). The loop in which tools are called is [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd).
+
+::: {.callout-note}
+## Guide wording and current documentation
+
+No contradiction was found. The guide treats the description as the primary mechanism for tool selection; the current documentation on defining tools advises at least three to four sentences per tool and lists `input_examples` as an optional field. The tool-selection **simulator** in this unit is a teaching model: it shows why overlapping descriptions leave nothing to decide with, not how Claude actually weighs them.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-2.1"}
+1. Explain why the tool description is the primary mechanism for tool selection, and why minimal descriptions on similar tools make selection unreliable.
+2. Write a description that states purpose, input format, an example request, edge cases and a boundary against similar tools.
+3. Diagnose misrouting caused by overlapping descriptions, and remove the overlap by renaming a tool and rewriting its description.
+4. Break a multi-job tool into single-job tools, and define for each what it accepts and what it returns.
+5. Review a system prompt for keyword-sensitive instructions that create unintended tool associations, and rewrite them around intent.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| The agentic loop: the model requests a tool, your code runs it and returns a `tool_result` | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd) |
+| Programmatic enforcement versus guidance in the prompt (the contrast used again for system-prompt wording) | [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd) |
+| Python 3.10+ and basic JSON | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and four skills for TS 2.1 (guide p. 9), paraphrased here.
+
+| ID | Requirement (paraphrased from the guide) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Claude decides among tools mostly from what their descriptions say, so when similar tools are described too briefly the choice between them becomes erratic. | [Descriptions drive selection](01-descriptions.qmd#primary-mechanism) | 1 | Basic 1 | 76 |
+| K2 | A description should show accepted formats, sample requests, awkward cases and where the tool's job ends | [What a description contains](01-descriptions.qmd#anatomy) | 4 | Basic 1, Intermediate 1 | 78, 82, 83 |
+| K3 | When two tools are described almost alike (the guide's case: analyze_content and analyze_document), the model has nothing to separate them and requests land on the wrong one | [Overlap and misrouting](01-descriptions.qmd#overlap) | 1 | Basic 2 | 77, 84 |
+| K4 | The system prompt also steers selection: a rule tied to certain words can pull Claude towards the wrong tool | [Keyword-sensitive prompts](02-boundaries.qmd#system-prompt) | 3 | Advanced 1 | 80 |
+| S1 | For each tool, write what it does, what it takes and returns, and in which cases it is chosen over its neighbour | [What a description contains](01-descriptions.qmd#anatomy), [Linting](01-descriptions.qmd#lint) | 4 | Basic 1, Intermediate 1 | 78, 82 |
+| S2 | When two tools tread on each other, give one a name and text that state its job (in the guide, analyze_content becomes extract_web_results) | [Rename](02-boundaries.qmd#rename) | 2 | Basic 2 | 77, 84 |
+| S3 | Break a tool that does several jobs into single-job tools, each with its own input and output shape | [Split](02-boundaries.qmd#split) | 2 | Intermediate 2 | 79, 85 |
+| S4 | Check the system prompt for word-triggered rules that would outweigh well-written descriptions | [Reviewing the prompt](02-boundaries.qmd#prompt-review) | 3 | Advanced 1 | 80, 81 |
+{.cch-ks-table}
+
+**Content labels.** The material on K1–K4 and S1–S4 is *guide-backed*. Statements about tool definition fields and `tool_choice` options are *docs-backed* and cite the documentation. The simulator, the examples and the linter are *original explanations* (a teaching model); the exercises and the integrative activity are *original exercises*. The unit contains no complementary (out-of-scope) material.
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.1"}
+1. [Descriptions drive tool selection](01-descriptions.qmd)
+2. [Boundaries: rename, split and review the prompt](02-boundaries.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::

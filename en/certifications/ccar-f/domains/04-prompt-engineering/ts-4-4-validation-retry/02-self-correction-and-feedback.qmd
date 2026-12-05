@@ -1,0 +1,94 @@
+---
+title: "2 · Self-correction and feedback"
+subtitle: "TS 4.4 · Calculated and stated totals, conflict flags, detected_pattern, dismissal analysis, anti-patterns and diagnosis"
+description: "How calculated_total next to stated_total and a conflict_detected boolean expose discrepancies, how a detected_pattern field on review findings supports the analysis of developer dismissals, and the anti-patterns and symptoms of a validation loop."
+body-classes: cch-unit
+---
+
+## Records that check themselves {#self-correction}
+
+A self-correction flow asks for the evidence of a disagreement in the same extraction:
+
+| Field | What it holds |
+|---|---|
+| `stated_total` | the total as printed in the document, copied, never corrected |
+| `calculated_total` | the sum of the line items as extracted |
+| `conflict_detected` | `true` when the source gives information that cannot all be right |
+
+When the two totals differ, either the extraction missed or misread a line, or the document is wrong. Keeping both values preserves the question; overwriting one with the other destroys it. The boolean covers disagreements that no sum reveals, such as two different due dates in one contract. Pair it with a string that quotes both versions, so that a reviewer does not have to search for them.
+
+Do not trust the model's arithmetic or its flag on their own. Recompute the sum in code and compare.
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex3_selfcheck.md >}}
+
+Read the last case with care. Both totals came from the wrong column, agree with each other and pass. These fields detect **disagreement**, not truth. Catching a consistent misreading needs something independent: a purchase order, a plausible range, a relation to another field or a sampled human check.
+
+## Recording the trigger {#detected-pattern}
+
+The second loop is slower and learns across many runs. A code-review prompt returns structured findings, and developers accept some and dismiss others. A count of dismissals says that something is wrong and not what. A **`detected_pattern`** field records which code construct triggered each finding:
+
+```json
+{"file": "billing/export.py", "line": 88, "category": "error-handling",
+ "severity": "medium", "message": "exception caught and not handled here",
+ "detected_pattern": "except-that-reraises"}
+```
+
+The value should come from a controlled list, because free text splits one construct into many spellings. A list that grows needs the `other` value with a detail string from [TS 4.3](../ts-4-3-structured-output/01-schema-contracts.qmd#enums). Store the developer's decision, and ideally a reason, next to the finding.
+
+## Analysing dismissals {#dismissals}
+
+Example 4 groups the same invented findings twice.
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex4_dismissals.md >}}
+
+By category every row looks mediocre. By pattern, one construct in a category is rarely dismissed and another is usually dismissed. That changes the action: instead of switching off error handling, write a criterion for the noisy construct ([TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip)) and keep the useful one. Temporarily disabling a whole category remains an option while you repair it ([TS 4.1](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#disable)).
+
+A dismissal is a **signal, not a verdict**:
+
+- developers dismiss true problems, because of deadlines or habit, so read a sample before suppressing anything;
+- a high rate on very few findings says little;
+- where a miss is costly, such as security, a noisy pattern calls for a narrower criterion, not silence;
+- after a change, compare both the dismissal rate and the number raised, and check known true cases still appear: a rate also falls when the reviewer stops reporting.
+
+The minimum of ten findings and the 50 % line are arbitrary teaching values. Choose your own from volume and from the cost of each kind of error.
+
+## Anti-patterns {#anti-patterns}
+
+| Anti-pattern | What goes wrong | Correction |
+|---|---|---|
+| Repeat the identical request | nothing directs the next attempt | send document, failed extraction and specific errors |
+| Retry until every check passes | invented or adjusted values pass | classify, cap the attempts, route the rest |
+| Tell the model the value that would pass | it may produce it without support | report what was observed and the rule |
+| Overwrite the stated total with the computed one | the discrepancy disappears | keep both and flag |
+| Free-text pattern names | one construct is counted as many | controlled values plus `other` with detail |
+| Suppress any pattern with many dismissals | real problems stop being reported | sample, then narrow the criterion |
+
+## Diagnosis {#diagnose}
+
+| Symptom | Likely cause | First check |
+|---|---|---|
+| Attempts rise and acceptance does not | retries on unrecoverable failures | group final errors by field; is the data in the source? |
+| Acceptance reaches 100 % after adding retries | values invented or adjusted to pass | compare a sample of retried records with their sources |
+| A retry breaks fields that were right | the failed extraction or the specific error was not sent | read the follow-up as sent |
+| Totals always agree, yet finance finds errors | calculated copied from stated, or both misread | recompute in code and compare with an independent value |
+| Dismissals cannot be grouped | no pattern field, or free text | inspect the distinct values |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In a grant-budget extractor, `calculated_total` equals `stated_total` on every record, including ones a reviewer knows are wrong in the source. What do you suspect and check?
+The model may be copying the printed total into `calculated_total`. Recompute the sum from the extracted lines in code and compare. If the code's sum agrees too, look at whether lines were altered, by comparing them with the document.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A team adds `detected_pattern` as an open string. After a month there are hundreds of distinct values. Is the data useless?
+Not useless, but it cannot be counted yet. Map the existing values to a short controlled list, keep the original text as detail and use the list from then on, with `other` for new constructs. Review `other` regularly to decide what deserves its own value.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. After a prompt change the dismissal rate of one pattern drops from high to zero. Why is that not yet good news?
+It may be that the pattern is no longer reported at all. Look at the number raised and run the reviewer on code with known true instances. The change helped only if the false alarms fell and the true cases are still found.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="feedback"}
+:::

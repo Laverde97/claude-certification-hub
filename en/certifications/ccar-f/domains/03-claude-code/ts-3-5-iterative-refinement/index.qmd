@@ -1,0 +1,83 @@
+---
+title: "TS 3.5 · Iterative refinement"
+subtitle: "Improving results over several turns · Input/output examples, tests first, the interview pattern, and one message or several for interacting issues"
+description: "Learning unit for CCAR-F task statement 3.5: concrete input/output examples when prose is read inconsistently, test-driven iteration that shares failing tests, the interview pattern for unfamiliar domains, batching interacting issues against fixing independent ones in sequence, when each technique is overkill, anti-patterns, failure symptoms, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 3 · 20 %]{.cch-pill} [Guide v1.1, p. 15]{.cch-pill} [≈ 1.5 hours]{.cch-pill} [Builds on TS 3.4 and TS 3.1]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Most of the work with an agentic coding tool is not the first answer but the corrections after it. A request that seemed clear produces three different results on three runs. A rewrite passes the cases someone thought of and breaks on a null that nobody mentioned. A feature in an unfamiliar area is built on the first design that came to mind. Four failures are reported, and fixing them one at a time makes each fix undo another. This unit teaches the **judgement** behind four *iterative refinement* techniques (improving a result in controlled rounds, with each round given information that makes the next one better): *input/output examples* (pairs that show an input and the exact output wanted), *test-driven iteration* (a suite written first, whose failures steer the revisions), the *interview pattern* (having Claude ask questions before building) and *batching* (putting interacting issues in one message).
+
+- **The prose that three runs read three ways.** A transformation described in words, with no example to settle it.
+- **The suite that was never written.** Edge cases and performance found in production, one symptom per message.
+- **The design nobody asked about.** A cache built on the first idea, with no one asking what happens when the backing service is down.
+- **The fix that breaks its neighbour.** Two issues that share a setting, fixed in turn, each fix undoing the other.
+- **The ritual.** Fifteen examples, a suite for a throwaway script, an interview about a task the team has done twenty times.
+
+The unit uses four small models that you can run: a spec whose prose has twelve plausible readings, a test-first loop against a prose loop on the same migration script, an interview generator for a caching layer, and a simulation of fixing issues one at a time against fixing them together. Plan mode, the step that comes before many of these loops, is the subject of [TS 3.4](../ts-3-4-plan-mode/01-choosing.qmd#plan-mode); where a standing rule belongs is the subject of [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs).
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+The guide and the current Claude Code documentation (D-25, consulted 2026-11-29) point the same way, and the documentation is narrower than the guide in four places. All four are taught; the exam answer is the guide's.
+
+- **Tests first.** The guide describes writing test suites before implementation and then iterating by sharing failures (*guide-backed*). The documentation does **not describe writing a full test suite first as a general procedure**. What it states is that Claude should be given something it can run that comes back pass or fail, and be asked for evidence, and its prompt table shows a failing-test-first prompt for a bug fix ("write a failing test that reproduces it, then fix it") (*docs-backed*). See [page 1](01-examples-and-tests.qmd#pass-fail).
+- **Input/output examples.** The guide names concrete examples as the most effective way to say what a transformation should do. The documentation says that specific prompts, which say what "fixed" looks like, save a round of corrections, and it does **not present examples as a general technique**. See [page 1](01-examples-and-tests.qmd#examples).
+- **One message or several.** The guide says to put interacting issues in a single message and independent ones in sequence. The documentation gives **no rule about batching**. Everything the unit says about the interaction graph is an *original explanation*. See [page 2](02-interview-and-batching.qmd#batching).
+- **The interview pattern.** The guide and the documentation agree; the documentation adds a concrete form (an interview that ends in a `SPEC.md`, built in a fresh session). See [page 2](02-interview-and-batching.qmd#interview).
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-3.5"}
+1. Explain why a prose description of a transformation is read inconsistently, choose two or three input/output examples that settle the open decisions, and say when more examples stop helping or start to mislead.
+2. Write a test suite first (expected behaviour, edge cases and a performance budget), iterate by sharing the failing-test report, and say when a suite first is overkill.
+3. Turn a failure in an edge case, such as a null value in a migration, into a specific test with an example input and an expected output.
+4. Use the interview pattern to surface design considerations (invalidation, failure modes) in an unfamiliar domain, and say when an interview wastes time.
+5. Sort a list of defects by whether their fixes touch each other, plan the turns accordingly, and recognise the anti-patterns and failure symptoms of each choice with its fix.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| When to plan before acting, and what plan mode does | [TS 3.4](../ts-3-4-plan-mode/01-choosing.qmd#plan-mode) |
+| Where a rule that applies to every session belongs | [TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#belongs) |
+| Python 3.10+, dictionaries and basic data classes | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and five skills for TS 3.5 (guide p. 15), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Show before-and-after pairs once a written description keeps producing different readings; for pinning down the intended transformation, nothing else works as well | [Why prose fails and examples work](01-examples-and-tests.qmd#examples) | 1 | Basic 1, Basic 2, Intermediate 1 | 176, 187 |
+| K2 | Test-driven iteration: write the test suite first, then improve step by step by handing Claude the failures | [Tests first, then iterate on the failures](01-examples-and-tests.qmd#test-first) | 2 | Basic 2, Intermediate 2, Advanced 2 | 177, 185 |
+| K3 | Describe the interview technique: before any code exists, Claude is asked to question the developer so that unstated decisions come out | [The interview pattern](02-interview-and-batching.qmd#interview) | 3 | Basic 2, Intermediate 3 | 178, 186 |
+| K4 | Decide whether to report all the problems in one message (they interact) or to fix them one after another (they are independent) | [One message or several](02-interview-and-batching.qmd#batching) | 4 | Basic 2, Advanced 1, Advanced 2 | 179, 184 |
+| S1 | When a prose rule keeps being read in different ways, show two or three sample inputs next to the outputs they should give | [How many examples, and which](01-examples-and-tests.qmd#how-many) | 1 | Basic 1, Intermediate 1 | 176, 180, 187 |
+| S2 | Drive improvement with a test suite written first, covering normal, unusual and speed cases, and paste back what fails | [Tests first, then iterate on the failures](01-examples-and-tests.qmd#test-first), [The pass-or-fail check](01-examples-and-tests.qmd#pass-fail) | 2 | Intermediate 2, Advanced 2 | 177, 181, 185 |
+| S3 | In unfamiliar territory, ask to be interviewed so that questions such as how stale data expires or what happens on failure surface early | [The interview pattern](02-interview-and-batching.qmd#interview), [When an interview is worth its time](02-interview-and-batching.qmd#interview-value) | 3 | Intermediate 3 | 183, 186 |
+| S4 | Correct a boundary bug, such as a migration that mishandles missing values, by stating the exact input and the result expected from it | [Edge cases: give the input and the answer](01-examples-and-tests.qmd#edge-cases) | 1, 2 | Intermediate 2 | 182 |
+| S5 | Decide by coupling: fixes that affect one another are briefed together and in full, while unrelated defects are taken in successive turns | [One message or several](02-interview-and-batching.qmd#batching), [A plan per cluster](02-interview-and-batching.qmd#cluster-plan) | 4 | Advanced 1, Advanced 2 | 179, 184 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.5"}
+1. [Examples and tests: why prose fails, how many examples, tests first, edge cases and the pass-or-fail check](01-examples-and-tests.qmd)
+2. [The interview pattern, one message or several, recovery, anti-patterns and diagnosis](02-interview-and-batching.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope (the four techniques, the "two or three" examples, tests first with expected behaviour, edge cases and performance, the interview and the single message for interacting issues) comes from the guide (*guide-backed*). That Claude should be given a check that comes back pass or fail and be asked for evidence, that an interview can end in a `SPEC.md` and the build can start in a fresh session, that `Esc` stops an action and keeps the work, that `/rewind` or `Esc` twice rolls back, and that after two failed corrections the documentation suggests `/clear` and a better prompt come from the current Claude Code documentation (*docs-backed*, consulted 2026-11-29). The documentation does not describe a full test suite first as a general procedure (it only shows a failing-test-first prompt for a bug fix), and it states no batching rule or examples as a general technique; the unit says so where it matters. The twelve readings of the name spec, the migration script and its suite, the patches and every iteration count, the caching considerations with their costs and probabilities, and the settings, issues and fixing rule of the batching model are **teaching choices**, labelled as such. The judgement on when each technique wins, the anti-patterns and the failure symptoms are an **original explanation**.

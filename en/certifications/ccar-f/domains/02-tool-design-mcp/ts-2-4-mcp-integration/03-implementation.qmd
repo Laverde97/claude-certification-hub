@@ -1,0 +1,142 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 2.4 · A configuration resolver, a secret lint, tool discovery with description-driven preference, a resource catalogue with call counts and a server-choice helper, all offline"
+description: "Python teaching model of MCP integration: merging project and user configuration with ${VAR} expansion, linting a committed file for literal secrets, discovering mcp__server__tool names, comparing exploratory calls with a resource catalogue, and choosing between a community and a custom server, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (synthetic configuration files, fake environment, issue data), `config.py` (expansion, merge by scope, approval rule, secret lint), `discovery.py` (tool names, discovery, allow patterns, description-driven preference), `resources.py` (a mock server with tools and resources, call counting), `decision.py` (community or custom) |
+| Data | Synthetic files and servers; no home directory is read, and no network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts24_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_4.ex1_config_resolution
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code, not an MCP client and not a server framework. The documented behaviours it reproduces are the ones named in the pages: `${VAR}` and `${VAR:-default}` expansion in the listed fields, the `mcp__<server>__<tool>` naming, allow patterns with `*`, the order in which scopes win a name clash (the whole entry of the winner, no field merging), approval of project servers in interactive sessions only, and the three resource operations. **Teaching choices that are not statements about the product:** reporting a server with an unset variable as unavailable (Claude Code warns and loads it unexpanded), the lint's naming and default rules, and the scorer that picks between `Grep` and an MCP tool (an **illustrative assumption**). The fake environment holds placeholders; no value in any fixture is a real credential.
+
+The tests prove structure: expansion, defaults and unset variables behave as stated; a name clash resolves as described; the lint flags each literal shape and passes placeholders and harmless fields, and never repeats a literal; discovery lists the union of the servers and deferral hides only descriptions; the detailed description changes the preference and a source-code task still goes to `Grep`; the catalogue gives the same answer as exploration in fewer calls (13 against 4); a bad URI returns a structured error; and the decision helper returns the cases in the pages. They say nothing about how often a real agent would grep instead of calling an MCP tool.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (synthetic configuration and data)
+
+{{< include /_generated/code/ccar_f/ts_2_4/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: config.py (expansion, scopes, approval and lint)
+
+{{< include /_generated/code/ccar_f/ts_2_4/config.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: discovery.py (discovery, patterns and preference)
+
+{{< include /_generated/code/ccar_f/ts_2_4/discovery.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: resources.py (a mock server with a resource catalogue)
+
+{{< include /_generated/code/ccar_f/ts_2_4/resources.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: decision.py (community or custom)
+
+{{< include /_generated/code/ccar_f/ts_2_4/decision.md >}}
+:::
+
+## Example 1 — scopes, expansion and approval {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex1_config_resolution.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex1_config_resolution.md >}}
+
+**What to notice:**
+
+- `${DOCS_ROOT:-./docs}` became `./docs` because the variable is unset and has a default; `${DOCS_API_KEY}` has none, so it comes back with the name of the missing variable.
+- Three servers resolved: `deploys` (project, with its region default applied), `issues` (project) and `scratch-db` (user). The user's `issues` entry is **shadowed**: it is valid and it is ignored. Claude Code would show a warning in `claude mcp list` and `/mcp`, but the person who wrote the entry sees nothing unless they look there. That is the anti-pattern of reusing a name.
+- `docs` is **unavailable** until its key is set. With a fuller environment all four servers resolve. In a real setting, check the environment that launches the session.
+- The approval table: only a project server in an interactive session asks first. In a non-interactive run nothing asks, so the review of `.mcp.json` is the control.
+
+## Example 2 — a lint for literal secrets {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex2_secret_lint.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex2_secret_lint.md >}}
+
+**What to notice:**
+
+- Four findings, one per shape: a literal in an environment field, a literal after `--api-key=`, a literal in an `Authorization` header, and credentials inside a URL. The `deploys` entry, whose region is a `${...}` reference with a default, passes.
+- A value that contains `${` is skipped by the plain-literal rule, so `${X:-literalsecret}` would pass it; a second rule flags a non-empty default in a secret-looking field. Anything outside the known names and shapes is a **known gap of the model**.
+- The report names the **field**, never the value. The last line checks that no literal text from the fixture appears in the report.
+- The corrected file has no findings. The lint's naming rule is a limit: it would not catch a secret stored in a field called `X-Custom`.
+
+## Example 3 — discovery, patterns and descriptions {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex3_discovery_and_descriptions.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex3_discovery_and_descriptions.md >}}
+
+**What to notice:**
+
+- The list is the **union** of the configured servers' tools, each named `mcp__<server>__<tool>`. `mcp__scratch-db__query` is there because the user scope provided the server, and `mcp__docs__find_page` because the environment now has its key.
+- The deferred listing has the same names with no descriptions: the set is unchanged and the payload is smaller. This is a model of the documented behaviour, not a measurement of it.
+- `mcp__issues__*` allows the three tracker tools and nothing else; the second list mixes one exact name with one server pattern; an empty list allows nothing.
+- The last line is the source-code task: even with the detailed description it goes to `Grep`, as page 2 claims.
+- With `Search issues` the scorer ties and picks `Grep` (the assumption: the familiar tool wins a tie). With the detailed description the tracker tool wins. The test in the unit also checks that a source-code task still goes to `Grep`.
+
+## Example 4 — a catalogue against exploration, and community or custom {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex4_resources_and_choice.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex4_resources_and_choice.md >}}
+
+**What to notice:**
+
+- Both approaches return `ISS-101`, `ISS-103` and `ISS-108` (the closed checkout issue, `ISS-105`, is correctly excluded by both). Exploring takes 13 calls, the catalogue 4: one listing and three reads. The printed call list shows exactly which.
+- The listing is 674 characters. That is the **cost of having the catalogue in view**, and it is small only because each entry carries a status and a title and nothing more.
+- `resources/templates/list` returns the URI pattern, and reading a URI that is not in the catalogue returns a structured, non-retryable error with a hint (see TS 2.2).
+- The helper returns `community` for a standard integration with an existing server, `custom (after a second search)` when none was found, and `custom` for the team-specific workflow, each with checks attached.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate wants `resolve` to substitute an empty string when a variable is unset, "so servers always start". What does that change, and would you accept it?
+
+It would turn a visible failure (the server is reported unavailable) into a server that starts with a blank credential and fails later, in a place that is harder to trace. Claude Code itself already behaves part of the way there: it warns and loads the server with the `${VAR}` text unexpanded, which is why the model is stricter. Prefer the explicit failure. Where a missing value is acceptable, say so with a `:-default` in the file, which makes the intent reviewable.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Example 4 shows 13 against 4 calls. A manager asks you to promise a 70 % reduction in tool calls. What does the example support?
+
+It supports the *mechanism*: under this mock, a catalogue that carries status and title lets the agent skip fetching items that cannot match. It does not support a rate for real systems, which depends on how many items match, how large the listing is and how the agent behaves. Measure the call counts on your own tasks, with and without the catalogue.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The lint passes, yet a reviewer finds a token in `.mcp.json`. How is that possible, and what do you change?
+
+The token sits in a field whose name does not look secret, or in a shape the lint does not know. Extend the rules for the names and shapes you actually use, add repository-level secret scanning, and, because the value reached the file, **revoke the token**: the lint is a net, not proof.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="implementation"}
+:::

@@ -1,0 +1,154 @@
+---
+title: "2 · False positives and extraction"
+subtitle: "TS 4.2 · Acceptable against genuine patterns, varied document structures, null and invented values, when instructions suffice, anti-patterns and diagnosis"
+description: "How examples that separate acceptable code patterns from genuine issues reduce false positives and still catch new issues, how an example can generalise too far, how examples of varied document structures reduce null and invented values in extraction, when detailed instructions alone are enough, and the anti-patterns and failure symptoms of few-shot prompts."
+body-classes: cch-unit
+---
+
+## Acceptable against genuine {#false-positives}
+
+[TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip) cut false positives with a report list and a skip list by category. Some false positives do not respect categories. A swallowed exception is a bug in one place and the right cleanup in another; an `assert` is a defect in production code and the check itself in a test. A category list cannot separate them, because the same pattern is on both sides. What separates them is **context**, and the efficient way to give context is a pair of examples that look alike and are judged differently (S3, guide p. 17).
+
+*Label: guide-backed for the skill. The patterns, the features and the ground truth are an original exercise and a teaching choice.*
+
+Example 3 has 15 snippets: 8 genuine issues and 7 acceptable patterns. A baseline reviewer flags every snippet with a suspicious pattern, so it flags all 15 (precision 0.53, 7 false positives). Each example in the prompt is a snippet with a verdict, the cue that made it acceptable, and a reason:
+
+| Snippet | Verdict | Why |
+|---|---|---|
+| `os.remove(tmp)` inside `except FileNotFoundError: pass` | Acceptable | The file may already be gone; naming that exact error and doing nothing is the intended cleanup |
+| `gateway.charge(order)` inside `except Exception: pass` | Genuine issue | A broad catch with no handling hides every failure, including a failed charge |
+| `assert total == 3` in a test file | Acceptable | In a test, an assert is the check itself |
+| `assert request.user.is_staff` in production code | Genuine issue | An assert can be removed by the interpreter's optimise flag, so it is not an access check |
+
+The pairs are the point. Each acceptable example is followed by a genuine one that shares a surface feature with it (both swallow an exception, both use `assert`), so the model sees which **feature** changes the verdict: a specific exception against a broad one, a test file against production code.
+
+```text
+== precision and recall by reader (flagged / false positives / missed)
+  no examples: 15 / 7 / 0; precision 0.53; recall 1.00
+  4 examples, read literally: 14 / 6 / 0; precision 0.57; recall 1.00
+  4 examples, read for their cues: 8 / 1 / 1; precision 0.88; recall 0.88
+  5 examples, read for their cues: 9 / 1 / 0; precision 0.89; recall 1.00
+```
+
+*Real output of Example 3 (abridged).* Read as a list of exceptions, four examples remove one false positive: the snippet that is a copy of an example. Read for their cues, the same four remove six of the seven false positives, among them snippets the examples never showed (`except KeyError`, `except ProcessLookupError`, an `assert` in a different test file). Nothing genuine that the examples never mention is lost: the unsafe loader, the shell command built from input, the query built by concatenation, the mutable default argument and the comparison with `None` are all still flagged. That is the generalisation the guide asks for: fewer false positives **and** new genuine issues still caught.
+
+One acceptable snippet is still flagged: a `print` in a command-line script. No example showed that family, and the mock does not guess. **Examples remove the false positives of the families they show.** A new family of false positive is a new example.
+
+### An example that generalises too far {#overfitting}
+
+The same run has an error that matters more. With four examples the reviewer **misses** a genuine issue: a write to an invoice file inside `except OSError: pass`. The snippet has the cue of the first acceptable example (a specific exception, a body that does nothing) and nothing that an example marks as an issue, so the reviewer treats it like the file cleanup. It is the opposite error from a false positive: a lost write is silent.
+
+This is **overfitting to surface features**. The examples were consistent with the rule the author meant ("a specific exception whose handling is intended cleanup") and with a broader one the author did not mean ("a specific exception and nothing in the body"), and the model took the broader one. The fix is not to remove the example, it is to add the **boundary** that separates the two rules: a fifth example, `receipt_file.write(data)` inside `except OSError: pass`, judged a genuine issue because a failed write loses data. The snippet is flagged again, with 9 flagged, 1 false positive and none missed.
+
+*Label: original explanation. The mock's rule for what counts as a distinguishing feature is a teaching choice; a real model's behaviour on an unseen snippet has to be measured, which is why the unit keeps the test set apart from the examples.*
+
+How to find the boundary examples is a method, not an inspiration. Run the prompt on a labelled set, list the **wrong** verdicts, and for each ask which feature the examples left ambiguous. The wrong verdicts are the candidates for the next example, and the pair is usually "the snippet that was wrongly treated, against the example it was confused with".
+
+## Extraction from varied documents {#varied-documents}
+
+Extraction fails in a different way. The task is clear and the values are in the document; the model does not find them because they are in a place or a shape the prompt did not prepare it for (K4, S4). The guide names three variations that matter:
+
+- **Where the citation lives.** An inline citation such as "(Okafor, 2019)" carries the year in the text. A numbered reference such as "[2]" carries nothing, and the year is in the bibliography at the end.
+- **Where the method lives.** In one paper "n = 48" sits in a methodology section. In another the sample size is a sentence in the narrative: "we followed 62 volunteers".
+- **How a measurement is written.** "Duration: 90 minutes" is formal. "About an hour and a half", "half an hour" and "a couple of hours" are informal and need to be read as numbers.
+
+*Label: guide-backed for the variations and for the use of examples. The documents, the three fields and the strategies are an original exercise and a teaching choice.*
+
+Example 4 has 12 short documents and three fields: `sample_size`, `duration_minutes` and `cited_year`. Of the 36 fields, 30 have a value in the document and 6 do not. The mock extractor has a small library of ways to find each field, and with **instructions alone** it knows only the formal one of each: the methodology `n = `, the `Duration:` line, the inline citation. A demonstration is a document with its correct extraction, and the mock learns a strategy when running it on the demonstration reproduces the demonstrated value.
+
+The effect of the documents' variety is the reason to **diversify** the examples. Example 4 compares two pairs of examples: two in the formal format, and one in the formal format with one in a varied format:
+
+```text
+  2 examples, both plain format, required: correct 16/36; null where a value exists 0/30 (0.00); wrong value 14/30 (0.47); fabricated where none exists 6/6 (1.00)
+  2 examples (plain + varied formats), required: correct 30/36; null where a value exists 0/30 (0.00); wrong value 0/30 (0.00); fabricated where none exists 6/6 (1.00)
+```
+
+*Real output of Example 4 (abridged).* Two examples of the same format add nothing: the extractor already knew that one, and the result is the same as for no examples (16 of 36). Replacing one of them with an example of the varied format, which has a narrative sample size, an informal duration and a numbered reference with a bibliography, fixes all 14 wrong values: 30 of 36. The six that remain are the fields that have no value in the document.
+
+## Null and invented values {#null-fabrication}
+
+The numbers above show two different failures that need two different fixes.
+
+```text
+  instructions alone, nullable: correct 22/36; null where a value exists 14/30 (0.47); wrong value 0/30 (0.00); fabricated where none exists 0/6 (0.00)
+  instructions alone, required: correct 16/36; null where a value exists 0/30 (0.00); wrong value 14/30 (0.47); fabricated where none exists 6/6 (1.00)
+```
+
+*Real output of Example 4 (abridged).* When fields may be null and the format is unfamiliar, 14 of 30 fields that have a value come back **null** (0.47), and nothing is invented. That is the empty or null extraction of S5. When the instructions say that every field is **required**, the mock fills what it cannot find with a typical value: the nulls vanish, the 14 become **wrong values**, and all six fields that the document does not have are **fabricated** (1.00). Making a field required did not make the model find the value; it removed the model's honest way to say that it did not.
+
+Two kinds of example fix the two kinds of failure:
+
+- **Examples of each format**, as above, fix the nulls and the wrong values: the value was there and the model learns where to look.
+- **An example in which the right answer is null**, for a document that does not have the value, fixes the invented values: the model learns that null is a correct answer.
+
+```text
+  3 examples (plain, varied, one with nulls), required: correct 36/36; null where a value exists 0/30 (0.00); wrong value 0/30 (0.00); fabricated where none exists 0/6 (0.00)
+```
+
+*Real output of Example 4 (abridged).* With the formal example, the varied example and the example with nulls, all 36 fields are right. Three examples, the middle of the guide's range. The result is **tidy because the mock is tidy**: every test document uses a format that some example demonstrated, and a real corpus will have formats nobody anticipated. The unit's claim is not that three examples are enough, it is that the three kinds of demonstration (the formal case, the varied case, the absent case) are the ones whose absence you can observe as a specific failure.
+
+::: {.callout-note}
+## Required fields and honest nulls
+
+If a schema marks a field required and the document can lack it, the schema and the examples are in conflict. Either allow null in the schema (and show an example of null), or give the field a value that says "not stated" and show that in an example. Where the schema is checked by code, the check cannot tell a correct value from an invented one: only the example, and a review of the results against the source, can.
+:::
+
+## When instructions alone suffice {#when-instructions}
+
+Examples are not free. Each takes tokens on every call, pushes out other context, and has to be maintained when the format or the policy changes. Instructions alone are the better choice when:
+
+- **The output has one obvious shape** and runs agree without examples. Measure agreement across runs before adding anything.
+- **A rule can be stated as a condition** that two readers apply the same way ([TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria)). A sentence that names the condition costs less than an example and is easier to review.
+- **The format is enforced by a schema** that rejects what does not fit. A schema can enforce the shape, but a schema does not decide between two plausible values or tell acceptable code from a genuine issue, and that is where examples remain useful.
+- **The inputs are so varied that three examples would mislead.** If the patterns are many and each matters, the right fix may be a stricter criterion or a different design (a classification step first) and not more examples.
+
+*Label: original explanation. The guide's claim is that examples are the most effective technique **when** detailed instructions produce inconsistent results; this section is the other half, how to tell that you are not in that case.*
+
+## Anti-patterns and their fixes {#anti-patterns}
+
+| Anti-pattern | What goes wrong | Fix |
+|---|---|---|
+| One example, copied | The model repeats its wording, severity and length on every input | Two to four examples that differ in everything that should vary |
+| Examples that all share a value | A repeated severity, tool or file becomes part of the format | One example per level or per choice |
+| Examples that disagree on the format | The output disagrees in the same proportion | Render every example from the same template |
+| The answer without the reason | The model matches the words, and fails on a new wording | Add the cue that decided and the alternative that lost |
+| Only the listed cases | The first new pattern is handled like an old one, or not at all | Add the example that supplies the missing ruling |
+| A test input as an example | The measurement looks better than the prompt is | Keep examples and test set apart |
+| A required field, no null example | Missing values become invented ones | Allow null and show one |
+| Many examples of one kind | Cost goes up and nothing is learned | Add a different kind, or stop |
+
+## Failure symptoms and diagnosis {#diagnosis}
+
+| Symptom | Likely cause | First check |
+|---|---|---|
+| Output mostly right, a few fields missing or reordered | The format is under-determined | Count how many findings conform; add two to four examples in one template |
+| Output follows one example's wording | Too few examples, or too alike | Compare outputs with the examples; add variety |
+| One value everywhere (severity, tool, category) | The examples share it | Check the values in the examples |
+| Good on inputs that look like the examples, wrong elsewhere | The reasoning is missing, so the examples are read as a list | Add cues and reasons; test a new wording |
+| An example fixed one case and broke another | It generalised too far | Find the boundary snippet and add its pair |
+| False positives remain in one family | No example shows that family | Add a pair for it |
+| Nulls where the value exists | The format was never shown | Add an example of that format |
+| Invented values where the document is silent | Required field, no null example | Show null as a correct answer |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An extraction prompt has one example, a clean paper with a methodology section and an inline citation. Half the outputs have null sample sizes. What do you add?
+
+An example in which the sample size is in the narrative, because the model has never seen that format and so reports nothing. A second clean paper would add no information. If, after that, absent values come back invented, add one in which the right answer is null.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. After you add an example judging `except OSError: pass` acceptable for a temporary file, a payment receipt that is not saved is no longer reported. What do you do?
+
+Do not delete the example: it removed real noise. Add its boundary, a snippet that has the same surface (a specific exception, nothing in the body) around something whose failure matters, judged a genuine issue with the reason. Then rerun the labelled set and check that the miss is gone and the original false positives stay gone.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A formatter prompt gets the same shape on 20 runs without any example. A teammate wants to add four examples "to be safe". Do you?
+
+No. The measurement says instructions alone suffice for this output, and every example costs tokens on every call and a place where the format has to be kept in step. Add examples when agreement across runs drops, and add them one kind at a time.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="precision"}
+:::

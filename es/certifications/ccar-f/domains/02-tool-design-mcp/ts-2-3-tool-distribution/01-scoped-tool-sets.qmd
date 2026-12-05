@@ -1,0 +1,161 @@
+---
+title: "1 · Conjuntos de herramientas acotados por agente"
+subtitle: "TS 2.3 · Por qué muchas herramientas perjudican, uso indebido entre especialidades, manifiestos por rol, reemplazos restringidos y herramientas entre roles acotadas"
+description: "Por qué un conjunto grande de herramientas degrada la selección, por qué los agentes usan mal herramientas de otra especialidad, cómo acotar las herramientas por rol, cómo reemplazar una herramienta genérica por una restringida y cómo dar al agente de síntesis una herramienta de verificación acotada mientras los casos complejos pasan por el coordinador."
+body-classes: cch-unit
+---
+
+## Por qué perjudican muchas herramientas {#too-many}
+
+Cada solicitud que atiende un agente comienza con una decisión: responder, o llamar a una de las herramientas que tiene y, en ese caso, a cuál. El modelo toma esa decisión a partir de los nombres, las descripciones y los esquemas de herramientas que tiene delante. Cada herramienta agregada es una candidata más que ponderar en **cada** decisión, sea o no relevante para la tarea en curso (guía §6, TS 2.3, pp. 10–11).
+
+Tres efectos se acumulan a medida que crece el conjunto:
+
+- **Más candidatas, más casi aciertos.** Dos herramientas con nombres parecidos son un riesgo pequeño en un conjunto de cuatro y uno mayor en uno de diecisiete, porque hay muchos más pares que pueden confundirse. El [TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#overlap) trata los pares; esta unidad trata de no tener tantos en un mismo lugar.
+- **Las herramientas irrelevantes no son gratis.** Una herramienta que el agente nunca necesita igual ocupa espacio en el contexto y igual tiene una descripción que puede atraer una solicitud.
+- **Depurar se vuelve más difícil.** Cuando una ejecución sale mal, la pregunta «¿por qué eligió esa herramienta?» tiene diecisiete respuestas posibles en lugar de cuatro.
+
+El ejemplo de la guía contrasta un agente con unas pocas herramientas con uno que tiene muchas más. Ni la guía ni la documentación dan un *número* a partir del cual la selección se rompe. El Ejemplo 2 imprime una curva de errores de selección supuestos frente al número de herramientas, y es **un supuesto ilustrativo** (una tasa base más una cantidad fija por cada herramienta más allá de cuatro) y no una medición de Claude. Úsala para ver la forma del argumento, no para dimensionar un manifiesto.
+
+::: {.callout-note}
+## Lo que esta unidad no afirma
+
+No afirma que un número concreto de herramientas sea seguro, ni que más herramientas siempre fallen. Algunos sistemas, como la búsqueda de herramientas (*tool search*), cargan las definiciones de herramientas bajo demanda para que un catálogo grande cueste menos contexto; eso cambia el costo, no la pregunta de diseño sobre quién debe poder llamar a qué. El principio del examen es la dirección: menos herramientas, relevantes para el rol, se seleccionan con más fiabilidad.
+:::
+
+## Uso indebido entre especialidades {#misuse}
+
+Un segundo problema no consiste en confundir dos herramientas, sino en que un agente **recurra a una herramienta que pertenece al trabajo de otro**. El ejemplo de la guía es un agente de síntesis que intenta hacer búsquedas web. El trabajo del agente de síntesis es combinar lo que otros encontraron. Cuando se topa con una afirmación sin fuente, tiene una necesidad real («debería comprobar esto») y una herramienta que parece atenderla, así que busca. El resultado es una cita construida con el primer resultado por un agente que nunca debía juzgar fuentes, en un lugar donde nadie lo revisa.
+
+La simulación del Ejemplo 2 reproduce esto. Las mismas seis tareas se dan a los mismos agentes dos veces: una con manifiestos por rol y otra con todas las herramientas disponibles para todos. Con manifiestos por rol los resultados son `ok=5, routed=1`. Con todas las herramientas disponibles son `ok=3, misuse=2, wrong-tool=1`:
+
+| Tarea | Rol | Con un manifiesto acotado | Con todas las herramientas |
+|---|---|---|---|
+| Confirmar una estadística que no tiene fuente adjunta | síntesis | `verify_fact` (ok) | `web_search` (**misuse**: el agente busca) |
+| Leer el PDF completo para encontrar una cita textual | síntesis | ninguna herramienta: **routed** al coordinador | `fetch_url` (**misuse**) |
+| Leer el informe PDF de un host aprobado | búsqueda | `load_document` (ok) | `fetch_url` (**wrong tool**: dentro del rol, pero la genérica) |
+
+Las preferencias programadas que hay detrás de esta tabla son un supuesto, y el Ejemplo 2 lo dice: codifican que una herramienta visible y plausible se elige. No miden con qué frecuencia lo hace Claude. El punto que ilustran se sostiene sin las cifras: **las reglas del prompt compiten con las herramientas visibles; una herramienta ausente no puede llamarse.**
+
+Fíjate en la segunda fila. El agente de síntesis *no debería* leer el PDF por sí mismo, y con un manifiesto acotado no puede. El agente no falla en silencio: sin nada que llamar, el trabajo se traspasa al coordinador, que es dueño de los roles que pueden hacerlo. Un manifiesto acotado convierte un error en un traspaso (*handoff*).
+
+## Manifiestos por rol {#role-manifests}
+
+El remedio que enseña la guía es el **acceso acotado a herramientas**: cada agente recibe las herramientas que su rol necesita, y solo **unas pocas herramientas estrechas entre roles** para necesidades que surgen constantemente (guía §6, TS 2.3, p. 10). Para un sistema de investigación:
+
+| Agente | Rol | Herramientas de su manifiesto (Ejemplo 1) |
+|---|---|---|
+| Coordinador | descomponer, delegar, escalar | `spawn_agent`, `escalate_to_human` |
+| Agente de búsqueda | encontrar fuentes | `web_search`, `load_document` (entre roles, restringida) |
+| Agente de documentos | leer y enriquecer documentos | `load_document`, `extract_metadata`, `extract_tables`, `enrich_entities` |
+| Agente de síntesis | combinar y redactar | `merge_findings`, `format_citation`, `write_report`, `verify_fact` (entre roles, acotada) |
+
+Dos propiedades hacen de esto un diseño y no una lista. Primero, cada herramienta tiene un **rol de origen**, y una herramienta en el manifiesto de otro rol se **declara** como entre roles, con los roles a los que está destinada. Segundo, el manifiesto puede **auditarse**. El Ejemplo 1 ejecuta `audit` sobre cada manifiesto e imprime los hallazgos: ninguno para los cuatro manifiestos por rol, y once para un agente de síntesis al que se le dieron las trece herramientas del catálogo (ocho herramientas ajenas al rol, dos genéricas, `fetch_url` y `run_shell`, y una advertencia de tamaño; `run_shell` no tiene rol de origen, así que se informa solo como genérica). El límite de cinco herramientas de la auditoría es un **supuesto didáctico**.
+
+La auditoría es lo bastante pequeña como para ejecutarse en CI, que es justamente el punto: un manifiesto es configuración, y la configuración se desvía. Una herramienta nueva agregada «solo para este agente» es exactamente lo que una auditoría debe detectar.
+
+El conjunto de herramientas de un subagente se define donde se define el subagente; el [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition) trata los campos. Lo que sigue es el razonamiento de diseño que debes aplicarles.
+
+### Declarar la restricción {#sdk-config}
+
+En el Agent SDK, un `AgentDefinition` tiene una lista permitida opcional `tools` y una lista opcional `disallowedTools` (documentación actual, consultada el 2026-11-28). **Si se omite `tools`, el subagente hereda las herramientas disponibles para él.** Así, un subagente de síntesis descrito en prosa como «solo combina hallazgos», sin el campo `tools`, aun así tiene todo. Declara explícitamente las herramientas del rol. Usa `disallowedTools` cuando sea más corto decir qué quitar que qué conservar; la lista permitida es más segura cuando después se agregan herramientas, porque una herramienta no listada queda fuera.
+
+::: {.callout-note}
+## `allowed_tools` no es la misma palanca
+
+La opción `allowed_tools` del SDK preaprueba herramientas para fines de permisos; la documentación dice que no restringe a Claude a solo esas herramientas (véase el recuadro del [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#allowed-tools)). Una restricción por rol pertenece a la definición del subagente. En otro sistema (no el SDK), la palanca equivalente es simplemente qué definiciones de herramientas colocas en la solicitud de ese agente.
+:::
+
+## Reemplazar una herramienta genérica por una restringida {#constrained}
+
+Una herramienta **genérica** acepta casi cualquier cosa: `fetch_url` toma cualquier URL, `run_shell` toma cualquier comando. Es flexible y es la herramienta más fácil de usar mal, porque la única barrera entre el agente y una mala llamada es el criterio del agente. El remedio de la guía es una **alternativa restringida**: reemplazar `fetch_url` por `load_document`, que valida que la URL sea la de un documento (guía §6, TS 2.3, p. 11).
+
+El Ejemplo 3 pone ambas herramientas frente a siete URL. `fetch_url` acepta las siete, incluida `file:///etc/passwd` y una URL con credenciales incrustadas. `load_document` acepta una y rechaza seis, cada una con una razón:
+
+| Entrada | `load_document` |
+|---|---|
+| `https://docs.example.com/reports/2025-q3.pdf` | aceptada |
+| `https://docs.example.com/login` | rechazada: no es un archivo de documento |
+| `http://docs.example.com/reports/2025-q3.pdf` | rechazada: el esquema debe ser https |
+| `https://evil.example.net/payload.pdf` | rechazada: host no aprobado |
+| `file:///etc/passwd` | rechazada: esquema |
+| `https://user:***@docs.example.com/a.pdf` | rechazada: credenciales incrustadas |
+| `https://reports.example.org/files/../admin.pdf` | rechazada: `..` en la ruta (recorrido de directorios), por lo que no se acepta como ruta de documento |
+
+(La simulación no obtiene nada; las URL y los hosts son sintéticos.)
+
+De aquí se derivan tres puntos de diseño:
+
+1. **La restricción vive en el código, no en la descripción.** Una descripción que dice «solo documentos, por favor» mejora la selección; no impide una llamada. La validación sí.
+2. **El rechazo es estructurado.** `load_document` devuelve un error de validación con `isRetryable: false`, una descripción y una pista ([TS 2.2](../ts-2-2-structured-errors/01-error-responses.qmd#categories)). El agente puede entonces corregir la entrada o pedir ayuda al coordinador, en lugar de reintentar la misma URL.
+3. **Una herramienta más estrecha también tiene un nombre más estrecho.** `load_document` le dice al modelo para qué sirve; `fetch_url` no le dice nada sobre límites. Eso ayuda a la selección, como en el [TS 2.1](../ts-2-1-tool-interfaces/02-boundaries.qmd#split).
+
+El costo es real: una página web que no es un documento no puede leerse con esta herramienta. Ese es el límite buscado. La necesidad sigue existiendo, y su lugar correcto es el rol que es dueño de la lectura web, al que se llega por el coordinador, y no un ensanchamiento silencioso de `load_document`.
+
+## Una herramienta entre roles acotada {#cross-role}
+
+El acotamiento estricto tiene un costo. Si el agente de síntesis debe comprobar una sola cifra en la mayoría de las ejecuciones, enviar cada comprobación por el coordinador hace que la ruta común pague una ronda completa de llamadas entre agentes. El compromiso de la guía es dar al agente de síntesis una herramienta pequeña de otro rol, `verify_fact`, para la comprobación que se repite, y dejar que lo difícil siga pasando por el coordinador (guía §6, TS 2.3, p. 11).
+
+Lo que la hace segura es el acotamiento. En el Ejemplo 3, `verify_fact` toma un id de afirmación y un valor y los compara con un pequeño almacén curado. No puede buscar, comparar fuentes ni calcular. El enrutamiento del agente de síntesis es explícito:
+
+- `{"claim_id": "stat-17", "value": 12}` → `verify_fact` devuelve `confirmed`; con un valor de 14, `contradicted`.
+- Un id de afirmación que no está en el almacén → un traspaso al coordinador con el motivo (`claim not in the curated store`).
+- Una afirmación que necesita un cálculo, o fuentes nuevas, o que abarca varias afirmaciones → un traspaso con el motivo.
+
+El id desconocido también devuelve un error de validación de la propia herramienta, con una pista que apunta al coordinador, de modo que el agente tiene dos señales. El agente no lo reintenta ni intenta ampliar sus propias herramientas.
+
+Puntos de criterio:
+
+- **La frecuencia justifica la excepción, no la comodidad.** Una herramienta entre roles para una necesidad que surge en la mayoría de las ejecuciones es una decisión de diseño; una herramienta entre roles «por si acaso ayuda» es como se infla un manifiesto. El límite supuesto de la auditoría es una herramienta entre roles por rol.
+- **La herramienta debe ser estrictamente más estrecha que la capacidad que toma prestada.** Si `verify_fact` pudiera hacer búsquedas web, sería `web_search` con otro nombre, y volvería el uso indebido de la sección anterior.
+- **El traspaso lleva su motivo.** El coordinador necesita las afirmaciones, el contexto y *por qué* falló la ruta simple, para delegar en el rol correcto. Véase el [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd) sobre traspasos.
+
+## Costos y beneficios {#trade-offs}
+
+| Decisión | Opción A | Opción B | Orientación |
+|---|---|---|---|
+| Tamaño del conjunto de herramientas | Pocas herramientas de rol por agente | Un agente con todo | Pocas; un único agente «adaptable» cambia fiabilidad y auditabilidad por comodidad |
+| Necesidad ajena al rol | Agregar la herramienta al agente | Enrutar por el coordinador | Enrutar, salvo que la necesidad sea frecuente y una herramienta estrecha pueda atenderla |
+| Herramienta genérica | Mantenerla y guiar con el prompt | Reemplazarla por una restringida | Restringir; el prompt no es una imposición |
+| Herramienta entre roles | Herramienta con todo el poder | Herramienta estrecha de un solo propósito | Estrecha; si puede hacer el trabajo del otro rol, es esa herramienta |
+| Mecanismo de restricción | Redacción del prompt | Lista de herramientas en la definición | La lista de herramientas; la redacción solo reduce las probabilidades |
+| Muchos roles | Muchos agentes | Menos agentes, más herramientas cada uno | Dividir según una especialización genuina; dividir cuesta coordinación, así que no dividas un rol cuyo conjunto de herramientas ya es pequeño |
+
+## Ideas erróneas comunes {#misconceptions}
+
+- **«El agente de síntesis se portará bien si el prompt lo dice.»** Una regla del prompt compite con una herramienta visible; la herramienta gana con la frecuencia suficiente para importar. Quita la herramienta.
+- **«Una mejor descripción de `web_search` mantiene alejado al agente de síntesis.»** La descripción pertenece a la herramienta y la lee todo agente que la tenga.
+- **«Dividir en agentes por rol es gratis.»** Agrega un coordinador, traspasos y paso de contexto. Divide porque las especialidades son reales, y lee el costo en el [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd).
+- **«Una herramienta restringida es una herramienta menos capaz.»** Es una herramienta con un contrato definido. Lo que rechaza se enruta a otro lugar.
+- **«Omitir `tools` significa ninguna herramienta.»** En un `AgentDefinition`, omitirlo significa heredar.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A un agente de documentos se le da `verify_fact` «porque a veces necesita comprobar cifras». ¿Es una herramienta entre roles justificada?
+
+No solo por esa razón. Una herramienta entre roles se justifica por una necesidad **frecuente** de un rol que no tiene herramienta para ella, y `verify_fact` se declaró entre roles para el agente de síntesis. La necesidad ocasional del agente de documentos debería pasar por el coordinador, o medirse: si comprobar cifras resulta ser una parte frecuente de sus ejecuciones, dale su propia herramienta estrecha, declarada y auditada como entre roles.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un equipo reemplaza `fetch_url` por `load_document` y agrega una línea al prompt: «nunca abras URL que no sean documentos». ¿Qué agrega esa línea?
+
+Muy poco. La validación ya rechaza las URL que no son documentos, decida lo que decida el agente. Una línea en el prompt aún puede ayudar al agente a evitar *intentarlas*, lo que ahorra una llamada, pero no es la salvaguarda. Si fuera el único mecanismo, la herramienta restringida no tendría sentido.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tras acotar, una ejecución de síntesis queda atascada: el agente necesita una cita de un PDF y no tiene herramienta de documentos. ¿Cuál es el resultado correcto?
+
+Un traspaso al coordinador con la solicitud, la referencia del PDF y el motivo, para que el rol de documentos lo ejecute. Una ejecución atascada es un síntoma que hay que leer: si ocurre en la mayoría de las ejecuciones, al manifiesto le falta una capacidad frecuente y conviene considerar una herramienta estrecha entre roles; si es rara, el traspaso es el diseño funcionando.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Tu auditoría aprueba todos los manifiestos, pero los errores de selección persisten en el agente de búsqueda. ¿Qué revisas a continuación?
+
+La auditoría mira el alcance, no la redacción. Revisa las descripciones de las herramientas dentro del manifiesto en busca de solapamientos ([TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#overlap)), y el prompt del sistema en busca de instrucciones que empujen hacia una herramienta. Acotar reduce las candidatas; no hace fáciles de distinguir dos candidatas parecidas.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="scoped-tool-sets"}
+:::

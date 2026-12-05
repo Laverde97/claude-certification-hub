@@ -1,0 +1,110 @@
+---
+title: "1 · Retry with feedback"
+subtitle: "TS 4.4 · Two kinds of error, the follow-up request, where retries stop and how to classify failures"
+description: "How semantic errors differ from schema syntax errors, how to build a follow-up request with the document, the failed extraction and specific errors, why some failures cannot be repaired by another attempt, and how to classify them before spending a call."
+body-classes: cch-unit
+---
+
+## Two kinds of error {#error-kinds}
+
+[TS 4.3](../ts-4-3-structured-output/01-schema-contracts.qmd#semantic) introduced the distinction. It matters here because the two kinds are handled at different places.
+
+| Kind | Example | Who removes or detects it |
+|---|---|---|
+| Schema syntax error | output that does not parse, or does not have the declared shape | tool use with a JSON schema removes it |
+| Semantic error | amounts that do not add up, a value in the wrong field | a check in your code detects it; a retry or a person corrects it |
+
+A validation loop is mostly about the second kind. A semantic error arrives inside a well-formed object, so nothing fails until something compares values. Each check should return a **specific** error: which field, what was found and what was expected. "Invalid record" is enough to reject a record and too little to repair it.
+
+## Guide wording and current documentation {#current-docs}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** tool use eliminates schema syntax errors; semantic validation errors remain. Answer that way.
+
+**In the current documentation** (consulted 2026-12-04; discrepancy X-21), the schema guarantee requires `strict: true` on the tool definition. Without it, Claude might return incompatible types or omit required fields, and the structured outputs documentation says that a refusal or a `max_tokens` stop may yield output that does not conform. So keep the type checks in your validator and read `stop_reason`. The conditions of the guarantee are set out in [TS 4.3](../ts-4-3-structured-output/01-schema-contracts.qmd#current-docs).
+:::
+
+## Retry with error feedback {#feedback-retry}
+
+A retry that repeats the request gives the model no new information. It may happen to produce something else, but nothing directs it towards the fault. **Retry-with-error-feedback** appends the specific validation errors to the prompt of the next attempt, so the correction has a target.
+
+Compare the two instructions:
+
+- "That was wrong, try again." Wrong where? A careful second attempt might change a field that was right.
+- "`issue_date`: '3 May 2026' is not YYYY-MM-DD." One field, what was found, what is wanted.
+
+Write errors as you would write a review comment to a colleague: name the field, quote the value, state the rule. Do not state the answer you hope for. "The total should be 500" invites the model to produce 500 by any means; "line items add up to 480, `stated_total` is 500" reports the observation and leaves the document to decide.
+
+## The follow-up request {#follow-up}
+
+The guide's follow-up has three parts, and each does a different job:
+
+1. **The original document**, because a correction must come from the source and not from memory of it.
+2. **The failed extraction**, so the model can see what it produced and keep what was right.
+3. **The specific validation errors**, so it knows what to change.
+
+Example 1 tries four kinds of second attempt on the same four failed documents.
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex1_followup.md >}}
+
+The zeros are a **rule of the mock**: it was written to correct only when all three parts are present. A real model might well recover from less. The example shows what the complete request looks like and gives you something to run; it does not measure how much each part helps.
+
+The request is one new, self-contained user message. That keeps it independent of the earlier conversation: whoever reads the log sees everything the second attempt was given. Its cost is that the document is sent again, so long documents make retries expensive.
+
+The message also says not to invent or adjust values. Keep such a sentence, and do not rely on it: an instruction is not a check.
+
+## Where retries stop {#limits}
+
+Another attempt can reorganise, reformat or reread what the request contains. It cannot supply what the request does not contain.
+
+| Failure | Is the answer in what was sent? | Another attempt |
+|---|---|---|
+| Date in the wrong format | yes | likely to help |
+| Value in the wrong field, or a number returned as text | yes | likely to help |
+| A line item skipped | yes | likely to help |
+| A value held only in another system or an unattached file | no | will not help |
+| The document contradicts itself | it holds both versions and no verdict | will not help |
+
+For the last two the next step is outside the loop: fetch the other source and send a **new** request that includes it, or hand the record to a person. Once the missing file is supplied, the same extraction is no longer a hopeless one.
+
+Example 2 runs eight invoices under a **blind** policy (retry on any error) and a **classified** one (retry only what can be corrected).
+
+{{< include /_generated/outputs/ccar_f/ts_4_4/ex2_limits.md >}}
+
+The blind run with a field that may not be *null* (the explicit "no value") ends with every record accepted, which looks like the best result and is the worst. In `A-06` the mock invented a purchase-order number of the right form; in `A-07` it altered an item so that the lines reach the stated total. Both pass every check. Allowing null removes the first problem and not the second. These reactions are planted in the mock; what carries over is that **a passing check after pressure is not evidence that the data is right**.
+
+## Classify before retrying {#classify}
+
+The teaching rule in `checks.py` is small:
+
+- type, format, placement and arithmetic errors: retry;
+- a missing value whose label **is** in the text: retry, it was overlooked;
+- a missing value with no trace in the text: do not retry;
+- items that do not add up with no conflict reported: retry, a line may have been skipped;
+- a reported conflict in the source: do not retry, route it.
+
+Treat it as a starting point, not a classifier you can trust everywhere. Looking for a label fails when documents word things differently, and a conflict flag is itself model output. When your code cannot tell, allow **one** informed retry: if the same error returns and the document offers nothing new, stop. Set a hard cap on attempts in any case, and record why each record left the loop.
+
+The trade-off runs both ways. A strict rule sends recoverable records to people, who are slower and cost more. A loose rule spends calls and risks adjusted data. When review is cheap and a wrong value is expensive, such as a payment amount, lean towards review. When values are low-risk and volume is high, an extra attempt is reasonable.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A utility-bill extractor retries with the scanned text and the message "meter reading invalid". The second reading is often a different wrong number. What do you change?
+Send the failed extraction as well, and make the error specific: which field, which value and which rule, for example that the current reading is lower than the previous one. Without them the attempt has no target. If the text itself shows both readings in that order, the source is inconsistent and the record should go to review.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A lease says "renewal terms as set out in Annex C". Annex C is not attached and `renewal_term` comes back null. Should the loop retry?
+No. The information is not in the request. Retrieve the annex and extract again with it, or mark the field as pending on that annex. Retrying the lease alone can only produce another null or an invention.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A colleague proposes raising the cap from two attempts to ten, because some records still fail. What do you ask for first?
+The errors of the records that still fail. If they are absent values or contradictions, more attempts add cost and pressure on the data. If they are one recurring format error, fix the prompt or the schema description so that the first attempt gets it right. A higher cap is justified only if later attempts are shown to succeed and the results still match the source.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.4" data-section="retry"}
+:::

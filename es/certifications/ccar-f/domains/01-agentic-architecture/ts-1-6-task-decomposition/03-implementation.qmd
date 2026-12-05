@@ -1,0 +1,115 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 1.6 · Cadenas, revisiones divididas y planes adaptativos, todo ejecutable sin conexión"
+description: "Modelos didácticos en Python de una cadena de prompts, una revisión de código dividida, un plan de pruebas adaptativo y un selector de patrón, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Modelos | Modelos didácticos deterministas: **sin llamadas a un modelo**. Muestran la estructura de cada patrón, no cómo se comporta ningún modelo |
+| Datos | Código base sintético con seis archivos y una tabla de módulos heredados (`ts_1_6/data/codebase.json`) |
+| Pruebas | `uv run pytest tests/unit/test_ts16_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_6.ex1_prompt_chain
+```
+
+::: {.callout-note}
+## El presupuesto de atención es un supuesto
+
+El Ejemplo 2 limita una pasada a 1.200 líneas examinadas en profundidad. Esa cifra es un **supuesto** simplificador, no una medición de ningún modelo. La lección estructural se mantiene sea cual sea la cifra: los problemas locales y los que abarcan varios archivos necesitan pasadas distintas.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: decomposition.py (el módulo compartido)
+
+{{< include /_generated/code/ccar_f/ts_1_6/decomposition.md >}}
+:::
+
+## Ejemplo 1 — una cadena de prompts {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex1_prompt_chain.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex1_prompt_chain.md >}}
+
+**Qué observar:**
+
+- `prompt_chain` entrega la salida de cada paso al siguiente, y un paso puede llevar una compuerta.
+- El paso 1 analiza 6 archivos y encuentra 8 problemas locales. Construye 6 resúmenes por archivo y 6 listados de interfaces (exportaciones e importaciones con su aridad; sin código y sin problemas).
+- El paso 2, la pasada de integración, recibe **solo los listados de interfaces**. Agrega 2 problemas entre archivos (llamadas cuyo número de argumentos no coincide con la definición). El paso 3 informa de ambos tipos: 8 locales y 2 entre archivos.
+- La compuerta tras el paso 1 («todos los archivos analizados») se cumple en la ejecución completa. En la última línea de la salida se omite un archivo, así que la compuerta falla, la cadena se detiene y el registro muestra `not analysed: jobs/nightly.py`.
+
+## Ejemplo 2 — dilución de la atención {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex2_attention_dilution.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex2_attention_dilution.md >}}
+
+**Qué observar:**
+
+- Con el presupuesto supuesto, la pasada única sobre 2.200 líneas encuentra 5 de 8 problemas locales. Las pasadas por archivo más una pasada de integración encuentran 8 de 8 y 2 de 2.
+- El conteo entre archivos de la pasada única es 0 porque una pasada única no tiene paso de interfaces: el código fija esa bandera y el conteo se deriva de ella, así que nada compara importaciones con exportaciones.
+- Los tres problemas locales omitidos son los que quedan más allá del presupuesto supuesto. El corte por posición es una simplificación del modelo didáctico, y el presupuesto es un supuesto.
+
+## Ejemplo 3 — un plan adaptativo {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex3_adaptive_plan.md >}}
+
+::: {.callout-tip}
+## Predice antes de seguir leyendo
+
+El plan inicial no contiene `clock`. ¿En qué punto de la ejecución aparecerá y por qué?
+:::
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex3_adaptive_plan.md >}}
+
+La puntuación de impacto es `(churn / 10 + incidents * 2) * (1 - coverage)`, de modo que `payments` ocupa el primer lugar con 15,96. El plan inicial pone `ledger` primero porque `payments` depende de él. Después de `ledger`, el siguiente módulo es `payments`, y al probarlo se revela `clock`. El evento `replan` registra el motivo y el nuevo orden, y `clock` se prueba antes que `payments`. El presupuesto de 4 módulos detiene la ejecución.
+
+## Ejemplo 4 — elegir el patrón {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_6/ex4_choose_pattern.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_6/ex4_choose_pattern.md >}}
+
+| Caso | Qué ocurrió | Lección |
+|---|---|---|
+| A — plan fijo, tarea abierta | El plan escrito de antemano prueba `ledger`, `payments`, `auth`, `reporting`; `clock` no queda cubierto | Una cadena no puede seguir un descubrimiento |
+| Plan adaptativo, misma tarea | `clock` queda cubierto | La adaptabilidad cubre lo inesperado |
+| B — adaptativo en una revisión predecible | Un planificador adaptativo se ejecuta sobre la revisión y genera exactamente los pasos de la cadena, más 1 evento de planificación | Aquí la adaptabilidad agrega un paso de planificación y ninguna cobertura nueva |
+| C — regla de selección | `choose()` usa ambos criterios (aspectos conocidos de antemano; el siguiente paso depende de los hallazgos): cadena, adaptativo o «mapear primero la tarea y luego decidir» cuando ninguno aplica | El selector son unas pocas líneas; el criterio es lo que requiere juicio |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1, ¿por qué la cadena informa de 2 problemas entre archivos que el paso 1 no encontró?
+
+El paso 2 compara las interfaces entre archivos (importaciones frente a exportaciones). Cada archivo es coherente por sí solo, de modo que un paso por archivo no puede ver la discrepancia.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Cómo probarías el planificador adaptativo sin un modelo?
+
+Usa un escenario con un descubrimiento conocido, como hacen las pruebas: comprueba que `clock` aparece en el plan, que va antes de `payments` y que existe un evento `replan` con el motivo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué no te dicen estos ejemplos?
+
+Cómo se comporta un modelo real. Son modelos didácticos deterministas, así que muestran la estructura (qué pasada ve qué, cuándo cambia un plan), no el rendimiento medido de un modelo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="implementation"}
+:::

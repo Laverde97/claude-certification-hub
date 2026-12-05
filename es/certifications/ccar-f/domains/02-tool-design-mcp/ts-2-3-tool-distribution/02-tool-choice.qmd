@@ -1,0 +1,139 @@
+---
+title: "2 · Configuración de tool_choice"
+subtitle: "TS 2.3 · auto, any y selección forzada, exigir una llamada a herramienta, forzar un primer paso y las restricciones documentadas"
+description: "Qué garantizan los valores de tool_choice auto, any y una herramienta forzada, cuándo exigir una llamada a herramienta, cómo forzar un primer paso y continuar en turnos posteriores, las restricciones documentadas de las elecciones forzadas y cómo elegir por paso."
+body-classes: cch-unit
+---
+
+## Las opciones {#options}
+
+`tool_choice` es un campo de la solicitud que dice qué **puede o debe** hacer el modelo con las herramientas en esa respuesta. La guía enseña tres valores (guía §6, TS 2.3, p. 10), y la documentación actual de la API enumera un cuarto:
+
+| Valor | Forma en la solicitud | Qué garantiza | Qué no garantiza |
+|---|---|---|---|
+| **auto** | `{"type": "auto"}` | Nada: el modelo puede responder con texto o llamar a una o más herramientas | Que se llame una herramienta |
+| **any** | `{"type": "any"}` | El modelo llama a **alguna** herramienta de las ofrecidas | Cuál |
+| **forzada** | `{"type": "tool", "name": "extract_metadata"}` | El modelo llama a **esa** herramienta | Que algo siga después; la conversación no avanza sola |
+| **none** (docs) | `{"type": "none"}` | El modelo no llama a ninguna herramienta | — |
+
+*Etiqueta: respaldado por la guía para auto, any y forzada; respaldado por la documentación para none y para las restricciones de abajo. Fuente: [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), consultada el 2026-11-28.*
+
+Los valores se diferencian en **cuánto de la decisión se deja al modelo**. El Ejemplo 4 da al modelo simulado la misma intención conversacional («Happy to help. Which document do you mean?») con cada valor. Con `auto` responde con texto; con `any` debe llamar a una herramienta y elige `enrich_entities`, una herramienta que solo eligió porque tenía que elegir alguna; con el valor forzado llama a `extract_metadata`; con `none` responde con texto. El `validate_response` de la simulación acepta cada una de esas cuatro respuestas, y señala una respuesta solo de texto a `any` con `tool_choice 'any' but the response has no tool call`.
+
+Ese validador tiene la forma de una prueba real: sea lo que sea que devuelva el modelo, tu aplicación puede comparar la respuesta con lo que la solicitud exigía, antes de actuar sobre ella.
+
+## Exigir una llamada a herramienta {#any}
+
+Lo que se espera es usar `any` para que el modelo **llame a una herramienta en lugar de devolver texto conversacional** (guía §6, TS 2.3, p. 11). Encaja en un paso cuya salida la aplicación va a analizar, donde la conversación sería un fallo: clasificar un elemento entrante en un registro estructurado, o elegir entre varias herramientas de extracción según la entrada.
+
+Lo que `any` deja abierto es *cuál* herramienta. Eso es lo correcto cuando la herramienta adecuada depende de la entrada (una factura en PDF y un recibo escaneado necesitan extractores distintos) e incorrecto cuando exactamente una herramienta es la correcta (entonces fuérzala).
+
+Es igual de importante saber cuándo **no** usarlo. Como `any` elimina la respuesta de texto, también la elimina de los turnos donde una respuesta de texto es el comportamiento correcto. Un agente de soporte que funciona con `any` en cada turno responderá a un saludo con una consulta inventada, y nunca podrá hacer una pregunta aclaratoria en texto. El error común es tratar `any` como una red de seguridad para toda la conversación; es un requisito para **un paso**. Usa `auto` en los turnos ordinarios y `any` donde el flujo necesita una llamada a herramienta.
+
+| Situación | Valor |
+|---|---|
+| Conversación abierta con un cliente | `auto` |
+| Paso que debe producir un registro estructurado y la herramienta depende de la entrada | `any` |
+| Paso que debe producir un registro específico | forzada |
+| Respuesta final al usuario tras los resultados de las herramientas | `auto` (o `none` si no se acepta ninguna otra llamada a herramienta) |
+
+## Forzar un primer paso {#forced-first}
+
+Algunos pipelines tienen un orden que debe cumplirse. En el ejemplo de la guía, `extract_metadata` debe ejecutarse antes que las herramientas de enriquecimiento, porque estas dependen de lo que digan los metadatos. Decírselo al modelo en el prompt hace probable el orden correcto, no seguro. **La selección forzada lo hace seguro para esa solicitud.** El patrón es:
+
+1. **Primera solicitud:** `tool_choice: {"type": "tool", "name": "extract_metadata"}`. La respuesta es una llamada a esa herramienta.
+2. La aplicación ejecuta la herramienta y agrega el `tool_result`.
+3. **Solicitud siguiente:** `tool_choice: auto` (o `any` si de nuevo se exige una llamada a herramienta), con las herramientas de enriquecimiento disponibles. El modelo avanza usando los metadatos que tiene en el contexto.
+
+El Ejemplo 4 hace pasar tres documentos por el pipeline en cuatro modos. El documento 1 se comporta bien con `auto`, `any` y `forced_first`; el documento 2 saltaría a `enrich_entities` si se lo deja a su aire, y el documento 3 respondería con texto. Los resultados:
+
+| Modo | doc-1 | doc-2 | doc-3 |
+|---|---|---|---|
+| `auto` | ok | **violación del orden** | **ninguna herramienta llamada** |
+| `any` | ok | **violación del orden** | **violación del orden** (tenía que llamar a algo, y eligió el enriquecimiento) |
+| `forced_first` (luego `auto`) | ok | ok | ok |
+| `forced_always` | nunca termina | nunca termina | nunca termina |
+
+*Los comportamientos programados son supuestos que representan lo que un modelo a veces hace; dicen qué garantiza cada valor, no con qué frecuencia ocurre el problema.*
+
+Lee la última fila con tanto cuidado como la tercera. **Forzar la misma herramienta en cada turno hace que el pipeline entre en bucle**: cada turno debe llamar a `extract_metadata`, así que la conversación nunca llega al enriquecimiento ni a una respuesta final. En el Ejemplo 4 el bucle se corta a los cuatro turnos. La elección forzada pertenece al paso que la necesita, y el paso siguiente devuelve la elección al modelo.
+
+Y lee la segunda fila: `any` no arregla el orden, porque «alguna herramienta» incluye la equivocada.
+
+::: {.callout-note}
+## La conversación avanza por turnos
+
+Forzar una herramienta no hace que el modelo ejecute además el resto del pipeline en esa respuesta. La respuesta forzada termina con la llamada a la herramienta; la aplicación la ejecuta y devuelve el resultado. Por eso la redacción de la guía habla de procesar los **pasos siguientes en turnos posteriores**.
+:::
+
+## Redacción de la guía y documentación actual {#current-docs}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** `any` y la selección forzada garantizan una llamada a herramienta, y forzar la primera herramienta es la manera de imponer un orden. Responde así.
+
+**En despliegues reales** (documentación actual, consultada el 2026-11-28; discrepancia X-08), revisa lo siguiente antes de depender de una elección forzada:
+
+- Con **pensamiento extendido manual** (*extended thinking*, es decir, un presupuesto de razonamiento previo a la respuesta que tú activas con `thinking: {"type": "enabled"}`), `any` y la selección forzada devuelven un error. El pensamiento adaptativo (*adaptive thinking*, en que el modelo decide cuánto razonar) no bloquea una elección forzada en los modelos que la aceptan, pero una llamada forzada **omite el pensamiento**.
+- En **Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 y Mythos 5.1**, `any` y la selección forzada devuelven **HTTP 400**.
+- Para los modelos que no se nombran en la página de documentación, esta no establece una garantía por modelo. Prueba la solicitud en tu modelo y conserva la prueba.
+- `disable_parallel_tool_use` va dentro de `tool_choice`. Si importa para tu diseño queda fuera de esta unidad.
+
+El `request_error` de la simulación reproduce sin conexión los rechazos documentados; imprime el 400 para `Claude Sonnet 5.5` y para el pensamiento manual, y `None` para el pensamiento adaptativo en `Claude Opus 5`. Es una reproducción didáctica de la documentación, no una llamada a la API.
+:::
+
+¿Qué haces cuando se aplica la restricción y el orden aún debe cumplirse? **Si el paso es determinista** (la aplicación conoce sus argumentos), sácalo **del modelo**. Ejecuta `extract_metadata` en el código de tu aplicación y luego da al modelo solo las herramientas de enriquecimiento, con los metadatos ya en la conversación. Eso da la misma garantía sin una elección forzada, y es un diseño perfectamente bueno incluso donde forzar funciona; forzar se justifica cuando el primer paso es algo que solo el modelo puede decidir hacer (por ejemplo, elegir los argumentos de la herramienta a partir de texto libre).
+
+## Elegir por paso {#choosing}
+
+Trata `tool_choice` como una decisión **por solicitud**, no como una propiedad del agente:
+
+| Pregunta | Si la respuesta es sí |
+|---|---|
+| ¿Se permite que la respuesta sea texto? | `auto` |
+| ¿Debe el modelo llamar a una herramienta, y la correcta depende de la entrada? | `any` |
+| ¿Debe ejecutarse una herramienta específica y los argumentos salen de la lectura que el modelo hace de la entrada? | forzada |
+| ¿Debe ejecutarse una herramienta específica y la aplicación conoce los argumentos? | llamarla en el código |
+| ¿No debe ejecutarse ninguna herramienta porque la siguiente respuesta es la final? | `none` (docs) |
+
+Antipatrones que hay que reconocer: `any` en cada turno de un asistente que además conversa; forzada en cada turno de un bucle; una línea del prompt usada como única imposición de un orden que importa; y una elección forzada con el nombre de una herramienta que no está en la lista `tools` (el validador del Ejemplo 4 informa una herramienta desconocida).
+
+## Ideas erróneas comunes {#misconceptions-choice}
+
+- **«`any` elige la mejor herramienta.»** Solo garantiza *una* llamada. La elección es del modelo.
+- **«Forzar una herramienta también ejecuta el resto del pipeline.»** Una respuesta, una llamada forzada. Los pasos siguientes son turnos siguientes.
+- **«El prompt es tan bueno como una elección forzada.»** Reduce la probabilidad de que se omita el paso; no garantiza nada.
+- **«La selección forzada siempre funciona.»** Según la documentación actual no funciona en los modelos listados ni con pensamiento extendido manual. La respuesta del examen supone que sí.
+- **«Fijar `tool_choice` una vez para la conversación basta.»** Es un campo de cada solicitud.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un paso de clasificación debe devolver un registro estructurado, y cuál de cuatro herramientas clasificadoras aplica depende del tiquete. Un colega propone forzar el clasificador más común. ¿Qué tiene de malo?
+
+Forzar fija la herramienta. Todo tiquete que necesite otro clasificador sería empujado por el equivocado, y nada lo señalaría. `any` garantiza una llamada a herramienta y deja la elección al modelo, que es lo que necesita un paso así.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un pipeline fuerza `extract_metadata` y luego, en la solicitud siguiente, la fuerza de nuevo «por si acaso». ¿Qué ocurre y qué revisarías en los registros?
+
+La conversación no puede avanzar: toda respuesta es la misma llamada forzada, así que la ejecución termina en el límite de turnos sin enriquecimiento y sin respuesta. En los registros, busca el mismo `tool_choice` en solicitudes consecutivas y llamadas repetidas a una sola herramienta. La segunda solicitud debería devolver la elección al modelo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tu equipo activa el pensamiento extendido manual para mejorar un paso de extracción que además fuerza su primera herramienta. ¿Qué debes esperar y qué opciones tienes?
+
+Según la documentación actual, `any` y la selección forzada devuelven un error con el pensamiento extendido manual activado, así que las solicitudes fallan. Las opciones son quitar el pensamiento manual para esa solicitud, usar un modelo y una configuración donde la combinación esté documentada como aceptada (y recordar que una llamada forzada omite el pensamiento), o ejecutar el primer paso determinista en el código de la aplicación. Prueba la que elijas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un asistente de soporte usa `any` solo en el turno que debe obtener un pedido, y `auto` en el resto. Un revisor pide `any` en todas partes «por consistencia». ¿Qué respondes?
+
+La consistencia quitaría la respuesta de texto a todos los turnos conversacionales, así que los saludos, las aclaraciones y la respuesta final se volverían llamadas a herramienta. El valor es una propiedad del paso, y el paso que necesita la garantía ya la tiene.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex4).
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="tool-choice"}
+:::

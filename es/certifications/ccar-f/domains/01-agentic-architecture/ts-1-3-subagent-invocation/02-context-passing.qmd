@@ -1,0 +1,113 @@
+---
+title: "2 · Paso de contexto a los subagentes"
+subtitle: "TS 1.3 · Contexto explícito, hallazgos completos, atribución y prompts basados en objetivos"
+description: "Qué recibe un subagente y qué no, por qué los hallazgos deben pasarse completos y estructurados, cómo conservar la atribución y cómo escribir prompts de coordinador como objetivos y criterios de calidad."
+body-classes: cch-unit
+---
+
+## Contexto explícito {#explicit-context}
+
+El [TS 1.2](../ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) estableció que los subagentes tienen contexto aislado. Esta página agrega la mecánica.
+
+Lo único que pasa del padre al subagente es **la cadena de prompt de la herramienta de creación**. Todo lo que el subagente necesita saber sobre esta tarea debe estar en ella. Con qué empieza realmente el subagente (tabla del Agent SDK; los subagentes de Claude Code también pueden recibir skills precargadas listadas en su definición y una instantánea del estado de git):
+
+| El subagente recibe | El subagente no recibe |
+|---|---|
+| La cadena de prompt de la llamada de creación (la tarea) | El historial de conversación del padre |
+| Su propio prompt de sistema (`AgentDefinition.prompt`) | Los resultados de herramientas del padre |
+| Sus definiciones de herramientas | El prompt de sistema del padre |
+| El `CLAUDE.md` del proyecto, cuando se cargan los ajustes del proyecto | La memoria de invocaciones anteriores suyas o de otros subagentes |
+
+En el camino de vuelta, solo el **mensaje final** del subagente regresa al padre como `tool_result`. Sus búsquedas y lecturas intermedias se quedan en su propio contexto. Eso mantiene pequeño el contexto del coordinador, pero también significa que todo lo que el coordinador necesite después debe estar en ese mensaje final.
+
+Consecuencia: un prompt que se refiere a «los hallazgos anteriores», «lo que comentamos» o «la búsqueda previa» apunta a contenido que el subagente no puede ver. Responderá de forma genérica o pedirá el material.
+
+## Hallazgos completos {#complete-findings}
+
+Cuando un subagente posterior depende de trabajo previo, como un subagente de síntesis depende de la búsqueda web y del análisis de documentos, pon los **hallazgos completos** en su prompt. Tres niveles de paso, del peor al mejor:
+
+| Enfoque | Qué puede hacer el subagente |
+|---|---|
+| Solo referencia: «usa los hallazgos previos» | Nada. No tiene acceso. |
+| Resumen en prosa | Redactar con fluidez, pero las afirmaciones perdieron sus fuentes y su detalle, así que nada puede citarse ni comprobarse. |
+| Hallazgos completos y estructurados | Combinar, comparar y citar cada afirmación. |
+
+«Completos» significa los hallazgos que la tarea necesita, no todo el registro de la investigación. Incluye cada afirmación íntegra, con su evidencia y sus metadatos; deja fuera los callejones sin salida. El Ejemplo 2 ejecuta los tres enfoques sobre los mismos cuatro hallazgos:
+
+- solo referencia: 0 afirmaciones recibidas, 0 de 4 citadas;
+- resumen en prosa: 4 afirmaciones recibidas, 0 de 4 citadas;
+- estructurado: 4 afirmaciones recibidas, 4 de 4 citadas.
+
+El resumen conservó el contenido y aun así incumplió el requisito de atribución (el mismo fallo del TS 1.2, Ejemplo 5, diseño B), que es justo el tema de la sección siguiente.
+
+## Datos estructurados con metadatos {#structured-metadata}
+
+Los [resultados estructurados del TS 1.2](../ts-1-2-coordinator-subagent/01-architecture.qmd#structured-results) ya establecieron que los hallazgos separan el contenido de los metadatos. Lo nuevo aquí es cómo se aplica eso en el traspaso entre subagentes. Pasa los hallazgos así:
+
+```json
+{
+  "findings": [
+    {
+      "claim": "Shaded streets measured 4-6 degrees C cooler at midday.",
+      "evidence": "Pilot on 12 streets, summer 2025",
+      "metadata": {
+        "source_type": "pdf",
+        "document": "heat-action-plan.pdf",
+        "page": 14,
+        "url": null,
+        "retrieved": "2026-11-25"
+      }
+    }
+  ]
+}
+```
+
+Por qué separarlos:
+
+- **Campos de metadatos por tipo de fuente:** web, `url` y fecha de consulta; PDF, nombre del documento y página; base de datos, tabla e id del registro. El formato de la afirmación no cambia.
+- **Exige que el sintetizador devuelva cada afirmación con los metadatos de los hallazgos que usó**, de modo que la etapa siguiente mantenga la cadena intacta y el código pueda comprobar cada afirmación contra una entrada de `metadata`.
+
+La estructura del JSON es una decisión de diseño; lo que el examen espera es que contenido y metadatos se mantengan separados y viajen juntos.
+
+## Prompts de coordinador: objetivos, no procedimientos {#coordinator-prompts}
+
+El mismo principio de explicitud se aplica a las instrucciones del propio coordinador. Un prompt procedimental («1. busca X, 2. luego busca Y, 3. resume en tres viñetas...») fija la ruta de antemano. Cuando una búsqueda no devuelve nada, o un resultado abre un ángulo nuevo, el subagente no tiene mandato para adaptarse.
+
+En su lugar, indica:
+
+- el **objetivo** (qué pregunta debe responderse y para quién);
+- los **criterios de calidad** (cobertura esperada, requisitos de las fuentes, cómo tratar los conflictos y los vacíos);
+- el **alcance** (qué entra y qué queda fuera);
+- los **hallazgos** hasta el momento, completos y estructurados;
+- el **contrato de salida** (formato, formato de citas).
+
+| Procedimental | Basado en objetivos |
+|---|---|
+| «Busca subsidios a la energía solar, luego eólica, y resume en 3 viñetas.» | «Establece cómo difieren los subsidios a las renovables en los cinco mayores mercados de la UE, para un informe de políticas. Cubre solar, eólica y almacenamiento; prefiere fuentes primarias; señala las cifras en conflicto en lugar de elegir una. Devuelve afirmaciones con metadatos de la fuente.» |
+
+Objetivos no significa vaguedad. Todo lo que sea un requisito estricto (un esquema de salida, una fuente prohibida, un presupuesto) sigue siendo explícito. Lo que se elimina es la ruta prescrita.
+
+El Ejemplo 5 comprueba seis propiedades del texto de un prompt: objetivo, criterios de calidad, alcance, hallazgos previos, definición de la salida y ausencia de listas rígidas de pasos. El prompt procedimental cumple 0 de 6 y el basado en objetivos 6 de 6. Es una **comprobación estructural del texto del prompt, no una medición de la calidad del modelo**: muestra qué contiene un prompt, no qué tan bien rinde un modelo con él.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. El coordinador crea un sintetizador con el prompt «Combina los resultados de la búsqueda y de los PDF en un informe». ¿Qué falla?
+
+El sintetizador no tiene acceso a esos resultados. Solo le llega la cadena de prompt, así que no recibe ningún hallazgo y tiene que inventar contenido o pedirlo. El coordinador debe incluir los hallazgos completos en el prompt.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué un resumen en prosa bien escrito de los hallazgos sigue siendo un mal traspaso?
+
+Descarta los metadatos. Las afirmaciones ya no pueden vincularse a un documento, una URL o una página, así que el informe final no puede citarlas y un lector no puede verificarlas. Un formato estructurado mantiene juntas la afirmación y su fuente.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Nombra algo que debe seguir siendo explícito incluso en un prompt de coordinador basado en objetivos.
+
+Restricciones estrictas como el formato de salida que analiza la etapa siguiente, las fuentes que no deben usarse o los límites del alcance. Los objetivos y los criterios de calidad sustituyen la ruta prescrita, no los requisitos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="context"}
+:::

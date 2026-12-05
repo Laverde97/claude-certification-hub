@@ -1,0 +1,83 @@
+---
+title: "TS 3.4 · Modo de planificación o ejecución directa"
+subtitle: "Plan mode o ejecución directa · Qué hace el modo de planificación, los criterios de la guía, el costo del retrabajo, el subagente Explore y cómo se combinan los tres enfoques"
+description: "Unidad de aprendizaje del task statement 3.4 de CCAR-F: qué hace el modo de planificación, los criterios de la guía para elegir entre modo de planificación y ejecución directa, el costo del retrabajo y cuándo un plan es excesivo, el subagente Explore para el descubrimiento voluminoso y el presupuesto de contexto, el flujo combinado, antipatrones, síntomas de fallo, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 3 · 20 %]{.cch-pill} [Guía v1.1, pp. 14–15]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en los TS 1.2, TS 1.3 y TS 3.2]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Los errores caros con una herramienta de programación agéntica se cometen en el primer minuto, antes de que nada parezca ir mal. Una migración empieza con la edición que parece obvia, y veinte archivos después una restricción muestra que hacía falta otro diseño. Un error con causa conocida empieza con un plan que nadie necesitaba. Una búsqueda en un repositorio grande llena la conversación, y la tarea falla dos fases más tarde. Esta unidad enseña el **criterio** que previene cada caso: si conviene explorar y diseñar primero (el *plan mode* o modo de planificación, el modo de permisos en el que Claude lee, explora y escribe un plan sin editar el código fuente) o actuar (la *direct execution* o ejecución directa), y cómo evitar que la exploración consuma el espacio que el trabajo necesita (el *Explore subagent* o subagente Explore, un subagente integrado de solo lectura que devuelve un resumen).
+
+- **La migración que se revierte a la mitad.** Ejecución directa sobre una tarea con dos diseños viables y sin comparación.
+- **El plan para una corrección de una línea.** Un paso y una revisión que no reducen ningún riesgo, y un equipo que aprende a aprobar sin leer.
+- **El contexto que se llena en la primera fase.** Descubrimiento voluminoso hecho en línea, con el fallo apareciendo en la tercera fase.
+- **El resumen que omitió un módulo.** Una búsqueda delegada cuyo informe se aceptó sin comprobarlo.
+- **La regla de los diez archivos.** Un umbral que suena sensato, que la documentación no da y que falla en ambos sentidos.
+- **El plan que no prohíbe nada.** Un subagente que empieza sin `CLAUDE.md` y recomienda lo que el proyecto prohíbe.
+
+La unidad usa un clasificador de tareas, un modelo de costo del retrabajo, un simulador de presupuesto de contexto y un flujo combinado que puedes ejecutar. El mecanismo de los subagentes es el tema del [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) y del [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context), y el contexto bifurcado de los *skills* se trata en el [TS 3.2](../ts-3-2-commands-skills/02-fork-and-judgement.qmd#fork).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+La guía y la documentación actual (D-24, consultada el 2026-11-29) coinciden en para qué sirven el modo de planificación y el subagente Explore, y difieren en tres puntos. Se enseñan los tres; la respuesta para el examen es la de la guía.
+
+- **Criterios, no un umbral.** La guía nombra las situaciones que piden el modo de planificación: cambios a gran escala, varios enfoques válidos, decisiones de arquitectura y cambios en varios archivos, con una migración de biblioteca de 45 o más archivos como ejemplo (*respaldado por la guía*). La documentación **no da ningún umbral de archivos ni de complejidad**. Todo número del clasificador de la unidad es una *decisión didáctica*. Véase la [página 1](01-choosing.qmd#criteria).
+- **Exploración «segura».** La guía dice que el modo de planificación hace segura la exploración. La documentación dice que Claude **ejecuta comandos de shell** para explorar y no edita el código fuente hasta que se apruebe el plan. Véase la [página 1](01-choosing.qmd#plan-mode).
+- **Dos subagentes integrados.** La guía nombra Explore; la documentación nombra además un subagente integrado Plan que el modo de planificación usa para investigar, y afirma que Explore empieza sin `CLAUDE.md`. Son datos complementarios. Véase la [página 2](02-explore-judgement.qmd#explore).
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-3.4"}
+1. Decir qué hace el modo de planificación (lee, ejecuta comandos de *shell* exploratorios y escribe un plan, sin ediciones del código fuente hasta que se apruebe el plan) y cómo una sesión entra y sale de él.
+2. Aplicar los criterios de la guía para elegir el modo de planificación (cambio a gran escala, varios enfoques válidos, decisiones de arquitectura, muchos archivos) o la ejecución directa (cambio simple y bien delimitado), y dar las razones.
+3. Estimar cuándo el sobrecosto de planificar se recupera con el retrabajo que ahorra y reconocer cuándo el modo de planificación es excesivo.
+4. Usar el subagente Explore para mantener el descubrimiento voluminoso fuera de la conversación principal, y decir qué devuelve y qué no conoce.
+5. Combinar un resumen de Explore, el modo de planificación y la ejecución directa de pasos pequeños, y reconocer los antipatrones y los síntomas de fallo de cada elección con su arreglo.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Debes saber | Dónde |
+|---|---|
+| Un subagente trabaja en su propio contexto y quien lo invoca solo conoce lo que devuelve | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) |
+| Un *prompt* (texto de instrucciones que se da al modelo) de delegación debe llevar el contexto que el subagente necesita, porque no lo hereda | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) |
+| Un *skill* puede ejecutarse en un contexto bifurcado | [TS 3.2](../ts-3-2-commands-skills/02-fork-and-judgement.qmd#fork) |
+| Python 3.10+ y clases de datos básicas | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cuatro habilidades para el TS 3.4 (guía pp. 14–15), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Reconocer las señales que piden planificar primero: impacto amplio, decisiones abiertas de arquitectura o diseño o cambios que tocan gran parte del código | [Los criterios de la guía](01-choosing.qmd#criteria) | 1 | Básico 1, Intermedio 3 | 164, 167, 172 |
+| K2 | Reconocer cuándo planificar no aporta nada: un cambio pequeño cuya forma ya es evidente, como una comprobación de entrada más | [Elegir la ejecución directa](01-choosing.qmd#direct-cases) | 1 | Básico 1 | 165, 169, 173 |
+| K3 | El retrabajo costoso es lo que el modo de planificación previene: el código puede investigarse y un enfoque acordarse mientras todavía no se ha editado nada | [Qué es el modo de planificación](01-choosing.qmd#plan-mode), [Por qué planificar](01-choosing.qmd#rework) | 2, 4 | Básico 2, Intermedio 1, Avanzado 1 | 168, 172, 175 |
+| K4 | El subagente Explore confina la salida voluminosa del descubrimiento a su propio contexto y devuelve un resumen, de modo que la conversación principal conserva su espacio | [El subagente Explore](02-explore-judgement.qmd#explore) | 3, 4 | Intermedio 2 | 166, 170, 171, 172, 174 |
+| S1 | Elegir el modo de planificación para trabajo con peso de arquitectura: reestructurar en servicios, una migración de biblioteca que alcanza decenas de archivos, una elección entre integraciones con necesidades de infraestructura distintas | [Elegir el modo de planificación](01-choosing.qmd#plan-cases) | 1, 2 | Básico 1, Intermedio 1, Intermedio 3 | 164, 167, 172, 173 |
+| S2 | Elegir simplemente hacer el cambio cuando es terreno conocido y sus límites son evidentes: un error confinado a un archivo cuyo *stack trace* (traza de pila de una excepción) muestra la causa, un condicional que comprueba una fecha | [Elegir la ejecución directa](01-choosing.qmd#direct-cases), [Cuándo el modo de planificación es excesivo](01-choosing.qmd#overkill) | 1, 2 | Básico 1, Intermedio 3 | 165, 169, 173 |
+| S3 | Delegar la exploración ruidosa al subagente Explore y conservar en la conversación principal solo su resumen | [Gastar el presupuesto de contexto](02-explore-judgement.qmd#context-budget), [El flujo combinado](02-explore-judgement.qmd#workflow) | 3, 4 | Intermedio 2, Intermedio 3, Avanzado 1 | 170, 171, 172, 174 |
+| S4 | Investigar en el modo de planificación y luego pasar a la ejecución directa para llevar a cabo el enfoque acordado (por ejemplo, planificar una migración de biblioteca y después implementarla) | [El flujo combinado](02-explore-judgement.qmd#workflow) | 4 | Intermedio 3, Avanzado 1 | 172 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-3.4"}
+1. [Modo de planificación o ejecución directa: qué es el modo de planificación, los criterios y el costo del retrabajo](01-choosing.qmd)
+2. [El subagente Explore, el presupuesto de contexto, el flujo combinado, los antipatrones y el diagnóstico](02-explore-judgement.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Rótulos de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance y los criterios para elegir entre el modo de planificación y la ejecución directa vienen de la guía (*respaldado por la guía*). Que el modo de planificación lee, ejecuta comandos de *shell* (intérprete de comandos) para explorar y escribe un plan sin editar el código fuente hasta que se apruebe el plan, que se entra en él con `Shift+Tab`, `/plan` o `--permission-mode plan`, que la aprobación cambia el modo de permisos de la sesión, que el subagente integrado Explore es de solo lectura con exhaustividad `quick`, `medium` o `very thorough` y empieza sin `CLAUDE.md`, que un subagente integrado Plan se usa durante el modo de planificación, que un subagente trabaja en su propio contexto y devuelve solo su resumen, y que la documentación no da ningún umbral de archivos ni de complejidad proviene de la documentación actual de Claude Code (*respaldado por la documentación*, consultada el 2026-11-29). Los pesos y el umbral del clasificador, el corte de «muchos archivos» en diez archivos, el modelo de costo y todas sus cifras, la ventana, los tamaños de las fases y el tamaño del resumen del simulador, y el tamaño de los pasos del plan son **decisiones didácticas** y se rotulan como tales. El criterio sobre cuándo gana cada enfoque, los antipatrones y los síntomas de fallo son una **explicación original**.

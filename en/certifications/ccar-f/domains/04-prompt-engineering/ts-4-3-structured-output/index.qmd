@@ -1,0 +1,85 @@
+---
+title: "TS 4.3 · Structured output with tools and schemas"
+subtitle: "Schema contracts, tool_choice, nullable fields, enums and normalisation"
+description: "Learning unit for CCAR-F task statement 4.3: why tool use with a JSON schema removes JSON syntax errors where a request for JSON in prose does not, how tool_choice auto, any and forced selection differ, why a schema-valid extraction can still be semantically wrong, how to design required, optional, nullable and enum fields, and how to normalise inconsistent source values. Includes three mock models, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 4 · 20 %]{.cch-pill} [Guide v1.1, pp. 17–18]{.cch-pill} [≈ 1.5 hours]{.cch-pill} [Builds on TS 4.2]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+A free-text instruction to "return JSON" leaves the parser to fate. The model may wrap the object in prose, use single quotes, leave a trailing comma or close one brace too few, and every one of those failures is a **syntax** failure that costs a retry. This unit teaches the contract that removes that class of failure: define a **tool** whose input parameters are a JSON schema, let the model call it, and read the structured data from the `tool_use` response. The guide calls this the most reliable approach to guaranteed schema-compliant output, and the first lesson is why: the value arrives as a structured object that follows a declared shape, not as text you hope will parse.
+
+The second lesson is harder. A schema constrains the shape, not the meaning. Line items can fail to sum to the total, a due date can arrive in the wrong format, a required field can be filled with a plausible invention, and a schema that only declares types will accept all three. The unit teaches the difference between **syntax** and **semantics**, the design decisions that reduce semantic failures (required against optional fields, nullable values, an enum with `other` and a detail string), and the prompt rules that normalise messy source values before the schema sees them.
+
+- **The broken JSON.** The instruction says JSON and the parser still throws on four of twelve documents.
+- **The wrong tool.** `auto` returns a friendly sentence, or `any` calls a tool but not the right one.
+- **The valid but wrong invoice.** Every field has the right type and the line items do not add up.
+- **The invented value.** A required field is absent from the document and the model fills it anyway.
+- **The category that does not fit.** A new document type appears and the fixed enum has no honest option.
+
+The unit uses three small models that you can run offline: a schema validator for the shape, a mock extractor that calls one of three tools under `auto`, `any` or a forced choice, and a value checker that looks for semantic errors the schema cannot see. The few-shot technique that makes a format consistent is [TS 4.2](../ts-4-2-few-shot/index.qmd); the explicit criteria a schema formalises are [TS 4.1](../ts-4-1-explicit-criteria/index.qmd).
+
+::: {.callout-note}
+## What this unit claims about products
+
+The API names in this unit are **guide-backed**: `tool_use`, `tool_choice` with `"auto"`, `"any"` and a forced `{"type": "tool", "name": ...}` selection, and the idea that a tool's input parameters are a JSON schema. Where the current documentation attaches conditions to a guarantee (a strict tool, and the models that accept `any` or a forced choice), a callout headed "Guide wording and current documentation" says so (*docs-backed*). Everything quantitative comes from a **teaching model** that you can read: the twelve-document corpus, the four corruptions of the free-form output, the mock's per-document tool choice, the eighteen absent values and the four date formats are teaching choices, not measurements of any model. The unit does not claim how a particular Claude model chooses a tool; it teaches the contract and the judgement the guide describes.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-4.3"}
+1. Explain why tool use with a JSON schema gives schema-compliant structured output and removes JSON syntax errors, where a request for JSON in prose does not.
+2. Choose `tool_choice` `auto`, `any` or a forced named tool for a given situation, and state what each setting guarantees and what it leaves open.
+3. Distinguish a schema or syntax error from a semantic error such as line items that do not sum to the total, and design a second check for the semantic ones.
+4. Design a schema with required and optional fields, nullable values for absent data, and enums that can absorb categories nobody listed.
+5. Describe the wanted fields in a tool's input schema and take the values from the `tool_use` block, so that no free text has to be parsed.
+6. Pick `tool_choice` `any` if the kind of document is not known and more than one schema could fit; name one tool if its extraction has to precede enrichment.
+7. Specify in the prompt how varied source formats are to be written, and diagnose the failure symptoms of a schema, a tool choice and a prompt that disagree.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| That a worked example settles a format that prose leaves open, and how many examples to give | [TS 4.2](../ts-4-2-few-shot/01-formats-and-ambiguity.qmd#consistency) |
+| That an explicit criterion beats a vague quality such as "be accurate" | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#explicit-criteria) |
+| What a JSON object, an array, a string and a number are | — |
+| Python 3.10+ and basic data classes | — |
+| What a function signature is; the guide's tool schemas borrow the same idea | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and six skills for TS 4.3 (the knowledge items on guide p. 17 and the skills on p. 18), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Explain why asking for output through a tool's schema is the dependable way to get output that fits the schema and is never malformed JSON | [Why a schema removes syntax errors](01-schema-contracts.qmd#syntax) | 1 | Basic 1, Intermediate 1 | 224 |
+| K2 | Know what each `tool_choice` setting secures: `auto` may answer in text, `any` ensures a call to a tool the model picks, and a forced choice fixes which tool is called. | [The three settings](02-tool-choice-and-values.qmd#tool-choice) | 2 | Basic 2, Intermediate 2 | 225, 226 |
+| K3 | Separate what a strict schema guarantees, the shape, from what it cannot: whether sums agree or each value is in its proper field | [Valid is not correct](01-schema-contracts.qmd#semantic) | 3 | Intermediate 1, Intermediate 3 | 227 |
+| K4 | Weigh the design choices: what must always be present, what may be absent, and how a category list leaves room with other plus a free-text detail | [Designing the schema](01-schema-contracts.qmd#schema-design) | 4 | Basic 2, Advanced 1 | 228, 229 |
+| S1 | Declare an extractor as a tool whose parameters a schema describes, then take the values from the `tool_use` block | [Defining the tool](01-schema-contracts.qmd#tool-use) | 1 | Basic 1 | 230 |
+| S2 | When several schemas could apply and the kind of document is unknown, require some tool call with `any` | [When a tool call must happen](02-tool-choice-and-values.qmd#any) | 2 | Intermediate 2 | 231 |
+| S3 | Name `extract_metadata` in `tool_choice` `{"type": "tool", "name": "extract_metadata"}` when that step has to happen ahead of enrichment | [When one tool must run](02-tool-choice-and-values.qmd#forced) | 2 | Advanced 2 | 232 |
+| S4 | Let a field be empty when documents may lack the fact, since forcing a value invites an invented one | [Absent values](01-schema-contracts.qmd#nullable) | 4 | Advanced 1 | 233 |
+| S5 | Give a category list that will keep growing an escape hatch (`other`, with a free-text companion field) and give doubtful inputs their own member, `unclear` | [Categories that grow](01-schema-contracts.qmd#enums) | 4 | Intermediate 3 | 234 |
+| S6 | Sources write one value in many ways, so state in the prompt the single form to return; a strict schema alone will not stop a misread format from becoming bad data | [Normalising the values](02-tool-choice-and-values.qmd#normalise) | 4 | Advanced 1, Advanced 2 | 235 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.3"}
+1. [Schema contracts: why tool use removes syntax errors, required and optional fields, enums with other and detail, and semantic errors a schema cannot see](01-schema-contracts.qmd)
+2. [Tool choice and values: auto, any and forced selection, multiple schemas, normalisation, anti-patterns and diagnosis](02-tool-choice-and-values.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The conditions in the two "Guide wording and current documentation" callouts are *docs-backed* (consulted 2026-12-04). The scope (tool use with JSON schemas, the three `tool_choice` settings, syntax against semantic errors, required and optional fields, enums with `other` and detail, forcing a tool, nullable fields and normalisation) comes from the guide (*guide-backed*). The explanations of **why** each works, the three mock models, the twelve documents, the corruptions, the absent values and every figure in the output are **teaching choices**, labelled where they appear; no figure is a measurement of any model or of any team. The judgement on when to force a tool, when a schema is too strict, the anti-patterns and the failure symptoms is an **original explanation**.

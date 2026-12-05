@@ -1,0 +1,105 @@
+---
+title: "3 · Creación en paralelo y bifurcaciones"
+subtitle: "TS 1.3 · Crear subagentes independientes a la vez y ramificar desde una base compartida"
+description: "Emitir varias llamadas de creación en una sola respuesta del coordinador, la ejecución en segundo plano en los productos actuales, las bifurcaciones (fork) de sesión para enfoques divergentes y la elección entre bifurcación, subagente nuevo y misma sesión."
+body-classes: cch-unit
+---
+
+## Creación en paralelo {#parallel-spawning}
+
+Cuando las subtareas no dependen unas de otras, el coordinador debe emitir **todas sus llamadas de creación en una sola respuesta**. El entorno de ejecución ejecuta entonces esos subagentes de forma concurrente y sus resultados vuelven juntos (en el modelo de la guía). Si el coordinador emite una llamada por turno, cada subagente espera al anterior y el coordinador paga una llamada adicional al modelo por turno.
+
+```{mermaid}
+%%| fig-cap: "Creación secuencial frente a paralelo para cuatro búsquedas independientes (duraciones simuladas del Ejemplo 3; las esperas se calculan a partir de la traza)."
+flowchart LR
+  subgraph SEQ["Una delegación por turno: 6 llamadas del coordinador, 140 s"]
+    direction LR
+    s1["turno 1: búsqueda A"] --> s2["turno 2: búsqueda B"] --> s3["turno 3: búsqueda C"] --> s4["turno 4: búsqueda D"] --> s5["turno 5: síntesis"] --> s6["turno 6: respuesta final (sin delegación)"]
+  end
+  subgraph PAR["Una respuesta: 3 llamadas del coordinador, 50 s"]
+    direction LR
+    p0["turno 1: A, B, C, D juntas"] --> p1["turno 2: síntesis"] --> p2["turno 3: respuesta final (sin delegación)"]
+  end
+```
+
+El Ejemplo 3 calcula esta espera a partir de una traza con duraciones simuladas (cultivos 40 s, ganadería 25 s, cadena de suministro 30 s, trabajo agrícola 35 s, síntesis 10 s): cuatro delegaciones en una respuesta toman 3 llamadas del coordinador y 50 s (la búsqueda más lenta, 40 s, más la síntesis de 10 s), frente a 6 llamadas y 140 s (40 + 25 + 30 + 35 + 10) con una delegación por turno. La espera se calcula, no se mide, así que léela como la forma del efecto, no como una prueba comparativa de rendimiento; una prueba aparte con `threading.Barrier` muestra que las cuatro llamadas realmente se solapan. Los pasos dependientes no pueden paralelizarse: el sintetizador necesita los hallazgos de las búsquedas, por lo que se ejecuta en un turno posterior.
+
+En el modelo de la guía (la Messages API, como en el [TS 1.1](../ts-1-1-agentic-loops/index.qmd) y en el entorno de ejecución de esta unidad), los resultados de las herramientas vuelven en **un solo mensaje de usuario, en el orden de las llamadas**, sin importar qué subagente terminó primero. Con subagentes en segundo plano (el valor por defecto del producto actual, véase [más abajo](#background)) el resultado llega más tarde y el orden de los resultados no está documentado. El prompt del coordinador debe indicar que las subtareas independientes se envían juntas, y una comprobación de la traza (varias llamadas de creación dentro de un mismo mensaje del asistente) lo vuelve verificable.
+
+### Subagentes en segundo plano {#background}
+
+::: {.callout-note}
+## Detalle del producto actual más allá de la guía
+
+En las versiones actuales de Claude Code y del Agent SDK, los subagentes se ejecutan en segundo plano por defecto. La herramienta de creación devuelve de inmediato un resultado con `status: "async_launched"`, y el resultado del subagente se entrega más tarde. Por defecto se ejecutan como máximo 20 subagentes de forma concurrente (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). El concepto del examen no cambia: emitir juntas las llamadas de creación independientes.
+:::
+
+## Costos y límites de la creación en paralelo {#parallel-costs}
+
+El paralelismo no es gratuito:
+
+- **Límites de tasa y tope de concurrencia.** N subagentes simultáneos multiplican la frecuencia de solicitudes frente a tus límites de tasa, y el producto actual limita los subagentes concurrentes (por defecto 20).
+- **Fallo parcial.** Uno de N subagentes en paralelo puede fallar mientras los demás tienen éxito. Se maneja con errores estructurados ([TS 1.2](../ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability)), para que el coordinador pueda reintentar o informar del vacío de cobertura.
+- **Costo en tokens.** N subagentes implican N contextos separados, cada uno con su costo.
+- **Bifurcaciones.** Cada bifurcación reproduce todo el historial, así que una base grande se arrastra a cada rama; compartir la caché de prompts en los subagentes fork de Claude Code mitiga el costo (véase [Bifurcaciones](#forks) más abajo).
+
+## Bifurcaciones (fork) {#forks}
+
+Una **bifurcación (fork)** copia una sesión para que distintos enfoques puedan partir del mismo análisis sin contaminarse entre sí. La guía presenta la bifurcación como la forma de probar rumbos distintos cuando ya existe un análisis común.
+
+Uso típico: dedicar esfuerzo una sola vez a analizar una base de código y luego ramificar para probar dos diseños. Cada rama continúa desde el análisis compartido completo; ninguna ve a la otra; la sesión original no se continúa.
+
+- **SDK:** reanuda una sesión con `resume=<session id>` y `fork_session=True` (Python), o `forkSession: true` (TypeScript). El resultado es un **nuevo id de sesión** con una copia del historial; la original no se continúa.
+- **CLI:** `--fork-session` al reanudar, y `/branch` dentro de una sesión; la documentación indica que la original queda sin cambios con `/branch`, pero para `--fork-session` por sí solo dice únicamente «fork to a new session ID instead of continuing the original session» (X-12).
+
+El Ejemplo 4 muestra la semántica con un almacén de sesiones: tras bifurcar la base `session-1` en `session-2` (enfoque A) y `session-3` (enfoque B), B no ve a A (`B sees A: False`) y la base permanece sin cambios en 3 mensajes. Trabajar en una sola sesión deja todo en un único historial: B ve a A (`True`) y la base original ya no está disponible. La gestión de sesiones en profundidad corresponde al TS 1.7.
+
+
+Uso a nivel de sesión (sesiones con nombre, `--fork-session` y `/branch` en la práctica): consulta el [TS 1.7](../ts-1-7-session-management/01-sessions.qmd#forking).
+
+::: {.callout-note}
+## Producto actual: subagentes fork
+
+Claude Code también tiene **subagentes fork**: un fork es un subagente que copia la conversación hasta el momento en lugar de empezar de cero, comparte la caché de prompts con el padre y devuelve solo su resultado final. Un fork no puede crear más forks. Es lo opuesto al contexto en blanco de un subagente ordinario y es un detalle del producto actual más allá de la guía (X-12).
+:::
+
+## ¿Bifurcación, subagente nuevo o misma sesión? {#fork-or-fresh}
+
+Las tres herramientas difieren en el contexto con el que empieza el trabajo y en el destino de sus resultados.
+
+| Necesidad | Bifurcación (sesión) | Subagente nuevo | Misma sesión |
+|---|---|---|---|
+| Empieza con | Copia completa del historial compartido | Solo la cadena de prompt | El historial existente |
+| La original permanece sin cambios | No se continúa (`fork_session`); sin cambios con `/branch` (X-12) | Sí (el padre recibe solo el mensaje final) | No |
+| Costo de contexto | Arrastra toda la base | Mínimo, solo lo que pasas | Crece con cada turno |
+| Ideal para | Enfoques divergentes desde un solo análisis | Trabajo enfocado e independiente; revisión sin sesgo; amplitud en paralelo | Una línea de trabajo continua |
+| Riesgo | Las ramas heredan los supuestos de la base | Requiere un prompt completo y explícito | La discusión previa sesga el trabajo posterior |
+
+Atajos de decisión:
+
+- comparar alternativas que necesitan el mismo análisis largo: **bifurcación**;
+- querer un resultado libre de supuestos previos, o muchas piezas independientes en paralelo: **subagentes nuevos** con prompts completos;
+- continuar una sola línea de trabajo sin nada que comparar: **misma sesión** (reanúdala más tarde).
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué el coordinador necesita las cuatro llamadas de búsqueda en una sola respuesta para obtener paralelismo?
+
+La concurrencia se aplica a las llamadas de una misma respuesta. Crear una por turno serializa el trabajo: cada subagente empieza solo después de que vuelve el resultado anterior, y cada turno cuesta otra llamada al modelo del coordinador.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Tras bifurcar una sesión base en dos ramas, ¿qué contiene cada rama y qué ocurre con la base?
+
+Cada rama contiene una copia del historial de la base más sus propios turnos posteriores y recibe su propio id de sesión. Las ramas no se ven entre sí. La base no se continúa.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Cuándo es mejor un subagente nuevo que una bifurcación?
+
+Cuando el trabajo no debe heredar el análisis compartido (una revisión independiente, libre de supuestos previos) o cuando la base es grande y la tarea necesita solo unos pocos datos, que puedes pasar de forma explícita y barata.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="spawning"}
+:::

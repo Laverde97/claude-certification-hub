@@ -1,0 +1,133 @@
+---
+title: "2 · Normalisation, blocking and when to use hooks"
+subtitle: "TS 1.5 · One shape for the model, a redirect for policy violations, and the limits of the guarantee"
+description: "Normalising Unix timestamps, ISO 8601 and numeric status codes with PostToolUse, blocking and redirecting with PreToolUse, choosing hooks over prompts, failure modes and a diagnosis table."
+body-classes: cch-unit
+---
+
+## Normalising heterogeneous results {#normalisation}
+
+Different MCP servers rarely agree on formats. In Example 1, the orders server returns a Unix timestamp in seconds, a numeric status and an amount in cents; the shipping server returns an ISO 8601 timestamp with a UTC offset and an upper-case state. Left alone, the model must interpret each convention, and a wrong guess ("is `3` shipped?") is silent. The code of the examples is in [Implementation in Python](03-implementation.qmd).
+
+A PostToolUse hook matched on `"^mcp__"` fixes this once, for every server:
+
+| Source value | Normalised value | Rule |
+|---|---|---|
+| `1774003200` (Unix seconds) | `2026-03-20T10:40:00+00:00` | Convert to ISO 8601 in UTC |
+| `2026-03-21T14:05:00-05:00` | `2026-03-21T19:05:00+00:00` | Convert the offset to UTC |
+| `status: 3` | `status: "shipped"` | Look up the code in a documented table; unknown codes become `unknown(n)` |
+| `state: "IN_TRANSIT"` | `status: "in_transit"` | Use one field name, lower-case |
+| `total_cents: 18000` | `total: 180.0` | Currency units |
+
+Design rules for a normalisation hook:
+
+1. **One documented output shape.** Write it down; the test compares raw and normalised results.
+2. **Convert, never guess.** An unknown code stays visibly unknown instead of being mapped to something plausible.
+3. **Keep the original recoverable.** The tool is unchanged and the hook can log the raw response; the model just does not need it.
+4. **Keep it cheap and total.** The hook runs on every matching result; it must not raise on a surprising value (see [Failure modes](#failure-modes)).
+
+The alternative, a prompt that explains every server's conventions, costs tokens on every turn and fails silently when a server changes. Normalisation is deterministic and testable.
+
+## Blocking and redirecting {#block-and-redirect}
+
+A PreToolUse hook enforces a compliance rule before execution. In Example 2 the model asks to refund 950.00. The hook denies the call with a reason that tells the model what to do instead: call `escalate_to_human`. The refund never executes, the model follows the reason and the customer is routed to a person. A 180.00 refund passes the same hook untouched because the hook returns `{}`. The hook also fails closed: a missing, renamed or non-numeric amount is denied with a reason, never read as 0 (Advanced 1 asks for this).
+
+Good practice:
+
+- **Name the alternative workflow in the reason**, with what the next call needs (customer, order, amount, reason).
+- **Put the threshold in configuration** that the hook reads, not in prose in several places.
+- **Match the narrowest tool that carries the risk**, and test that the matcher fits its real name.
+- **A hook may consult recorded state**, such as the refunds already issued for the same order, and deny a call that would push the total above the limit. A check on one call alone can be bypassed by splitting an amount into several smaller calls.
+- **Do not rewrite silently.** `updatedInput` could cap 950.00 to 500.00, but that changes what the customer receives without anyone deciding it. Prefer deny and redirect when a policy applies; reserve rewriting for safe canonicalisation.
+
+::: {.callout-note}
+## Beyond the guide
+
+Besides deny, a PreToolUse hook can return `"ask"` (pause for approval) or `"defer"`, which ends the turn so the tool call can be resumed later; `defer` is a current-product detail and is not examined. When several hooks decide, the strictest wins: deny > defer > ask > allow. The exam focuses on blocking and redirecting; these decisions are useful when a human should confirm instead of the whole call being refused.
+:::
+
+## Hooks versus prompts {#hooks-vs-prompts}
+
+The guide's position: hooks give **deterministic guarantees**, prompts give **probabilistic compliance**. [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#deterministic-compliance) explained why a prompt has a non-zero failure rate and why defence in depth is the robust design; this unit does not repeat that argument. It adds the mechanism: a hook is one way to put the rule in code.
+
+Example 3 runs one scripted case. The prompt says "never refund more than 500 without a human", and the scripted model requests 950.00 anyway. Prompt only: the refund executes. With the hook: it is denied before execution. This is **one scripted run**, a structure demonstration; it is not a measured failure rate and says nothing about how often a real model would ignore the rule.
+
+::: {.callout-note}
+## Current documentation adds conditions
+
+The "deterministic" guarantee holds **as long as the hook itself runs correctly**. In the current Agent SDK, if a callback throws or returns invalid output, the action goes ahead by default; recent SDK versions let you configure a hook to **fail closed** (`on_failure="block"` in Python, `onFailure: "block"` in TypeScript). A PreToolUse hook that times out does not block. About the best-effort `if` filter on hooks, the documentation recommends using the permission system rather than a hook to enforce a hard allow or deny; that advice is about that filter, not a general statement that hooks cannot enforce rules. In the Claude Code CLI, hooks are shell commands in `settings.json`; a PreToolUse command blocks by **exiting with code 2**, and its stderr is shown to Claude. Exam answers use the guide's position; see [Guide vs current documentation](../../../resources/index.qmd#discrepancies), item X-13.
+:::
+
+## Choosing hooks over prompts {#choosing}
+
+Use the test of TS 1.4 (what happens if the model ignores it?) and add two hook-specific questions.
+
+| Question | If yes | If no |
+|---|---|---|
+| Must the rule hold every time, with a costly miss? | Hook (or the permission system) | Prompt |
+| Is it a checkable fact about the call or the data (an amount, a path, a name)? | Hook | Prompt: code cannot judge it |
+| Is the rule about the **shape of data** the model reads? | PostToolUse normalisation | Prompt only if the model can cope |
+| Does the rule need a conversation (ask, explain, empathise)? | Prompt, optionally with an `ask` decision | Hook |
+
+| Rule | Place | Why |
+|---|---|---|
+| Refunds above 500 need a human | PreToolUse hook | A number the code can test; a miss costs money |
+| Never write outside the repository | PreToolUse hook (or permissions) | A path check, irreversible if missed |
+| Show dates as UTC ISO 8601 | PostToolUse hook | Format conversion is mechanical |
+| Be friendly and concise | Prompt | Judgement; a miss is cheap |
+
+Keep the prompt line for hook-enforced rules: it reduces denied calls and explains the denial when it happens.
+
+```{mermaid}
+%%| fig-cap: "Choosing where a rule lives."
+flowchart TD
+  R["A business rule"] --> Q1{"Must hold every time, costly miss?"}
+  Q1 -- "yes" --> Q2{"Checkable from the call or the data?"}
+  Q1 -- "no" --> P["Prompt guidance"]
+  Q2 -- "yes" --> H["Hook (or permission rule), plus a prompt line"]
+  Q2 -- "no" --> P2["Prompt plus human review"]
+```
+
+## Failure modes {#failure-modes}
+
+Example 4 runs three ways a hook stops guaranteeing anything:
+
+- **A. The hook raises.** The buggy hook reads a field that was renamed. By default the call goes ahead (`executed`); with `on_failure="block"` it is `blocked`. A hook enforcing a policy should **fail closed**, and it needs tests that feed it unexpected input.
+- **B. The matcher fits no tool.** `"mcp__payments"` is an exact string and matches nothing, so the refund executes. `"^mcp__payments__"` matches the real tool name and the refund is blocked. **Test every matcher against the real tool names.**
+- **C. Two hooks disagree.** One allows, one denies; **deny wins**, and the full order is deny > defer > ask > allow. A permissive hook cannot undo a restrictive one. The SDK runs matching hooks in parallel; the teaching model runs them in order and stops at the first deny, a simplification with the same winner.
+
+A fourth condition is not run offline: a PreToolUse hook that **times out** does not block. Keep enforcement hooks fast and free of network calls, or use the permission system for the hard rule.
+
+## Diagnosing failures {#diagnose}
+
+| Symptom | Likely cause | First diagnostic step |
+|---|---|---|
+| A refund above the limit executed and no hook ran | The matcher is a prefix written as a plain string, or the tool name changed | Print the real tool name and test the matcher against it |
+| The call went ahead after a hook error | The callback raised and the default is fail open | Look for hook errors in the logs; set fail closed on enforcement hooks |
+| The model keeps retrying a denied call | The reason does not name the alternative | Read the reason the model received |
+| The model misreads dates or statuses | No normalisation hook, or the matcher misses that server | Compare the raw result with what the model saw |
+| A hook rewrote the input and a field vanished | `updatedInput` replaces the whole input | Check that the hook copies every field it keeps |
+| A hook that normalises crashed on one tool | It assumed a field that source does not have | Test the hook against every real response shape, including odd ones |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why normalise in a hook rather than explain each server's formats in the prompt?
+
+The hook is deterministic, costs no tokens per turn and is testable; a prompt explanation can be misapplied and silently stops matching when a server changes its format.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. What should the reason of a denied refund contain?
+
+The rule (above the limit needs a human) and the alternative workflow with what it needs, such as "call `escalate_to_human` with customer, order, amount and reason". The model receives it and can follow it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A policy hook has a bug and the refund still executes. Is that a contradiction of "hooks are deterministic"?
+
+Not in the guide's terms, but current documentation shows the guarantee depends on the hook running correctly: a hook that throws lets the call go ahead by default. Fail closed, test the hook, and use the permission system for hard rules.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="applications"}
+:::

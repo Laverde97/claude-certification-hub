@@ -1,0 +1,209 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 2.3 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, tarjetas, glosario, lista de comprobación de dominio y referencias para el TS 2.3."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Auditar un manifiesto {#ex-basic-1}
+
+Un sistema de investigación da a su **agente de síntesis** estas herramientas: `merge_findings`, `write_report`, `web_search`, `run_shell` y `verify_fact`. `verify_fact` comprueba una afirmación contra un almacén curado y se declaró entre roles para síntesis. Enumera todos los problemas que veas y da el manifiesto que usarías.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- `web_search` está **fuera del rol**: pertenece al agente de búsqueda, y el agente de síntesis tiene un motivo plausible para usarla (una afirmación sin fuente). Quítala.
+- `run_shell` es **genérica y ajena al rol**: acepta cualquier comando, y nada en síntesis la necesita. Quítala.
+- `verify_fact` está bien: está declarada entre roles para síntesis, es estrecha y atiende una necesidad frecuente.
+- Al conjunto restante además le falta `format_citation`, si el informe cita fuentes. Eso no es un hallazgo de la auditoría; es una comprobación de que el manifiesto aún cubre el rol.
+
+Manifiesto: `merge_findings`, `format_citation`, `write_report`, `verify_fact`. Cuatro herramientas, una declarada entre roles. Todo lo que luego le falte al agente, lo pide al coordinador.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Asociar tool_choice al requisito {#ex-basic-2}
+
+Para cada paso, elige `auto`, `any`, una herramienta forzada o `none`, y di por qué.
+
+1. El turno del asistente después de que una consulta devolvió el estado del pedido: debe informar al cliente.
+2. Un paso que debe convertir una queja en texto libre en un tiquete estructurado; existen tres herramientas de creación, una por tipo de tiquete.
+3. Un paso que debe llamar a `extract_metadata`, con sus argumentos leídos del mensaje del usuario, antes que nada.
+4. Una conversación abierta en la que el cliente puede saludar, hacer preguntas o pedir acciones.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **`auto`**, o `none` si la aplicación no aceptará otra llamada a herramienta. La respuesta es texto; exigir una herramienta haría que el modelo llamara a una en lugar de responder.
+2. **`any`**. Se exige una llamada a herramienta (la salida se analiza), y cuál de las tres depende de la queja. Forzar una archivaría mal los otros tipos.
+3. **Forzada** (`{"type": "tool", "name": "extract_metadata"}`). Una herramienta específica debe ejecutarse y sus argumentos salen de la lectura que el modelo hace del mensaje. Si la aplicación ya conociera los argumentos, bastaría llamar a la herramienta en el código.
+4. **`auto`**. Cualquier otro valor quita la respuesta de texto a turnos que la necesitan.
+
+Para 2 y 3, revisa las restricciones de la documentación actual sobre `any` y las elecciones forzadas antes de usarlas en un modelo de producción (página 2).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Restringir una herramienta genérica {#ex-int-1}
+
+Un agente que resume contratos de clientes tiene `read_file(path)`, que abre cualquier ruta del servidor. Diseña un reemplazo `load_contract` con sus reglas de validación, su carga de rechazo (*payload*) y las pruebas que escribirías. Indica una cosa que el reemplazo ya no puede hacer y a dónde va esa necesidad.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Reglas** (todas en el código): el argumento es un **id** de contrato (`CTR-` más dígitos), no una ruta; el id se busca en el almacén de contratos, de modo que nunca se construye una ruta a partir de la entrada; se verifica el acceso de quien llama a ese contrato; el tipo de archivo es un formato de contrato.
+
+**Carga de rechazo**, con la forma del TS 2.2:
+
+```json
+{"isError": true, "errorCategory": "validation", "isRetryable": false,
+ "description": "'../../etc/hosts' is not a contract id",
+ "hint": "contract ids look like CTR-10234"}
+```
+
+Un id bien formado que pertenece a otro cliente es un error de **permisos**, una carga distinta.
+
+**Pruebas**: una por cada forma rechazada (una ruta, un recorrido de directorios, un id con prefijo incorrecto, un id de otro cliente) que verifique la categoría y `isRetryable`; un id aceptado; y una prueba de que la herramienta nunca recibe algo que parezca una ruta.
+
+**Lo que ya no puede hacer:** leer archivos arbitrarios, como un registro o un archivo de configuración. Esa necesidad no desaparece; va al rol que es su dueño, por el coordinador, y no a un `load_contract` más ancho.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Acotar una herramienta entre roles {#ex-int-2}
+
+En un sistema de respuesta a incidentes, el **agente redactor de informes** a menudo necesita el estado actual de un solo servicio (sano, degradado, caído) y a veces necesita una investigación de causa raíz que abarca varios sistemas. Diseña la herramienta entre roles, di qué no debe poder hacer y describe el traspaso para la investigación.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Herramienta:** `get_service_status(service_id)`, de solo lectura, un servicio por llamada, desde el almacén de estados. Devuelve el estado, la hora de la última comprobación y la fuente.
+
+**No debe:** consultar registros, ejecutar diagnósticos, tomar varios servicios en una llamada ni llamar a otros sistemas. Si pudiera, sería el conjunto de herramientas del investigador con otro nombre.
+
+**Decláralo** como entre roles para el agente redactor, con el límite de la auditoría de una herramienta entre roles para ese rol.
+
+**Traspaso para una investigación** (al coordinador): los ids de servicio, lo que el informe necesita decir («¿por qué se degradó el pago a las 14:05?»), lo que el agente ya tiene (los valores de estado) y por qué la ruta simple no basta («necesita una correlación entre sistemas»). El coordinador delega en el rol de investigación y devuelve el hallazgo.
+
+La frecuencia es la justificación. Si el redactor necesita el estado en casi todas las ejecuciones, la herramienta estrecha se paga sola; si solo en pocas, la ruta por el coordinador por sí sola es más simple.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Planificar los turnos de un primer paso forzado {#ex-int-3}
+
+Un agente de recepción debe llamar primero a `classify_request` (su argumento sale del mensaje del usuario), después de lo cual puede llamar a `create_ticket` o `answer_from_kb`, y luego responde con texto. Escribe el `tool_choice` de cada solicitud, di qué hace la aplicación entre solicitudes y nombra dos cosas que romperían el plan.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+| Solicitud | `tool_choice` | Por qué |
+|---|---|---|
+| 1 | `{"type": "tool", "name": "classify_request"}` | El orden debe cumplirse y el argumento sale del mensaje |
+| (aplicación) | ejecuta la herramienta, agrega el `tool_result` | La respuesta forzada termina con la llamada a la herramienta |
+| 2 | `{"type": "auto"}`, con `create_ticket` y `answer_from_kb` ofrecidas | El modelo decide cuál sigue, usando la clasificación |
+| (aplicación) | ejecuta la herramienta elegida, agrega el resultado | |
+| 3 | `{"type": "auto"}` (o `none`) | El modelo redacta la respuesta |
+
+**Lo que lo rompería:** forzar de nuevo `classify_request` en la solicitud 2 (el bucle nunca avanza), y ejecutar el pipeline en un modelo o con pensamiento manual donde la documentación dice que las elecciones forzadas fallan (la primera solicitud devolvería un error, así que hace falta una alternativa en el código de la aplicación). Una tercera: no agregar el `tool_result` antes de la solicitud 2.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Rediseñar un agente sobrecargado {#ex-adv-1}
+
+Un agente «asistente de investigación» tiene 16 herramientas: búsqueda web, obtención de páginas, shell, tres lectores de documentos, dos herramientas de tablas, un enriquecedor de entidades, un verificador de hechos, un formateador de citas, un redactor de informes, una herramienta de fusión, una de calendario, una de correo y una de hojas de cálculo. Los registros muestran: envía correos que el usuario no pidió; la herramienta de obtención de páginas se usa con direcciones internas; la misma tarea pasa por lectores distintos en ejecuciones distintas. Rediséñalo, di qué medirías para mostrar que el rediseño ayudó y nombra una cosa que tu rediseño empeora.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Dividir por rol**, con un coordinador: búsqueda (búsqueda web, cargador de documentos restringido), documentos (lectores fusionados tras un cargador restringido, herramienta de tablas, enriquecedor), síntesis (fusión, citas, redactor, verificador acotado de hechos), y un rol de acciones aparte, **con aprobación previa**, para correo, calendario y escrituras en hojas de cálculo.
+
+**Arreglos por síntoma:**
+
+- Correos no solicitados: la herramienta de correo sale por completo de los agentes de investigación y queda tras el rol de acciones. Impedirlo es estructural; una línea de prompt no lo es.
+- Direcciones internas: reemplazar la obtención de páginas por un cargador restringido (hosts aprobados, tipos de documento, solo https) con rechazos estructurados.
+- Lectores inconsistentes: tres lectores para el mismo trabajo son un problema de solapamiento (TS 2.1). Fusionarlos o renombrarlos y describirlos por tipo de entrada, y conservar uno por rol.
+
+**Medir:** sobre un conjunto fijo de tareas, contar las llamadas ajenas al rol y las ejecuciones con lector equivocado antes y después, y comparar el número de traspasos. No cites una tasa tomada de una curva ilustrativa.
+
+**Qué empeora:** la coordinación. Más agentes significan más traspasos, más paso de contexto y un coordinador que puede equivocarse al enrutar. El rediseño es correcto si la ganancia de fiabilidad supera eso; un sistema muy pequeño podría no dividirse.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.3" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un conjunto de herramientas multiagente acotado por rol {#integrative}
+
+Construye un módulo pequeño que reutilice las ideas de `catalog.py`, `choice.py` y `pipeline.py`:
+
+1. Elige un **flujo multiagente** que conozcas (investigación, soporte, revisión de código). Nombra sus roles y da a cada herramienta un **rol de origen**.
+2. Escribe los **manifiestos por rol** y una `audit` que informe herramientas ajenas al rol, herramientas genéricas, herramientas entre roles no declaradas y manifiestos sobredimensionados. Muestra que tus manifiestos la pasan y que un manifiesto de «todo para todos» no.
+3. Escribe una **simulación de selección** con preferencias programadas y ejecuta las mismas tareas con manifiestos acotados y no acotados. Si imprimes una curva de error supuesto frente al número de herramientas, **rotúlala como supuesto**.
+4. Reemplaza una herramienta genérica por una **restringida**: valida la entrada, devuelve rechazos estructurados y prueba cada entrada rechazada.
+5. Agrega una **herramienta entre roles acotada** para una necesidad frecuente y enruta los casos complejos al coordinador con su motivo.
+6. Implementa la **simulación y el validador de `tool_choice`**, un pipeline con un primer paso forzado, y muestra que forzar cada turno no termina. Agrega las restricciones documentadas como una verificación de la solicitud.
+7. Escribe pruebas sin conexión. Anota qué partes dependen de que la simulación sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-2.3"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 2.3 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor no lo es. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-2.3"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.3"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.3" data-unit="ts-2.3"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Has dominado el TS 2.3 cuando puedes, sin apuntes:
+
+- explicar por qué un conjunto grande de herramientas degrada la selección, y por qué ninguna cifra de la unidad es un límite medido;
+- explicar por qué un agente usa mal herramientas de otra especialidad, y por qué quitar la herramienta funciona mejor que una regla del prompt;
+- diseñar manifiestos por rol, declarar explícitamente las herramientas entre roles y auditar un manifiesto;
+- decir qué significa un campo `tools` omitido en un `AgentDefinition`, y por qué `allowed_tools` es otra palanca;
+- reemplazar una herramienta genérica por una restringida y devolver un rechazo estructurado;
+- acotar una herramienta entre roles a una necesidad frecuente y simple y enrutar los casos complejos por el coordinador con su motivo;
+- enunciar qué garantiza cada uno de `auto`, `any` y una herramienta forzada, y elegir por paso;
+- forzar un primer paso, continuar en turnos posteriores con `auto` y explicar por qué forzar cada turno nunca termina;
+- enunciar la respuesta del examen para la selección forzada y las restricciones documentadas de la discrepancia X-08.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.3, pp. 10–11 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-11-28 |
+| [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) | Documentación oficial | Valores de `tool_choice` y restricciones (X-08) | 2026-11-28 |
+| [Subagents in the Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Documentación oficial | `tools` y `disallowedTools` de `AgentDefinition`; `tools` omitido hereda | 2026-11-28 |
+| [Unidad TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition) | Este centro | Definir y lanzar subagentes | 2026-11-28 |
+| [Unidad TS 2.1](../ts-2-1-tool-interfaces/index.qmd) | Este centro | Descripciones y enrutamiento erróneo | 2026-11-28 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. Las restricciones de la selección forzada están **respaldadas por la documentación** y se rotulan como una diferencia con la redacción de la guía. Las cifras de selección del código son supuestos ilustrativos.
+
+::: {data-cch="section-status" data-unit="ts-2.3" data-section="practice"}
+:::

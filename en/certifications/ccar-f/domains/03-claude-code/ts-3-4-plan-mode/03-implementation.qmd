@@ -1,0 +1,140 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 3.4 · A task classifier, a rework cost model, a context-budget simulator and a combined Explore, plan and execute workflow, all offline"
+description: "Python teaching model of plan mode versus direct execution: a classifier that scores a change request on guide-backed signals, a cost model of rework with its break-even point, a context-budget simulator for delegated discovery, and a combined workflow, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (made-up requests, tasks and phases), `classify.py` (the scorer), `cost.py` (rework model), `context.py` (context-budget simulator), `workflow.py` (Explore stand-in, plan-mode session, plan steps) |
+| Data | Values held in memory; no file is read or written, and no shell, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts34_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_4.ex1_classify
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code. Terms used below: *plan mode* is the permission mode in which Claude reads, explores and writes a plan without editing the source, *direct execution* is making the change without a planning step, and the *Explore subagent* is the read-only built-in subagent that returns a summary. The documented behaviours it reproduces are the ones named on the pages: plan mode reads, runs exploratory shell commands and writes a plan, and does not edit the source until the plan is approved; Explore is read-only with thoroughness `quick`, `medium` or `very thorough`; a subagent works in its own context and returns only its summary. **Teaching choices that are not statements about the product:** the signals' weights and the threshold of the classifier (the documentation gives no multi-file or complexity threshold; the guide gives criteria and a 45-file example), the "many files" cut at ten files, the cost model and every number in it (a wrong approach noticed after a third of the files, four units of review, a fifth of a unit of reading per file), the 100,000-token window, the phase sizes and the summary size of the simulator, the nine steps of at most six files in the workflow, and the stand-ins for Explore and for the plan-mode session.
+
+The tests prove structure: each request's score and recommendation, the effect of a stack trace, the break-even figures and that planning never pays for the small tasks, the point at which the inline context is exhausted and that the delegated run finishes, that a summary which is a dump defeats the delegation, that plan mode denies edits until approval, that the plan covers every file in small steps, and the claims made by the exercise solutions. They do **not** prove that real Claude Code behaves this way, nor that any score or cost reflects a real project.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (made-up requests, tasks and phases)
+
+{{< include /_generated/code/ccar_f/ts_3_4/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: classify.py (the scorer)
+
+{{< include /_generated/code/ccar_f/ts_3_4/classify.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: cost.py (rework model)
+
+{{< include /_generated/code/ccar_f/ts_3_4/cost.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: context.py (context-budget simulator)
+
+{{< include /_generated/code/ccar_f/ts_3_4/context.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: workflow.py (Explore stand-in, plan-mode session, plan steps)
+
+{{< include /_generated/code/ccar_f/ts_3_4/workflow.md >}}
+:::
+
+## Example 1 — a task classifier {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_4/ex1_classify.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_4/ex1_classify.md >}}
+
+**What to notice:**
+
+- Four requests score 2 or less and are direct execution: the stack-trace fix (-2), the date validation (0), the three-file rename (+1) and the fifteen-file one-line substitution (+2). Five score 3 or more and are plan mode.
+- The integration choice (r5) touches six files and scores 6: the decision and its infrastructure carry it, not the count.
+- r8 shows that size alone stays below the threshold (many files score 2). r9 shows that a stack trace subtracts 2 but does not rescue 45 files with two designs and an open scope: it still scores 3.
+- The vague request (r7) scores 4 with only four files. The unclear scope and two possible approaches are enough.
+- The reasons are printed with the signed points, so that a recommendation can be argued with. The threshold of 3 is a teaching choice and the documentation gives none.
+
+## Example 2 — the cost of rework {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_4/ex2_rework.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_4/ex2_rework.md >}}
+
+**What to notice:**
+
+- For the first three tasks the break-even chance is above 1: even if the first approach were certainly wrong, planning would cost more than redoing a few files.
+- For the 45-file migration, direct execution costs 60 against 58 for plan then execute at a 0.5 chance of a wrong first approach. At 0.4 direct is still cheaper (57 against 58). The decision flips between 0.4 and 0.5, the break-even of 0.43.
+- For 120 files the break-even falls to 0.35: the larger the job, the lower the chance of error needed to justify a plan.
+- The chances in the fixtures are judgements, and the model assumes that a plan makes the approach right. Both are simplifications, so read the shape and not the figures.
+
+## Example 3 — the context budget {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_4/ex3_context.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_4/ex3_context.md >}}
+
+**What to notice:**
+
+- Inline, the discovery fits (90,000 of 100,000) and the run still fails in implementation: the problem shows up two phases after its cause.
+- Delegated, the main context pays 3,000 tokens (a 500-token prompt and a 2,500-token summary) and ends at 62,000. The subagent's own window holds 84,500 tokens and never reaches the main conversation.
+- With a 60,000-token "summary" the run is exhausted again, in the same phase as the inline run. The summary is what is saved; a dump is not a summary.
+
+## Example 4 — Explore, plan, execute {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_4/ex4_workflow.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_4/ex4_workflow.md >}}
+
+**What to notice:**
+
+- The Explore stand-in returns four groups for 47 files and a 2,500-token summary. It validates the thoroughness it is given (`quick`, `medium` or `very thorough`).
+- In the plan-mode session, `read`, `shell-explore` and `write-plan` are allowed and `edit` is denied. After `approve()`, edits are allowed: nine of them, one per step.
+- The plan has nine steps of at most six files. Every step is classified `direct execution`, while the whole 47-file migration with two approaches is plan mode (a test asserts both).
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. The classifier gives the export request (r7) a score of 4 with only four files. Is that a bug?
+
+No. The signals are not about size alone: two possible approaches (+2), an unclear scope (+1) and a few files (+1) reach the threshold. The model's answer is that the first job is to find out what "faster" means, which is plan-mode work.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 2, the migration flips from direct to plan between a 0.4 and a 0.5 chance. A colleague says "so we should plan whenever the chance is above 0.43". What do you say?
+
+The 0.43 is the model's break-even for 45 files under made-up assumptions, not a rule. It does show the shape: break-even falls as the job grows. In practice, you do not know the chance, so you read the signals (several approaches, unclear scope, architectural weight) and judge whether the first edit would be a guess.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Example 3's third run is exhausted although a subagent did the discovery. What is the lesson?
+
+The saving comes from what returns. A subagent that sends back 60,000 tokens of contents recreates the problem in the main conversation. Ask for a summary with paths, counts and open questions.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="implementation"}
+:::

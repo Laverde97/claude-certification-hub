@@ -1,0 +1,214 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 3.1 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, eleven original practice questions, flashcards, glossary, mastery checklist and references for TS 3.1."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Choose the level {#ex-basic-1}
+
+For each instruction, name the level (managed policy, user, project, directory or local) and the file.
+
+1. "Run `make test` before opening a pull request."
+2. "Answer in Spanish when I write in Spanish."
+3. "On my machine the sandbox API listens on port 8081."
+4. "Interactive elements in the web package must be reachable by keyboard."
+5. "Never commit credentials", for every project the organisation owns.
+6. "New endpoints must include a contract test."
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Project**, `./CLAUDE.md`. Every teammate needs it, so it must travel with a clone.
+2. **User**, `~/.claude/CLAUDE.md`. A personal language preference that follows you across projects and that nobody asked the team to adopt.
+3. **Local**, `./CLAUDE.local.md`. It is about your machine and this project, and it should be in `.gitignore`. (For the exam's three levels it is a personal setting, not a team one.)
+4. **Directory**, `packages/web/CLAUDE.md`. It loads when Claude works in that subtree, so backend sessions do not carry it.
+5. **Managed policy**, set by the organisation. If the question only offers the guide's three levels, the closest answer is that it must not depend on any one person's user file.
+6. **Project** (`./CLAUDE.md` or a rules file), or `packages/api/CLAUDE.md` if only the API package needs it. The test is who must follow it and where.
+
+Example 1 prints the "who gets it" label for each level.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Import, rules file, or neither? {#ex-basic-2}
+
+Choose the structure and say why.
+
+1. A small library with a 12-line `CLAUDE.md`.
+2. A 30-line security checklist that applies to the whole repository.
+3. An API error-mapping document that three of the seven packages must follow.
+4. A convention that applies only to Python files under `services/`.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Neither.** Keep one short file. Splitting 12 lines into several files makes them harder to find and gains nothing.
+2. **A rules file**, `.claude/rules/security.md`, without `paths`. It loads at launch and nothing has to import it.
+3. **One document, imported** from the `CLAUDE.md` of each of the three packages, with paths relative to each importing file. The other four packages do not load it.
+4. **A path-scoped rule**, which is the subject of TS 3.3. For TS 3.1 it is enough to say that a rule with a `paths` field does not load at launch; the model lists it as "path-scoped rule: not loaded at launch".
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Diagnose the new teammate {#ex-int-1}
+
+Eli's sessions follow the repository's naming convention. Dana joined this week and hers do not. In `/memory` Eli's list contains `~/.claude/CLAUDE.md`, `CLAUDE.md` and `packages/api/CLAUDE.md`. Dana's contains `CLAUDE.md` and `packages/api/CLAUDE.md`. The naming convention is written in only one of the files. Which one, what is the cause, and what do you do?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**The convention is in Eli's `~/.claude/CLAUDE.md`.** It is the only file Eli has and Dana lacks, and a user-level file is not in the repository, so no clone carries it. The cause is a team rule at user level, the case the guide uses for this diagnosis.
+
+**Fix:** move the convention into `CLAUDE.md` (or a rules file, or the package file if only that package needs it) and commit it. Eli can then delete the personal copy. **Check:** have both people run `/memory`, confirm the same project files are listed, and run the same prompt in both sessions.
+
+If the two lists had been identical, the cause would be elsewhere: a different launch directory, a directory file not yet touched, or a vague instruction.
+
+Example 3 reproduces the case and prints a verdict.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Plan the imports {#ex-int-2}
+
+The repository has `docs/standards/errors.md`, `idempotency.md`, `a11y.md` and `naming.md`. Packages: `packages/payments` (needs errors and idempotency), `packages/admin-ui` (needs a11y) and `packages/shared` (needs only naming). Everyone needs naming. Design the files and write the import lines with their paths.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- **Naming applies to everyone**, so do not repeat it in three package files: put it in `.claude/rules/naming.md` (no `paths`), or import it once from the root `CLAUDE.md` with `@docs/standards/naming.md`. A rules file is simpler.
+- `packages/payments/CLAUDE.md`: `@../../docs/standards/errors.md` and `@../../docs/standards/idempotency.md`.
+- `packages/admin-ui/CLAUDE.md`: `@../../docs/standards/a11y.md`.
+- `packages/shared/CLAUDE.md`: needs no import.
+
+Paths start from the directory of the importing file, two levels below the root, so `../../` reaches it. A path such as `@docs/standards/errors.md` would look for `packages/payments/docs/standards/errors.md` and find nothing. The unit's tests build exactly this tree and check that each package loads only its own standards.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Predict what loads {#ex-int-3}
+
+Use the unit's repository (no user file). Claude is launched in `packages/web`. (a) Which files are loaded at launch, in order? (b) Claude then edits `packages/api/src/orders.py`. What is added? (c) Which file is still unloaded, and why?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) `CLAUDE.md` (a parent directory), `README.md` (imported by it), `.claude/rules/security.md` (a rules file without `paths`), `packages/web/CLAUDE.md` (the launch directory) and `docs/standards/web-a11y.md` (imported by it). Closer to the launch directory means read later, so the root file comes before the web package file.
+
+(b) `packages/api/CLAUDE.md`, `docs/standards/api-style.md` and `docs/standards/errors.md`: the subdirectory file loads when Claude edits a file in that subtree, and brings its imports.
+
+(c) `.claude/rules/api-docs.md` is a path-scoped rule (TS 3.3), which does not load at launch. Nothing else is waiting. Both package files have now loaded.
+
+The unit's tests check this sequence.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-3"}
+:::
+
+### Intermediate 4 — Plan a split {#ex-int-4}
+
+A 246-line `CLAUDE.md` has these sections: Overview (8 lines), Commands (10), Testing (70), Deployment (60), Code style (45), My shell aliases (12), Staging access (a line that assigns a password) and Release-notes template (40). Decide where each goes and the checks you run after.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- **Overview and Commands** stay in `CLAUDE.md`: short, needed by everyone.
+- **Testing, Deployment, Code style and the Release-notes template** become `.claude/rules/testing.md`, `deployment.md`, `code-style.md` and `release-notes.md`. The template could also be imported by whichever file uses it, if it is long and rarely needed.
+- **My shell aliases** are personal: `~/.claude/CLAUDE.md`, or `CLAUDE.local.md` if they refer to this project only.
+- **Staging access:** **delete the password**; write only the name of the environment variable that holds it, and rotate the password if the file was ever committed. Do not move it into a rules file.
+
+**Checks:** every other content line is present exactly once; no file at 200 lines or more; a `/memory` comparison before and after shows the same project instructions loaded at launch; a search for credential-like assignments finds none. The model's splitter does the first two checks and the secret search.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-4"}
+:::
+
+### Advanced 1 — Repair a configuration {#ex-adv-1}
+
+A team reports three symptoms: (1) Claude sometimes adds a changelog entry and sometimes does not; (2) a developer's sessions run the formatter before each commit and nobody else's do; (3) the root `CLAUDE.md` has grown to 310 lines and contains a staging password. The project file says "Always add a changelog entry", a developer's user file says "Never add a changelog entry; I write them at release". Give the diagnosis of each, the order in which you fix them and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) Contradictory levels: both lines are loaded and the documentation says conflicting instructions may be resolved arbitrarily, hence "sometimes". (2) A team rule at user level: the formatter instruction exists only in that developer's user file. (3) A monolith with a secret.
+
+**Order.** Start with the **secret**: remove the value now, rotate the password (it is in version control history), and keep the variable name. It is the only item with a security cost that grows with time. Then **move the formatter rule to the project level** and commit it, which fixes (2) for everyone at once. Then **resolve the contradiction**: the changelog policy is the team's, so decide it in the project file and have the developer delete the personal line. Last, **split the monolith** by topic, since splitting a file that still contains a secret or a contradiction only moves them.
+
+**Verification.** `/memory` in two sessions (the developer's and a fresh clone's) lists the same project files and the formatter rule appears in both; a search for "never add a changelog" over the loaded files finds nothing; no file reaches 200 lines; a credential search finds no assignment. Remember that all of this only improves the odds: a rule that must hold every time is a hook or a permission rule, not a line of text.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a memory model and a configuration doctor {#integrative}
+
+Build a small module, reusing the ideas of `memory.py`, `report.py` and `splitter.py`:
+
+1. Create a **synthetic project** as a dictionary of path to text: a project file, a rules directory with one plain rule and one rule with `paths`, two package files that import different standards, and a standards directory.
+2. Implement a **loader** that returns the files in order for a given launch directory, loads a subdirectory file when a file in it is touched, and reports what is waiting. Add a managed, a user and a `CLAUDE.local.md` file and label who gets each.
+3. Implement **import expansion** with relative paths, a four-hop limit, skipping of code spans and fenced blocks, an approval step for a file outside the project, and a reason for every skipped import.
+4. Write a **report** in the style of `/memory` and a **diagnosis** that, given a rule and two people's views, says who has it, from which scope, and what to do.
+5. Write a **splitter** that cuts a long file by heading, lets the caller keep some sections, send some to a personal file and drop a secret, and verifies that no content line is lost and no file reaches 200 lines.
+6. Add a **conflict check** for "always" and "never" directives and write down what it cannot see.
+7. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-3.1"}
+:::
+
+## Practice questions {#practice-questions}
+
+Eleven original questions on TS 3.1 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-3.1"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.1"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.1" data-unit="ts-3.1"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 3.1 when you can, without notes:
+
+- name the guide's three levels and the extra levels of the documentation (managed policy and `CLAUDE.local.md`), and say who receives each and whether it is in version control;
+- place an instruction at the right level by asking who must follow it and where, and distinguish a personal preference from a team convention;
+- explain that files are concatenated and not overriding, that closer files are read later, that conflicts may be resolved arbitrarily, and what that means for contradictory levels;
+- say when a subdirectory file loads, and when that is a benefit;
+- write an `@` import with a path relative to the importing file, and state the four-hop limit, the code-span rule and the approval for outside files;
+- choose between an import and a `.claude/rules/` file, and know that path-scoped rules are TS 3.3;
+- split a monolith safely, checking content, size and secrets, and know that it improves maintenance, not the launch context;
+- use `/memory` to compare what two sessions loaded and diagnose a rule that a teammate does not receive;
+- recognise the anti-patterns (secrets, contradictory levels, a monolith over 200 lines, a team rule at user level) and give each fix.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.1, p. 12–13 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-11-29 |
+| [Claude Code: memory](https://code.claude.com/docs/en/memory) | Official documentation | The levels and their locations, concatenation and read order, on-demand loading of subdirectory files, `@` imports (relative paths, four hops, code spans, approval), `.claude/rules/` (recursive, `paths`, user rules, symlinks), `/memory`, the 200-line target (X-05, X-06) | 2026-11-29 |
+| [TS 1.3 unit](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd) | This hub | What a subagent receives, including the project file | 2026-11-29 |
+| [TS 2.4 unit](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd) | This hub | The same shared-versus-personal split and secrets discipline for MCP configuration | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The managed-policy and local-file levels, on-demand loading of subdirectory files, the import rules, the rules directory, `/memory` and the size target are **docs-backed** and are labelled as differences from the guide's wording where they differ. The judgement on levels, imports versus rules files and splitting is an original explanation; the file trees, the loader, the report, the splitter and every count in the code are teaching models.
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="practice"}
+:::

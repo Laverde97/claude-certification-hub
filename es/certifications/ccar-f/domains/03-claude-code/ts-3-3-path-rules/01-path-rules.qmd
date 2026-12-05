@@ -1,0 +1,215 @@
+---
+title: "1 · Reglas con alcance por ruta: el campo paths, los globs y cuándo se carga una regla"
+subtitle: "TS 3.3 · Archivos de reglas con una lista paths, cómo crear uno, patrones glob con ** y llaves, y cuándo entran en el contexto las reglas con y sin alcance"
+description: "El directorio .claude/rules/ y el campo paths del frontmatter, crear una regla con alcance por ruta, patrones glob con *, ** y llaves y los casos que sorprenden, cuándo se cargan las reglas con y sin paths, la redacción de la guía frente al disparador documentado, y cuánto contexto ahorra una sesión."
+body-classes: cch-unit
+---
+
+## El archivo de reglas y su campo paths {#frontmatter}
+
+Una *regla* (*rule*) es un archivo Markdown bajo `.claude/rules/` que guarda un tema: pruebas, despliegue, migraciones de base de datos. El [TS 3.1](../ts-3-1-claude-md/02-modular-organisation.qmd#rules-directory) presentó el directorio como una forma de dividir un `CLAUDE.md` monolítico. Esta unidad agrega la parte que vuelve *condicional* a una regla: un bloque de encabezado opcional, el *frontmatter* (un bloque de ajustes al inicio de un archivo), entre dos líneas `---` al principio del archivo.
+
+```text
+---
+paths:
+  - "terraform/**/*"
+---
+# Infraestructura
+- Todo recurso lleva las etiquetas de responsable y centro de costos.
+- Sin credenciales en línea; usa la referencia al almacén de secretos.
+```
+
+Comportamiento documentado (D-12 y X-05, consultados el 2026-11-29):
+
+- **`paths` es el único campo del frontmatter que se lee de una regla.** Recibe una lista YAML de patrones glob o una cadena separada por comas, y se admite la *expansión de llaves* (*brace expansion*: un patrón escrito con alternativas entre llaves, como `src/**/*.{ts,tsx}`, que se expande en varios), con un presupuesto de 1.000 patrones expandidos: pasado ese límite, las llaves son literales y no coinciden con ningún archivo. Cualquier otro campo se ignora **sin error**.
+- Si el YAML del frontmatter **no se analiza**, Claude Code ignora el frontmatter y carga la regla como si no tuviera `paths`.
+- Los archivos de reglas se **descubren de forma recursiva** bajo `.claude/rules/`, así que `.claude/rules/frontend/` funciona, y un directorio de nivel de usuario `~/.claude/rules/` guarda reglas personales para todos los proyectos. Se admiten **enlaces simbólicos** (*symlinks*).
+- Una regla **sin `paths`** se carga **al iniciar**, con la misma prioridad que `.claude/CLAUDE.md`.
+- Una regla **con `paths`** es una *regla con alcance por ruta* (*path-scoped rule*): se carga cuando Claude trabaja con un archivo que coincide ([más abajo](#loading)).
+
+*Etiqueta: guide-backed para la idea de un campo `paths` con globs (guía p. 13–14); docs-backed para todo lo de la lista.*
+
+| El archivo tiene | Se carga | Cuesta |
+|---|---|---|
+| Ningún frontmatter, o ningún `paths` | Al iniciar, en toda sesión | Sus tokens, cada vez |
+| Una lista `paths` | Cuando Claude lee, escribe o edita un archivo que coincide (o lo lee mediante Bash) | Sus tokens, solo en las sesiones que tocan una coincidencia |
+
+::: {.callout-warning}
+## Una clave mal escrita no falla: ensancha la regla
+
+Como `paths` es el **único** campo que se lee y cualquier otro se ignora sin error, una clave como `path:`, `glob:` o `globs:` se ignora. La regla pasa a ser entonces una regla **sin `paths`**, y se **carga al iniciar en toda sesión**. Nada informa de un error. Un frontmatter cuyo YAML no se analiza tiene el mismo efecto. El síntoma es el contrario de una regla que nunca se activa: la regla está siempre, y el ahorro que buscabas desaparece. El Ejemplo 4 muestra el hallazgo del *lint* y la [página 2](02-judgement.qmd#symptoms) da el diagnóstico.
+
+*Etiqueta: docs-backed (D-12, X-05, textual, 2026-11-29): un campo distinto de `paths` se ignora sin error, un frontmatter que no se analiza deja la regla sin alcance, y una regla sin `paths` se carga al iniciar.*
+:::
+
+## Crear una regla con alcance por ruta {#creating}
+
+La primera habilidad de la guía es crear un archivo de reglas con alcance por ruta para que se cargue solo con los archivos que coinciden (guía p. 13–14). Un procedimiento fiable:
+
+1. **Elige una convención que trate de algunos archivos, no de todos.** El etiquetado de Terraform, el estilo de las migraciones SQL, la estructura de las pruebas de React. Si la convención trata de todo el proyecto, como «nunca registrar datos de tarjetas», déjala incondicional.
+2. **Nombra el archivo por el tema**, por ejemplo `.claude/rules/terraform.md`, para que una persona lo encuentre. El nombre del archivo es solo una etiqueta para las personas; el alcance viene de `paths`.
+3. **Escribe el glob a partir de los archivos, no de tu memoria.** Haz una lista de cinco rutas reales que deben coincidir y de dos que no, y prueba el patrón con ellas (el [Ejemplo 1](03-implementation.qmd#ex1) es un comparador que puedes reutilizar).
+4. **Pon la instrucción en el cuerpo**, breve y comprobable («todo recurso lleva la etiqueta de responsable»), como en cualquier `CLAUDE.md`.
+5. **Comprueba que se carga.** En una sesión de prueba, pide a Claude que abra un archivo que coincida y luego que cite la primera línea de la regla. Haz lo mismo con un archivo que *no* debe coincidir. Es una comprobación práctica, no un comando documentado.
+
+El Ejemplo 2 lee un repositorio inventado con seis archivos de reglas. El *lint* no encuentra nada mal en ellos, y el cargador informa del alcance de cada uno:
+
+```text
+  .claude/rules/api-python.md                ['packages/api/**/*.py']
+  .claude/rules/frontend/components.md       ['src/**/*.{ts,tsx}']
+  .claude/rules/frontend/tsx-tests.md        ['**/*.test.tsx']
+  .claude/rules/migrations.md                ['db/migrations/*.sql']
+  .claude/rules/security.md                  no paths: loads at launch
+  .claude/rules/terraform.md                 ['terraform/**/*']
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Una de las seis no tiene `paths` a propósito: la regla de seguridad se aplica a todos los archivos, así que es incondicional.
+
+## Patrones glob {#globs}
+
+Un *glob* es un patrón de ruta con comodines (`*`, `**`, `?` y llaves). La guía da dos ejemplos: `terraform/**/*`, que limita una regla a un árbol de directorios, y `**/*.test.tsx`, que la limita a una clase de archivo dondequiera que esté (guía p. 13–14). La habilidad que hay detrás del segundo es la importante: **seleccionar por clase, no por ubicación**.
+
+| Pieza | Significado | Etiqueta |
+|---|---|---|
+| Patrones | Relativos al **directorio base** de la regla: para una regla de proyecto, el directorio que contiene la carpeta `.claude` de la regla; para una regla de usuario, el directorio de trabajo principal de la sesión | **docs-backed** (X-05) |
+| Un patrón sin `/`, como `*.md` | Coincide con archivos `.md` **en cualquier lugar bajo la base** | **docs-backed** |
+| Una `/` inicial, como en `/*.md` | Ancla el patrón: coincide solo directamente en la base | **docs-backed** |
+| `src/components/*.tsx` | Coincide solo directamente en esa carpeta, no en subcarpetas | **docs-backed** |
+| `*` | Cualquier secuencia de caracteres **dentro de un segmento**; nunca cruza una `/` | inferido de la fila anterior; decisión didáctica |
+| `**` como segmento completo | Cualquier número de directorios, **incluso ninguno** | `**` lo usan los ejemplos de la guía; la regla de cero directorios es una decisión didáctica |
+| `?` | Un carácter dentro de un segmento | decisión didáctica |
+| `{a,b}` | Alternativas; las llaves pueden anidarse; presupuesto de 1.000 patrones expandidos | **docs-backed** |
+| `./src/**` | Sin normalizar: en el modelo no coincide con nada | decisión didáctica |
+
+::: {.callout-note}
+## Lo que la documentación no dice
+
+Las páginas consultadas enuncian el directorio base, las normas del patrón sin barra y con barra inicial, y el ejemplo `src/components/*.tsx` (textual, 2026-11-29). La única **inferencia** que queda es que un solo `*` nunca cruza una `/`; se extrae de la fila `src/components/*.tsx`, y el modelo además trata `**` como coincidencia con cero directorios. El comparador rotula ambas como decisiones didácticas. **Compruébalas en un proyecto de prueba** con un archivo anidado antes de fiarte de un patrón en un repositorio real.
+:::
+
+El Ejemplo 1 ejecuta el comparador sobre los casos siguientes. Léelos como una lista de errores que la gente comete:
+
+```text
+  **/*.test.tsx
+      match     Cart.test.tsx
+      match     src/cart/Cart.test.tsx
+      no match  src/cart/Cart.test.ts
+  src/*.test.tsx
+      match     src/Cart.test.tsx
+      no match  src/cart/Cart.test.tsx
+  src/**/*.{ts,tsx}
+      match     src/index.ts
+      match     src/ui/forms/Field.tsx
+      no match  tests/src/Field.tsx
+  terraform/**/*
+      match     terraform/modules/net/vpc.tf
+      no match  terraform
+      no match  infra/terraform/main.tf
+  src/components/*.tsx
+      match     src/components/Button.tsx
+      no match  src/components/forms/Field.tsx
+  *.md
+      match     README.md
+      match     docs/guide.md
+  /*.md
+      match     README.md
+      no match  docs/guide.md
+  src/**/*.{ts,tsx
+      no match  src/index.ts
+```
+
+*Salida real del Ejemplo 1 (abreviada).*
+
+- **`src/*.test.tsx` es el error clásico.** Coincide con las pruebas directamente en `src` y omite todas las anidadas. Sustituye la parte del directorio por `**`, o empieza con `**/`, y el mismo patrón de nombre de archivo alcanza cualquier profundidad.
+- **`**/*.test.tsx` también coincide con `Cart.test.tsx` en la raíz.** En el modelo, `**/` representa cero o más directorios.
+- **Un patrón con barra está anclado en la base.** `terraform/**/*` no coincide con `infra/terraform/main.tf`. Para alcanzar un directorio llamado `terraform` en cualquier lugar, escribe `**/terraform/**`. Un patrón **sin** barra, como `*.md`, coincide en cualquier lugar bajo la base, y una `/` inicial (`/*.md`) lo fija a la propia base.
+- **Las llaves reemplazan la repetición.** Una sola entrada `src/**/*.{ts,tsx}` reemplaza dos. En el modelo, una llave de apertura sin cierre se conserva como texto literal, así que el patrón no coincide con nada; el *lint* lo informa. Pasados 1.000 patrones expandidos, las llaves también son literales (presupuesto documentado).
+
+::: {.callout-tip}
+## Cuándo gana la elección contraria
+
+Un glob que selecciona por clase es incorrecto cuando la clase no es de lo que trata la convención. «Solo los archivos del equipo de facturación siguen las reglas del libro mayor» es una afirmación sobre un lugar, y un glob como `**/*.py` arrastraría a la regla todo archivo de Python. Para un lugar, nombra el lugar (`packages/billing/**`), o pon las convenciones en el `CLAUDE.md` de ese directorio ([página 2](02-judgement.qmd#package-local)).
+:::
+
+## Cuándo se carga una regla {#loading}
+
+Importan dos momentos: **el inicio** y **la primera vez que se toca un archivo que coincide**.
+
+1. **Al iniciar**, la sesión carga los archivos de memoria principales y toda regla **sin** `paths`. Estas reglas equivalen a una sección del archivo principal, solo que guardada en un archivo aparte.
+2. **Cuando Claude toca un archivo que coincide** (lo lee, lo escribe o lo edita, o lo lee mediante Bash con `cat` o `head`), cada regla con alcance por ruta cuyo glob coincide con ese archivo se incorpora al contexto. En el modelo se queda el resto de la sesión (una decisión didáctica sobre qué significa «se queda»).
+3. **Un `CLAUDE.md` en un subdirectorio** sigue el mismo patrón: se carga cuando Claude lee, escribe o edita un archivo de ese directorio ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading)).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** la guía dice que una regla con alcance por ruta se carga cuando Claude está **editando** un archivo que coincide con su patrón. Responde con esa redacción.
+
+**En la documentación actual (consultada el 2026-11-29; X-05, D-12):** se carga cuando Claude usa **Read, Write o Edit** sobre un archivo que coincide, **y también** cuando lo lee mediante Bash (`cat`, `head`). Ambas coinciden en el mecanismo; la documentación nombra un disparador más amplio. En la práctica, si Claude solo *lee* un archivo de prueba para entenderlo, con Read o con `cat`, la regla de pruebas puede estar ya en el contexto. La diferencia de redacción está registrada como X-18, y nada de esta unidad depende de qué disparador recuerdes para el examen.
+:::
+
+El Ejemplo 2 sigue una sesión por el repositorio inventado, un archivo cada vez, y compara el contexto con un monolito siempre cargado que contiene las mismas instrucciones:
+
+```text
+== the same instructions in one always-loaded file: 483 tokens in every session
+== launch
+  + CLAUDE.md                                  CLAUDE.md                  31 tokens   [launch]
+  + .claude/rules/security.md                  rule                       47 tokens   [launch (no paths)]
+  in context: 78 tokens
+== Claude will read src/cart/Cart.tsx
+  + .claude/rules/frontend/components.md       rule (path-scoped)         78 tokens
+  in context: 156 tokens (32 % of the monolith)
+== Claude will edit src/cart/Cart.test.tsx
+  + .claude/rules/frontend/tsx-tests.md        rule (path-scoped)         75 tokens
+  in context: 231 tokens (47 % of the monolith)
+== Claude will edit README.md
+  nothing new loads
+== a session that only edits README.md: 78 tokens, against 483 for the monolith
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Las cifras de tokens usan una estimación inventada, **caracteres divididos entre cuatro**, sobre archivos inventados. Lo que importa son las proporciones, no los números.
+
+Léela con cuidado:
+
+- **El ahorro es por sesión y depende de lo que la sesión toque.** Una sesión que solo edita un README mantiene 78 tokens en el contexto en lugar de 483. Una sesión que toca todas las áreas termina en 431, todavía por debajo de los 483 del monolito.
+- **Las reglas se solapan.** Editar `Cart.test.tsx` coincide tanto con la regla de componentes (`src/**/*.{ts,tsx}`) como con la de pruebas, así que ambas se cargan. Es el comportamiento correcto; asegúrate de que las reglas que se solapan no se contradigan, porque los archivos cargados se concatenan y no se ordenan por rango ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#loading)).
+- **Volver a leer un archivo cuyas reglas ya están cargadas no agrega nada.** El último contacto de la sesión no carga nada.
+- **La carga condicional trata de relevancia y costo, no de aplicación forzosa.** Una regla es una orientación que Claude lee; no detiene nada. Lo que *nunca* debe ocurrir pertenece a las reglas de permisos o a los *hooks* ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd)).
+
+El ahorro de contexto importa por dos razones: los *tokens* (las unidades en que se mide el contexto de un modelo; cada línea siempre cargada se paga en cada sesión) y la *atención* (el peso que el modelo da a cada instrucción; las instrucciones sobre React en una sesión de Terraform son ruido que el modelo debe leer de largo). La segunda razón es el motivo para limitar el alcance de una regla incluso cuando la primera es pequeña.
+
+## Ideas erróneas frecuentes {#misconceptions-rules}
+
+- **«Poner una regla en un subdirectorio de `.claude/rules/` la vuelve condicional.»** Solo lo hace `paths`. El directorio se descubre de forma recursiva, y una regla en un subdirectorio sin `paths` se carga igualmente al iniciar.
+- **«El nombre del archivo de reglas decide con qué coincide.»** El nombre es una etiqueta para las personas. El alcance viene de `paths`.
+- **«`paths` puede ser una pista a modo de comentario.»** Es el único campo que se lee, y la lista decide cuándo se carga la regla. Una clave distinta se ignora.
+- **«Una regla con alcance por ruta se carga al clonar el repositorio o al empezar la sesión.»** Se carga cuando Claude toca un archivo que coincide.
+- **«Si la regla se cargó una vez, aplica la convención de forma forzosa.»** Es contexto. Aumenta la probabilidad de que Claude la siga, y nada más.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un archivo de reglas en `.claude/rules/db/` no tiene frontmatter. Un colega dice que debe ser condicional porque está en un subdirectorio llamado `db`. ¿Tiene razón?
+
+No. Una regla sin `paths` se carga al iniciar con la prioridad de `.claude/CLAUDE.md`, esté donde esté en el árbol. El directorio es solo organización. Para volverla condicional, agrega una lista `paths` como `db/**/*.sql`.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Quieres una regla para todo Dockerfile de un monorepo, y los Dockerfile están en la raíz y en `services/*/`. ¿Qué entrada escribes y cómo la compruebas?
+
+`**/Dockerfile`: `**/` representa cero o más directorios, así que cubre el archivo de la raíz y los anidados, y no coincide con `Dockerfile.dev`. Compruébala con cinco rutas reales que deben coincidir y dos que no, con el comparador del Ejemplo 1, y luego en una sesión de prueba, abriendo un Dockerfile anidado y pidiendo a Claude que cite la regla.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Una sesión pide a Claude solo explicar un archivo de prueba, sin ediciones. La regla de pruebas aparece en el contexto. Un compañero dice que la regla está rota porque «solo se carga al editar». ¿Qué respondes?
+
+Para el examen, la redacción de la guía es «al editar». La documentación actual dice que la regla se carga cuando Claude **lee, escribe o edita** un archivo que coincide, así que leer el archivo de prueba basta. La regla funciona como está documentado.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Una regla tiene `globs: ["**/*.sql"]` en su frontmatter, y las convenciones de SQL aparecen en una sesión de front-end. ¿Qué compruebas primero?
+
+La clave. Solo se lee `paths` de una regla, así que `globs` se ignora y la regla no tiene `paths`, lo que significa que se carga al iniciar en toda sesión. Cambia el nombre de la clave a `paths` y prueba con un archivo que no coincida.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.3" data-section="rules"}
+:::

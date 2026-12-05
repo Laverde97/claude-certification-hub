@@ -1,0 +1,214 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 3.1 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas de estudio y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, once preguntas de práctica originales, tarjetas de estudio, glosario, lista de dominio y referencias del TS 3.1."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Elegir el nivel {#ex-basic-1}
+
+Para cada instrucción, nombra el nivel (política administrada, usuario, proyecto, directorio o local) y el archivo.
+
+1. «Ejecuta `make test` antes de abrir un *pull request*.»
+2. «Responde en español cuando yo escriba en español.»
+3. «En mi máquina la API de pruebas escucha en el puerto 8081.»
+4. «Los elementos interactivos del paquete web deben ser accesibles por teclado.»
+5. «Nunca confirmes credenciales», para todos los proyectos de la organización.
+6. «Los *endpoints* (puntos de acceso de una API) nuevos deben incluir una prueba de contrato.»
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Proyecto**, `./CLAUDE.md`. Todos los compañeros lo necesitan, así que debe viajar con un clon.
+2. **Usuario**, `~/.claude/CLAUDE.md`. Una preferencia de idioma personal que te sigue a todos los proyectos y que nadie le pidió adoptar al equipo.
+3. **Local**, `./CLAUDE.local.md`. Concierne a tu máquina y a este proyecto, y debería estar en `.gitignore`. (Para los tres niveles del examen es un ajuste personal, no del equipo.)
+4. **Directorio**, `packages/web/CLAUDE.md`. Se carga cuando Claude trabaja en ese subárbol, así que las sesiones de *backend* (código del lado del servidor) no lo llevan.
+5. **Política administrada**, definida por la organización. Si la pregunta solo ofrece los tres niveles de la guía, la respuesta más cercana es que no debe depender del archivo de usuario de una sola persona.
+6. **Proyecto** (`./CLAUDE.md` o un archivo de reglas), o `packages/api/CLAUDE.md` si solo lo necesita el paquete de la API. La prueba es quién debe seguirla y dónde.
+
+El Ejemplo 1 imprime la etiqueta de «quién lo recibe» de cada nivel.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Import, archivo de reglas o ninguno? {#ex-basic-2}
+
+Elige la estructura y explica por qué.
+
+1. Una biblioteca pequeña con un `CLAUDE.md` de 12 líneas.
+2. Una lista de seguridad de 30 líneas que aplica a todo el repositorio.
+3. Un documento de asignación de errores de la API que deben seguir tres de los siete paquetes.
+4. Una convención que aplica solo a los archivos de Python bajo `services/`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Ninguno.** Mantén un solo archivo corto. Dividir 12 líneas en varios archivos los hace más difíciles de encontrar y no gana nada.
+2. **Un archivo de reglas**, `.claude/rules/security.md`, sin `paths`. Se carga al iniciar y nadie tiene que importarlo.
+3. **Un documento, importado** desde el `CLAUDE.md` de cada uno de los tres paquetes, con rutas relativas a cada archivo que importa. Los otros cuatro paquetes no lo cargan.
+4. **Una regla por ruta**, que es el tema del TS 3.3. Para el TS 3.1 basta decir que una regla con campo `paths` no se carga al iniciar; el modelo la lista como «path-scoped rule: not loaded at launch».
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Diagnosticar al compañero nuevo {#ex-int-1}
+
+Las sesiones de Eli siguen la convención de nombres del repositorio. Dana se incorporó esta semana y las suyas no. En `/memory`, la lista de Eli contiene `~/.claude/CLAUDE.md`, `CLAUDE.md` y `packages/api/CLAUDE.md`. La de Dana contiene `CLAUDE.md` y `packages/api/CLAUDE.md`. La convención de nombres está escrita en uno solo de los archivos. ¿Cuál, cuál es la causa y qué haces?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**La convención está en el `~/.claude/CLAUDE.md` de Eli.** Es el único archivo que Eli tiene y Dana no, y un archivo de nivel de usuario no está en el repositorio, así que ningún clon lo lleva. La causa es una regla del equipo en el nivel de usuario, el caso que usa la guía para este diagnóstico.
+
+**Corrección:** mueve la convención a `CLAUDE.md` (o a un archivo de reglas, o al archivo del paquete si solo lo necesita ese paquete) y confírmala. Eli puede entonces borrar la copia personal. **Verificación:** haz que ambas personas ejecuten `/memory`, confirma que se listan los mismos archivos del proyecto y ejecuta el mismo *prompt* en las dos sesiones.
+
+Si las dos listas hubieran sido idénticas, la causa estaría en otro lado: un directorio de lanzamiento distinto, un archivo de directorio aún no tocado o una instrucción vaga.
+
+El Ejemplo 3 reproduce el caso e imprime un veredicto.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Planificar los imports {#ex-int-2}
+
+El repositorio tiene `docs/standards/errors.md`, `idempotency.md`, `a11y.md` y `naming.md`. Paquetes: `packages/payments` (necesita errors e idempotency), `packages/admin-ui` (necesita a11y) y `packages/shared` (solo necesita naming). Todos necesitan naming. Diseña los archivos y escribe las líneas de import con sus rutas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- **Naming aplica a todos**, así que no lo repitas en tres archivos de paquete: ponlo en `.claude/rules/naming.md` (sin `paths`), o impórtalo una sola vez desde el `CLAUDE.md` raíz con `@docs/standards/naming.md`. Un archivo de reglas es más simple.
+- `packages/payments/CLAUDE.md`: `@../../docs/standards/errors.md` y `@../../docs/standards/idempotency.md`.
+- `packages/admin-ui/CLAUDE.md`: `@../../docs/standards/a11y.md`.
+- `packages/shared/CLAUDE.md`: no necesita ningún import.
+
+Las rutas parten del directorio del archivo que importa, dos niveles por debajo de la raíz, así que `../../` llega a ella. Una ruta como `@docs/standards/errors.md` buscaría `packages/payments/docs/standards/errors.md` y no encontraría nada. Las pruebas de la unidad construyen exactamente este árbol y comprueban que cada paquete carga solo sus propios estándares.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Predecir qué se carga {#ex-int-3}
+
+Usa el repositorio de la unidad (sin archivo de usuario). Claude se lanza en `packages/web`. (a) ¿Qué archivos se cargan al iniciar, en orden? (b) Claude luego edita `packages/api/src/orders.py`. ¿Qué se agrega? (c) ¿Qué archivo sigue sin cargarse y por qué?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) `CLAUDE.md` (un directorio padre), `README.md` (importado por él), `.claude/rules/security.md` (un archivo de reglas sin `paths`), `packages/web/CLAUDE.md` (el directorio de lanzamiento) y `docs/standards/web-a11y.md` (importado por él). Lo más cercano al directorio de lanzamiento se lee después, así que el archivo raíz va antes que el del paquete web.
+
+(b) `packages/api/CLAUDE.md`, `docs/standards/api-style.md` y `docs/standards/errors.md`: el archivo de subdirectorio se carga cuando Claude edita un archivo de ese subárbol, y trae sus imports.
+
+(c) `.claude/rules/api-docs.md` es una regla por ruta (TS 3.3), que no se carga al iniciar. Ningún otro archivo está en espera. Los dos archivos de paquete ya se cargaron.
+
+Las pruebas de la unidad comprueban esta secuencia.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-3"}
+:::
+
+### Intermedio 4 — Planificar una división {#ex-int-4}
+
+Un `CLAUDE.md` de 246 líneas tiene estas secciones: Overview (8 líneas), Commands (10), Testing (70), Deployment (60), Code style (45), My shell aliases (12), Staging access (una línea que asigna una contraseña) y Release-notes template (40). Decide adónde va cada una y las comprobaciones que haces después.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- **Overview y Commands** se quedan en `CLAUDE.md`: cortos y necesarios para todos.
+- **Testing, Deployment, Code style y Release-notes template** pasan a ser `.claude/rules/testing.md`, `deployment.md`, `code-style.md` y `release-notes.md`. La plantilla también podría importarla el archivo que la usa, si es larga y rara vez se necesita.
+- **My shell aliases** son personales: `~/.claude/CLAUDE.md`, o `CLAUDE.local.md` si se refieren solo a este proyecto.
+- **Staging access:** **borra la contraseña**; escribe solo el nombre de la variable de entorno que la contiene y rota la contraseña si el archivo alguna vez se confirmó. No la muevas a un archivo de reglas.
+
+**Comprobaciones:** cada otra línea de contenido está presente exactamente una vez; ningún archivo llega a 200 líneas o más; una comparación con `/memory` antes y después muestra las mismas instrucciones del proyecto cargadas al iniciar; una búsqueda de asignaciones con aspecto de credencial no encuentra ninguna. El divisor del modelo hace las dos primeras comprobaciones y la búsqueda de secretos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-int-4"}
+:::
+
+### Avanzado 1 — Reparar una configuración {#ex-adv-1}
+
+Un equipo informa tres síntomas: (1) Claude a veces agrega una entrada al *changelog* (registro de cambios) y a veces no; (2) las sesiones de un desarrollador ejecutan el formateador antes de cada *commit* (confirmación de cambios) y las de nadie más lo hacen; (3) el `CLAUDE.md` raíz creció hasta 310 líneas y contiene una contraseña de *staging*. El archivo del proyecto dice «Always add a changelog entry», el archivo de usuario de un desarrollador dice «Never add a changelog entry; I write them at release». Da el diagnóstico de cada uno, el orden en que los corriges y cómo verificas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) Niveles contradictorios: ambas líneas se cargan y la documentación dice que las instrucciones en conflicto pueden resolverse de forma arbitraria, de ahí el «a veces». (2) Una regla del equipo en el nivel de usuario: la instrucción del formateador existe solo en el archivo de usuario de ese desarrollador. (3) Un monolito con un secreto.
+
+**Orden.** Empieza por el **secreto**: quita el valor ahora, rota la contraseña (está en el historial del control de versiones) y conserva el nombre de la variable. Es el único punto con un costo de seguridad que crece con el tiempo. Luego **mueve la regla del formateador al nivel de proyecto** y confírmala, lo que resuelve (2) para todos a la vez. Luego **resuelve la contradicción**: la política del changelog es del equipo, así que se decide en el archivo del proyecto y el desarrollador borra la línea personal. Por último, **divide el monolito** por temas, ya que dividir un archivo que aún contiene un secreto o una contradicción solo los traslada.
+
+**Verificación.** `/memory` en dos sesiones (la del desarrollador y la de un clon nuevo) lista los mismos archivos del proyecto y la regla del formateador aparece en ambas; una búsqueda de «never add a changelog» en los archivos cargados no encuentra nada; ningún archivo llega a 200 líneas; una búsqueda de credenciales no encuentra ninguna asignación. Recuerda que todo esto solo mejora las probabilidades: una regla que debe cumplirse siempre es un *hook* (script que la sesión ejecuta en torno a las llamadas a herramientas) o una regla de permisos, no una línea de texto.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.1" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un modelo de memoria y un doctor de configuración {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `memory.py`, `report.py` y `splitter.py`:
+
+1. Crea un **proyecto sintético** como un diccionario de ruta a texto: un archivo de proyecto, un directorio de reglas con una regla simple y una con `paths`, dos archivos de paquete que importan estándares distintos y un directorio de estándares.
+2. Implementa un **cargador** que devuelva los archivos en orden para un directorio de lanzamiento, cargue un archivo de subdirectorio cuando se toca un archivo dentro de él e informe de lo que está en espera. Agrega un archivo administrado, uno de usuario y un `CLAUDE.local.md`, y rotula quién recibe cada uno.
+3. Implementa la **expansión de imports** con rutas relativas, un límite de cuatro saltos, omisión de fragmentos de código y bloques delimitados, un paso de aprobación para un archivo fuera del proyecto y una razón por cada import omitido.
+4. Escribe un **informe** al estilo de `/memory` y un **diagnóstico** que, dada una regla y las vistas de dos personas, diga quién la tiene, desde qué alcance y qué hacer.
+5. Escribe un **divisor** que corte un archivo largo por encabezados, permita al llamador conservar algunas secciones, enviar otras a un archivo personal y descartar un secreto, y verifique que no se pierde ninguna línea de contenido y que ningún archivo llega a 200 líneas.
+6. Agrega una **comprobación de conflictos** para directivas «always» y «never» y anota qué no puede ver.
+7. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-3.1"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Once preguntas originales sobre el TS 3.1 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-3.1"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.1"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.1" data-unit="ts-3.1"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 3.1 cuando puedes, sin apuntes:
+
+- nombrar los tres niveles de la guía y los niveles adicionales de la documentación (política administrada y `CLAUDE.local.md`), y decir quién recibe cada uno y si está en control de versiones;
+- ubicar una instrucción en el nivel correcto preguntando quién debe seguirla y dónde, y distinguir una preferencia personal de una convención del equipo;
+- explicar que los archivos se concatenan y no se sobrescriben, que los más cercanos se leen después, que los conflictos pueden resolverse de forma arbitraria y qué implica eso para niveles contradictorios;
+- decir cuándo se carga un archivo de subdirectorio y cuándo eso es una ventaja;
+- escribir un import con `@` con una ruta relativa al archivo que importa, y enunciar el límite de cuatro saltos, la regla de los fragmentos de código y la aprobación para archivos externos;
+- elegir entre un import y un archivo de `.claude/rules/`, y saber que las reglas por ruta son del TS 3.3;
+- dividir un monolito con seguridad, comprobando contenido, tamaño y secretos, y saber que mejora el mantenimiento, no el contexto al iniciar;
+- usar `/memory` para comparar lo que cargaron dos sesiones y diagnosticar una regla que un compañero no recibe;
+- reconocer los antipatrones (secretos, niveles contradictorios, un monolito de más de 200 líneas, una regla del equipo en el nivel de usuario) y dar la corrección de cada uno.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.1, p. 12–13 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-11-29 |
+| [Claude Code: memory](https://code.claude.com/docs/en/memory) | Documentación oficial | Los niveles y sus ubicaciones, concatenación y orden de lectura, carga bajo demanda de los archivos de subdirectorios, imports con `@` (rutas relativas, cuatro saltos, fragmentos de código, aprobación), `.claude/rules/` (recursivo, `paths`, reglas de usuario, symlinks), `/memory`, el objetivo de 200 líneas (X-05, X-06) | 2026-11-29 |
+| [Unidad TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd) | Este hub | Qué recibe un subagente, incluido el archivo del proyecto | 2026-11-29 |
+| [Unidad TS 2.4](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd) | Este hub | La misma división entre compartido y personal, y la disciplina de secretos, para la configuración de MCP | 2026-11-29 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. Los niveles de política administrada y de archivo local, la carga bajo demanda de los archivos de subdirectorios, las reglas de los imports, el directorio de reglas, `/memory` y el objetivo de tamaño son **docs-backed** y se rotulan como diferencias respecto a la redacción de la guía donde difieren. El criterio sobre niveles, imports frente a archivos de reglas y división es una explicación original; los árboles de archivos, el cargador, el informe, el divisor y cada conteo del código son modelos didácticos.
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="practice"}
+:::

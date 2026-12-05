@@ -1,0 +1,118 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 2.1 · Un enrutador de herramientas, un verificador de descripciones, contratos y una auditoría del prompt, todo sin conexión"
+description: "Modelo didáctico en Python de la selección de herramientas: enrutamiento erróneo con descripciones solapadas, renombrar y dividir herramientas, una regla del prompt del sistema sensible a palabras clave y su auditoría, y un verificador de descripciones, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `router.py` (enrutador, verificador, comprobación de contrato, auditoría de reglas), `catalog.py` (tres versiones de un mismo conjunto de herramientas, el par de la tienda, dos reglas del prompt del sistema) |
+| Datos | Herramientas sintéticas y seis solicitudes sintéticas; sin red, sin modelo |
+| Pruebas | `uv run pytest tests/unit/test_ts21_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_1.ex1_misrouting
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+`router.py` es un **modelo didáctico**, no Claude ni la API. La elección de herramienta de Claude no es un conteo de palabras. El enrutador puntúa las palabras que una solicitud comparte con el nombre y la descripción de cada herramienta, pondera más una palabra cuantas menos herramientas la contienen, e informa un empate (`ambiguous`) cuando las dos mejores puntuaciones están a menos del 20 % una de otra. Una regla por palabra clave suma una bonificación de 8,0 a su herramienta. Estos números son **supuestos didácticos**. Las pruebas demuestran estructura: el par casi idéntico produce seis resultados ambiguos; renombrar y dividir aumenta el número de rutas correctas; una regla por palabra clave produce dos erróneas y la auditoría las encuentra; el verificador informa las partes faltantes y acepta las reescrituras; los contratos rechazan llamadas inválidas. No dicen nada sobre con qué frecuencia se equivocaría un modelo real.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: router.py (el módulo compartido)
+
+{{< include /_generated/code/ccar_f/ts_2_1/router.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: catalog.py (los conjuntos de herramientas y las solicitudes)
+
+{{< include /_generated/code/ccar_f/ts_2_1/catalog.md >}}
+:::
+
+## Ejemplo 1 — descripciones solapadas {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex1_misrouting.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex1_misrouting.md >}}
+
+**En qué fijarse:**
+
+- Las seis solicitudes son `ambiguous`: las puntuaciones empatan (`0.5` contra `0.5`, o `0` contra `0` cuando la solicitud no comparte ninguna palabra con ninguna herramienta). La herramienta que aparece tras `->` es solo la primera en orden alfabético, no una preferencia.
+- Las dos descripciones comparten el `60%` de sus palabras, y el verificador encuentra que a cada una le faltan cuatro de las cinco partes: formato de entrada, ejemplo, casos límite y límite.
+- Con un modelo real el resultado sería menos rígido, y ese es el síntoma: selección inconsistente entre ejecuciones.
+
+## Ejemplo 2 — renombrar y luego dividir {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex2_rename_and_split.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex2_rename_and_split.md >}}
+
+**En qué fijarse:**
+
+- Los conteos pasan de `0` correctas a `3` y luego a `6`. Tras el renombrado, las dos solicitudes web y la de contrastar una afirmación se enrutan bien; tres solicitudes que dependen de la herramienta genérica de documentos siguen ambiguas.
+- El `analyze_document` genérico acepta una llamada sin `task`; las herramientas divididas rechazan las llamadas a las que les falta su campo obligatorio (`claim`) o que usan un valor fuera del conjunto permitido (`length`). Un contrato se comprueba en la interfaz.
+- El último bloque muestra la forma que se envía a la API para una herramienta: `name`, `description` e `input_schema` (la descripción se trunca en la impresión).
+
+## Ejemplo 3 — una regla por palabra clave prevalece sobre las descripciones {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex3_system_prompt.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex3_system_prompt.md >}}
+
+**En qué fijarse:**
+
+- Sin regla, el conjunto de herramientas dividido enruta bien `6` de `6` solicitudes. Con la regla por palabra clave, dos solicitudes que contienen la palabra *report* se envían a `verify_claim_against_source` (`WRONG`).
+- `audit_rule` encuentra exactamente esas dos solicitudes: la regla se activa con ellas aunque pertenezcan a `extract_data_points` y a `summarize_content`.
+- La regla basada en la intención se activa solo con las dos solicitudes de verificación; la auditoría queda vacía y las seis son correctas.
+- La auditoría es tan buena como las solicitudes que le des. Seis solicitudes demuestran el mecanismo; una revisión real necesita solicitudes tomadas del tráfico real.
+
+## Ejemplo 4 — verificar las descripciones {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex4_description_linter.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex4_description_linter.md >}}
+
+**En qué fijarse:**
+
+- El par de una línea tiene `1` frase cada uno y carece de `inputs`, `example`, `edge_cases` y `boundary`. La reescritura tiene `5` frases cada una y no carece de nada.
+- La verificación de solapamiento sale limpia antes y después: el par de la tienda no comparte muchas palabras, así que el problema no era el solapamiento sino el detalle ausente. El verificador y la comprobación de solapamiento responden preguntas distintas.
+- Pasar el verificador no es evidencia de que la descripción sea buena. Muestra que las cinco partes están presentes.
+
+## Comprueba lo que entendiste {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 2, ¿por qué el conteo es `3` y no `6` solo con el renombrado?
+
+El renombrado arregla la herramienta web. El `analyze_document` genérico sigue teniendo una descripción para tres trabajos y comparte palabras con la descripción de la herramienta web, así que tres solicitudes empatan.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Cómo comprobarías que ninguna regla de un prompt del sistema atrae solicitudes no relacionadas?
+
+Para cada regla, ejecuta `audit_rule` sobre un conjunto de solicitudes realistas, incluidas algunas que solo mencionan la palabra desencadenante, y comprueba que devuelve una lista vacía, como imprime el Ejemplo 3 para la regla basada en la intención.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué no te dicen estos ejemplos?
+
+Cómo selecciona herramientas un modelo real, con qué frecuencia se equivocaría con estas descripciones, y si tu propio conjunto de herramientas tiene solapamiento. `router.py` es un modelo didáctico y sus umbrales son supuestos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="implementation"}
+:::

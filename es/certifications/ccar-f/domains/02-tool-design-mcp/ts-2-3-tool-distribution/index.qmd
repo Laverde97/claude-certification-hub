@@ -1,0 +1,76 @@
+---
+title: "TS 2.3 · Qué herramientas recibe cada agente y tool_choice"
+subtitle: "Quién tiene cada herramienta y qué se obliga a llamar al modelo"
+description: "Unidad de aprendizaje del task statement 2.3 de CCAR-F: por qué los conjuntos grandes de herramientas degradan la selección, el uso indebido entre especialidades, conjuntos acotados por rol, reemplazos restringidos de herramientas genéricas, herramientas entre roles acotadas, tool_choice auto, any y forzado, código, ejercicios y diez preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 2 · 18 %]{.cch-pill} [Guía v1.1, pp. 10–11]{.cch-pill} [≈ 2,3 horas]{.cch-pill} [Se apoya en el TS 1.3, 2.1 y 2.2]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+En un sistema multiagente, las herramientas son una decisión de arquitectura, no una comodidad. Qué agente puede llamar a qué determina con qué frecuencia una llamada va a la herramienta equivocada, qué puede alcanzar una llamada equivocada y cuánto del flujo de trabajo descansa en el buen comportamiento de un modelo en lugar de descansar en la estructura.
+
+- **Cada herramienta que un agente tiene es una candidata más en cada decisión.** Un agente de búsqueda con unas pocas herramientas y uno con diecisiete enfrentan problemas distintos, incluso cuando todas las descripciones son buenas.
+- **Una herramienta visible tiende a usarse.** Un agente de síntesis que tiene una herramienta de búsqueda web, tarde o temprano buscará en lugar de pedir la fuente que falta. Un prompt que dice «no lo hagas» compite con la herramienta; quitar la herramienta lo resuelve.
+- **Algunas garantías pertenecen a un valor de configuración, no a un prompt.** Si un pipeline necesita que se llame primero una herramienta, o necesita una llamada a herramienta y no conversación, `tool_choice` es el mecanismo, y saber qué garantiza cada valor es parte del diseño.
+
+Esta unidad trata de **quién tiene qué herramientas** y de **qué obliga a llamar la solicitud al modelo**. Cómo se describe una herramienta para que se seleccione correctamente es el [TS 2.1](../ts-2-1-tool-interfaces/index.qmd). Cómo se define y se lanza un subagente, incluido el campo `tools`, es el [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition); aquí solo ves el razonamiento de diseño sobre qué poner en él.
+
+::: {.callout-note}
+## Redacción de la guía y documentación actual
+
+La guía enseña la selección forzada de herramienta (`{"type": "tool", "name": "..."}`) y `"any"` como garantías, y esta unidad las enseña así para el examen. **La documentación actual de la API (consultada el 2026-11-28) agrega una restricción que la guía no menciona:** `any` y la selección forzada devuelven HTTP 400 con el pensamiento extendido manual activado, y en los modelos Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 y Mythos 5.1. La documentación también indica que una llamada forzada omite el pensamiento. La restricción está registrada como la discrepancia X-08 y se trabaja en la [página 2](02-tool-choice.qmd#current-docs). El valor `none` también existe en la documentación, aunque la guía enumera solo los otros tres.
+
+Los **manifiestos por rol, el modelo simulado y las cifras de selección** del código de esta unidad son modelos didácticos. En particular, la curva de errores de selección frente al número de herramientas es un **supuesto ilustrativo**, no una medición de Claude.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-2.3"}
+1. Explicar por qué un conjunto grande de herramientas degrada la selección, y por qué un agente tiende a usar mal las herramientas que pertenecen a otra especialidad.
+2. Diseñar un manifiesto de herramientas acotado por rol para cada agente de un sistema multiagente y auditar uno en busca de herramientas ajenas al rol y genéricas.
+3. Reemplazar una herramienta genérica por una restringida cuya entrada se valida, y decir qué debe devolver el reemplazo cuando rechaza.
+4. Decidir cuándo se justifica una herramienta entre roles, acotarla estrechamente y enrutar los casos complejos a través del coordinador.
+5. Enunciar qué garantiza cada uno de `auto`, `any` y una herramienta forzada, y elegir entre ellos para un paso dado.
+6. Forzar un primer paso y continuar en turnos posteriores, y reconocer las restricciones documentadas de las elecciones forzadas.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| Cómo se definen los subagentes, su campo `tools` y el papel del coordinador | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#agent-definition) |
+| Cómo las descripciones guían la selección y por qué las herramientas que se solapan se enrutan mal | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Los errores estructurados, para poder actuar sobre el rechazo de una herramienta restringida | [TS 2.2](../ts-2-2-structured-errors/index.qmd) |
+| Python 3.10+ y JSON básico | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 2.3 (guía pp. 10–11), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un catálogo grande hace más difícil cada elección, así que un agente con muchas herramientas selecciona con menos fiabilidad que uno con pocas | [Por qué perjudican muchas herramientas](01-scoped-tool-sets.qmd#too-many) | 2 | Avanzado 1 | 107 |
+| K2 | Un agente que tiene herramientas pensadas para otra especialidad tiende a usarlas de todos modos | [Uso indebido entre especialidades](01-scoped-tool-sets.qmd#misuse) | 1, 2 | Básico 1 | 100 |
+| K3 | Dar a un agente lo que su rol necesita, más unas pocas herramientas acotadas de otros roles para necesidades que se repiten constantemente | [Manifiestos por rol](01-scoped-tool-sets.qmd#role-manifests) | 1, 3 | Básico 1, Intermedio 2 | 102, 109 |
+| K4 | Los valores de `tool_choice`: `auto`, `any` y una herramienta con nombre, y lo que cada uno permite | [Las opciones](02-tool-choice.qmd#options) | 4 | Básico 2 | 103, 104, 105, 106 |
+| S1 | Limitar las herramientas de cada subagente a su rol para que no se desvíe hacia el trabajo de otro rol | [Manifiestos por rol](01-scoped-tool-sets.qmd#role-manifests) | 1, 2 | Básico 1, Avanzado 1 | 100, 107, 108 |
+| S2 | Cambiar una herramienta de propósito general por una más estrecha que revisa su entrada, como cargar documentos con validación de URL en lugar de obtener cualquier URL | [Reemplazos restringidos](01-scoped-tool-sets.qmd#constrained) | 3 | Intermedio 1 | 101 |
+| S3 | Dar al agente de síntesis una herramienta pequeña de verificación para la comprobación simple y frecuente; enviar las verificaciones más difíciles por el coordinador | [Una herramienta entre roles acotada](01-scoped-tool-sets.qmd#cross-role) | 3 | Intermedio 2 | 102, 109 |
+| S4 | Forzar una herramienta con nombre en la llamada inicial de un pipeline, como la extracción de metadatos, y dejar que los pasos siguientes ocurran en turnos posteriores | [Forzar un primer paso](02-tool-choice.qmd#forced-first) | 4 | Intermedio 3 | 103, 106 |
+| S5 | Usar `tool_choice: "any"` para que la respuesta sea siempre una llamada a herramienta y nunca conversación simple | [Exigir una llamada a herramienta](02-tool-choice.qmd#any) | 4 | Básico 2 | 104, 105 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.3"}
+1. [Conjuntos de herramientas acotados por agente](01-scoped-tool-sets.qmd)
+2. [Configuración de tool_choice](02-tool-choice.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::

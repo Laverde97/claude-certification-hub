@@ -1,0 +1,118 @@
+---
+title: "1 · Arquitectura hub-and-spoke"
+subtitle: "TS 1.2 · Coordinadores, subagentes y aislamiento del contexto"
+description: "Arquitectura multiagente hub-and-spoke: responsabilidades del coordinador, contexto aislado de los subagentes, resultados estructurados y cuándo se justifica un diseño multiagente."
+body-classes: cch-unit
+---
+
+## De un agente a un equipo {#why-multi-agent}
+
+Un único bucle agéntico ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)) mantiene todo en una sola conversación: la pregunta, cada llamada a herramienta y cada resultado. En una tarea amplia esto tiene tres costos:
+
+- **El contexto se llena** de material intermedio, en su mayor parte irrelevante para el siguiente paso.
+- **La atención se dispersa** entre subproblemas que no tienen relación entre sí.
+- **Se pierde la especialización.** Un solo prompt de sistema y un solo conjunto de herramientas deben servir para cualquier tipo de trabajo.
+
+Un diseño multiagente asigna cada parte de la tarea a un **subagente**: un bucle agéntico con su propio prompt de sistema, sus propias herramientas y su propia conversación. Un **coordinador** decide quién hace qué y combina los resultados.
+
+## Hub-and-spoke {#hub-and-spoke}
+
+En una arquitectura **hub-and-spoke** («centro y radios»), el coordinador es el centro. Cada delegación sale de él y cada resultado vuelve a él. Los subagentes nunca se comunican directamente entre sí. Algunos productos actuales también permiten que los subagentes creen otros subagentes o se envíen mensajes; en ellos, hub-and-spoke es un diseño que se impone por configuración, por ejemplo, sin dar a los subagentes las herramientas que crean otros agentes o les envían mensajes (TS 1.3).
+
+```{mermaid}
+%%| fig-cap: "Hub-and-spoke: toda la comunicación pasa por el coordinador."
+flowchart TB
+  U["Pregunta del usuario"] --> C["Coordinador"]
+  C -- "tarea: cultivos" --> S1["Subagente de búsqueda A"]
+  C -- "tarea: ganadería" --> S2["Subagente de búsqueda B"]
+  C -- "tarea: hallazgos + instrucciones" --> SY["Subagente de síntesis"]
+  S1 -- "hallazgos estructurados" --> C
+  S2 -- "hallazgos estructurados" --> C
+  SY -- "informe + vacíos de cobertura" --> C
+  C --> A["Respuesta con fuentes y vacíos"]
+```
+
+La guía señala los beneficios de enrutar todo a través del coordinador (TS 1.2, habilidades):
+
+| Propiedad | Qué aporta enrutar a través del centro | Qué se rompe sin ello |
+|---|---|---|
+| **Observabilidad** | Un único lugar para registrar cada delegación, cada resultado y cada fallo | Los datos circulan entre subagentes de forma invisible; no se puede saber dónde se perdió un hallazgo |
+| **Manejo de errores coherente** | Una sola política para reintentos, resultados parciales y escalamiento | Cada subagente maneja (u oculta) los fallos a su manera |
+| **Flujo de información controlado** | El coordinador decide exactamente qué recibe cada subagente | Los subagentes se pasan material sin revisar o irrelevante |
+
+::: {.cch-key}
+**Idea clave.** Una malla entre pares (*peer-to-peer*), en la que los subagentes se llaman entre sí, puede parecer más eficiente. Pero renuncia al único punto desde el que se puede ver, controlar y recuperar el trabajo. En el patrón hub-and-spoke, el coordinador no es un cuello de botella por eliminar: es el plano de control.
+:::
+
+## El papel del coordinador {#coordinator-role}
+
+El coordinador tiene cuatro responsabilidades:
+
+1. **Descomponer** la pregunta en subtareas que, juntas, la cubran.
+2. **Delegar**: elegir qué subagentes invocar y escribir a cada uno una tarea autocontenida. La elección depende de la consulta: una pregunta acotada puede necesitar un subagente, una amplia, varios (ver [selección dinámica](02-orchestration.qmd#dynamic-selection)).
+3. **Agregar**: combinar los resultados estructurados, conservar sus fuentes y detectar vacíos y contradicciones.
+4. **Manejar errores y decidir cuándo el trabajo está completo.** El bucle del propio coordinador sigue terminando con `end_turn`; los presupuestos siguen siendo salvaguardas.
+
+Los prompts del coordinador funcionan mejor cuando indican **objetivos y criterios de calidad** («cubre todas las áreas principales; cita una fuente para cada afirmación; informa los vacíos»). Los procedimientos paso a paso funcionan peor, porque no dejan a los subagentes margen para adaptarse a lo que encuentran. El [TS 1.3](../ts-1-3-subagent-invocation/02-context-passing.qmd#coordinator-prompts) desarrolla cómo redactar estos prompts.
+
+## Aislamiento del contexto {#context-isolation}
+
+Por defecto, un subagente recién invocado **no hereda la conversación del coordinador**. Parte de una lista `messages` nueva cuyo único contenido conversacional es la tarea que escribió el coordinador. También recibe su propio prompt de sistema y, según el producto, detalles del entorno o instrucciones del proyecto. Las pruebas del Ejemplo 1 lo comprueban sobre las solicitudes que el subagente envió realmente: la primera contiene un solo mensaje, la tarea. Funciones como bifurcar una conversación o reanudar un subagente son configuraciones explícitas, no herencia ([TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#forks)).
+
+Las consecuencias son concretas:
+
+- **Cada tarea debe ser autocontenida.** Necesita el objetivo, el alcance, las restricciones y los hallazgos de subagentes anteriores. «Sintetiza los hallazgos anteriores» falla, porque para el subagente no existe ese «anterior» ([Ejemplo 5](03-implementation.qmd#ex5)).
+- **Por defecto, las invocaciones no comparten memoria.** Llamar dos veces al mismo subagente inicia dos conversaciones independientes, salvo que reanudes una de forma explícita o configures una memoria persistente.
+- **El aislamiento también es una ventaja.** La exploración extensa queda dentro del subagente, y solo su resultado condensado vuelve al coordinador. Así el contexto del coordinador se mantiene enfocado (ver el TS 5.4).
+
+::: {.callout-warning}
+## Idea equivocada frecuente
+
+«El subagente puede leer los resultados de herramientas del coordinador». No puede. Los resultados llegan a un subagente solo si el coordinador los incluye en su tarea, preferiblemente como datos estructurados con sus metadatos de origen.
+:::
+
+## Resultados estructurados y procedencia {#structured-results}
+
+Los subagentes deben devolver **datos estructurados**, no prosa. Cada afirmación va con el identificador de su fuente y su fecha, y el informe enumera los vacíos de cobertura:
+
+```json
+{"findings": [{"claim": "…", "source_id": "S2", "date": "2026-05"}],
+ "gaps": ["no findings for farm-labour"]}
+```
+
+Así se separa el contenido de los metadatos, y la atribución sobrevive a la agregación y a la síntesis. Conservar el vínculo entre afirmación y fuente durante la síntesis se desarrolla en los [TS 1.3](../ts-1-3-subagent-invocation/02-context-passing.qmd#structured-metadata) y 5.6.
+
+## ¿Cuándo se justifica un diseño multiagente? {#when-multi-agent}
+
+| Situación | Conviene |
+|---|---|
+| Tarea acotada, pocas herramientas, cabe sin problema en un contexto | Un solo agente ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)) |
+| Tarea amplia con partes separables (subtemas, tipos de fuente, sistemas) | Coordinador + subagentes especializados |
+| Las partes necesitan herramientas o permisos distintos | Subagentes con herramientas acotadas (mínimo privilegio, TS 2.3) |
+| Presupuesto de latencia estricto y una pregunta sencilla | Un solo agente, o un coordinador que invoque un único subagente |
+| Secuencia de pasos fija y conocida | Un flujo preconfigurado (TS 1.1, 1.6), quizá con pasos agénticos |
+
+Los diseños multiagente cuestan más llamadas al modelo y agregan trabajo de coordinación. Compensan cuando la cobertura, la especialización o el aislamiento del contexto importan más que ese costo.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Por qué el subagente de síntesis no debe recibir los resultados directamente de los subagentes de búsqueda?
+
+Porque entonces el coordinador no puede ver, revisar ni registrar lo que se pasó. Los errores y los resultados parciales esquivarían el único lugar donde se observa el flujo y se manejan los fallos. En hub-and-spoke, los resultados vuelven al coordinador, que decide qué recibe el subagente de síntesis.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un subagente se invoca dos veces en la misma ejecución. ¿Recuerda la segunda invocación lo ocurrido en la primera?
+
+No. Cada invocación parte de un contexto nuevo que solo contiene su tarea. Si la segunda ejecución necesita la salida de la primera, el coordinador debe incluirla en la segunda tarea.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Da una razón para no usar orquestación multiagente.
+
+En una pregunta acotada que cabe en un contexto, varios agentes agregan llamadas al modelo, latencia y complejidad de coordinación sin mejorar la cobertura.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="architecture"}
+:::

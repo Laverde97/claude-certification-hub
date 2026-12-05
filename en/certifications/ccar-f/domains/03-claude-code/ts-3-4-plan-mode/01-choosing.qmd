@@ -1,0 +1,201 @@
+---
+title: "1 · Plan mode or direct execution: what plan mode is, the criteria and the cost of rework"
+subtitle: "TS 3.4 · What plan mode does, the guide's criteria for choosing it, the cases that call for each approach, the arithmetic of rework and the cases where a plan is overkill"
+description: "What plan mode is and how a session enters it, the guide's criteria for plan mode and for direct execution, a classifier that scores a request on those signals, a cost model of rework with its break-even point, and when planning is overkill."
+body-classes: cch-unit
+---
+
+## What plan mode is {#plan-mode}
+
+*Plan mode* is a permission mode of Claude Code in which Claude explores and designs before it changes anything. Documented behaviour (D-24, consulted 2026-11-29):
+
+- **What Claude can do.** It reads files, runs shell commands to explore, and writes a plan. It does **not edit your source** until the plan is approved. (The documentation notes one exception: interactive sessions where bypass permissions are available.)
+- **Shell commands are not free.** When auto mode is available, a classifier reviews the shell commands Claude runs to explore; otherwise commands outside the built-in read-only set prompt for approval (X-19, D-24). "Exploratory" does not mean "unreviewed".
+- **How a session enters it.** Cycle the permission modes with `Shift+Tab` (`default`, then `acceptEdits`, then `plan`), prefix a request with `/plan`, or start the session with `--permission-mode plan`.
+- **How it ends.** Approving the plan switches the session to another permission mode, and the options include approving with auto mode or auto-accepted edits, approving with manual approval of each edit, or answering "No, keep planning".
+- **What it is for.** The documentation recommends it for exploring a codebase before changing it. Claude delegates research to the built-in Plan subagent during plan mode, so that exploration output stays in a separate context window ([page 2](02-explore-judgement.qmd#explore)).
+
+*Label: docs-backed for the whole list; the guide justifies plan mode on the grounds that reading the code and settling the design before editing is cheaper than undoing edits (guide p. 14, guide-backed).*
+
+| | Plan mode | Direct execution |
+|---|---|---|
+| Source edits | Blocked until the plan is approved | Made as the work goes |
+| Reading and exploratory commands | Allowed | Allowed |
+| Output before the first edit | A plan a person can read and change | None |
+| Costs | One extra step and one review | Rework if the approach was wrong |
+| Wins when | The approach is not yet known, or is costly to get wrong | The approach is known and the change is small |
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+The guide and the current documentation (D-24, consulted 2026-11-29) agree on what plan mode is for and differ in three places. For the exam, answer with the guide's criteria.
+
+- **Criteria against threshold.** The guide names the situations that call for plan mode: large-scale changes, several valid approaches, architectural decisions, multi-file changes (its example is a library migration reaching 45 or more files). The documentation describes the mode by what it does and gives **no multi-file or complexity threshold**. The numbers in this unit's classifier are teaching choices, labelled where they appear.
+- **"Safe" exploration.** The guide says plan mode makes exploration safe. The documentation is more specific: Claude **runs shell commands** to explore, and what stays blocked is editing the source. "Safe" means no source edits, not that no command runs.
+- **A second subagent.** The guide names the Explore subagent for discovery. The documentation also lists a built-in Plan subagent that plan mode uses for research. This is complementary information ([page 2](02-explore-judgement.qmd#explore)).
+:::
+
+## The guide's criteria {#criteria}
+
+The guide's statement is a pair of profiles (guide p. 14). Read each criterion as a **question about the cost of being wrong**, not as a rule about size.
+
+| Criterion | The question behind it |
+|---|---|
+| **Large-scale change** | If the approach turns out wrong, how much has to be thrown away? |
+| **Multiple valid approaches** | Is there a decision to make, and would it be made differently with more information? |
+| **Architectural decisions** | Does the choice shape things beyond the files being edited (services, infrastructure, interfaces)? |
+| **Multi-file modifications** | Do the pieces have to agree with one another, so that an early mistake spreads? |
+| **Simple, well-scoped change** (direct execution) | Are the cause, the place and the fix already known? |
+
+*Label: guide-backed (guide p. 14); the question behind each criterion is an original explanation.*
+
+Two things follow. **The criteria work together:** one file with two designs on the table (a cache in the process or a shared cache) can need a plan, while a size signal alone is weaker evidence than size plus a choice. The model below builds this in: many files score 2 and the threshold is 3, so size needs a second signal, and fifteen identical one-line substitutions stay direct execution (r8). **No criterion is a file count:** the guide's 45-file migration is an example of the pattern, not a boundary.
+
+Example 1 turns the criteria into a scorer, so that you can see how they combine. Its weights and threshold are **teaching choices**: many files (10 or more) score 2, a few files 1, several viable approaches 2, an architectural or infrastructure impact 2, an unclear scope 1, and a stack trace that points at the cause subtracts 2. A score of 3 or more recommends plan mode, and no single signal is worth more than 2, so a recommendation for plan mode always rests on at least two signals.
+
+## Selecting plan mode {#plan-cases}
+
+According to the guide, what tips a task towards plan mode is architectural consequence (guide p. 14). Example 1, run over seven made-up requests, shows how the signals add up for the plan-mode cases:
+
+```text
+-- r4: Migrate the logging library across the codebase (47 files)
+  score +4 -> plan mode
+      +2 47 files affected (many)
+      +2 2 viable approaches
+-- r5: Choose between webhooks and polling for the payment integration
+  score +6 -> plan mode
+      +1 6 files affected (a few)
+      +2 2 viable approaches
+      +2 architectural or infrastructure impact
+      +1 scope is not clear
+-- r6: Restructure the monolith into services
+  score +7 -> plan mode
+      +2 120 files affected (many)
+      +2 3 viable approaches
+      +2 architectural or infrastructure impact
+      +1 scope is not clear
+-- r7: Make the export faster (no profile, no trace, no target)
+  score +4 -> plan mode
+      +1 4 files affected (a few)
+      +2 2 viable approaches
+      +1 scope is not clear
+-- r9: Migrate the payment SDK in 45 files; one failing call has a stack trace, the design for the other call sites is open
+  score +3 -> plan mode
+      +2 45 files affected (many)
+      +2 2 viable approaches
+      +1 scope is not clear
+      -2 a stack trace points at the cause
+```
+
+*Real output of Example 1 (abridged).* Five readings:
+
+1. **The migration (r4) scores through its size and its choice.** Both signals are needed: 47 files alone is 2, below the line, and the choice between an adapter and a rewrite is what makes the first edit risky.
+2. **The integration choice (r5) touches only six files.** It reaches plan mode through the decision and its infrastructure, which is why a file count is the wrong test.
+3. **The restructuring (r6) is the clearest case**: every signal fires, and no first edit can be trusted before the design exists.
+4. **A vague request (r7) is plan-mode work too.** "Make it faster" with no profile hides several approaches (an index, a cache, a different algorithm), and the first job is to find out which one.
+5. **A trace does not rescue a large, open task (r9).** One failing call has a trace, which subtracts 2, yet 45 files, two designs and an open scope still reach 3.
+
+## Selecting direct execution {#direct-cases}
+
+The opposite skill is knowing when to skip planning: the change is understood and its limits are plain. The guide illustrates it with a small, well-diagnosed fix in one file and with one extra check on a date (guide p. 14). The same run of Example 1 for those cases:
+
+```text
+-- r1: Fix the null error at line 88 of checkout.py (stack trace attached)
+  score -2 -> direct execution
+      +0 one file affected
+      -2 a stack trace points at the cause
+-- r2: Add a date validation conditional to the invoice form
+  score +0 -> direct execution
+      +0 one file affected
+-- r3: Rename a helper that three modules import
+  score +1 -> direct execution
+      +1 3 files affected (a few)
+-- r8: Replace one deprecated call with the same one-line substitution in 15 files
+  score +2 -> direct execution
+      +2 15 files affected (many)
+```
+
+*Real output of Example 1 (abridged).* What these have in common is that **nothing is left to discover**: the place, the cause and the fix are known, and the diff of the result is small enough to read in full. A stack trace is the strongest evidence of this, which is why the model subtracts points for it. In r3, three files score 1 and stay far below the line: a few files with one obvious approach are not multi-file work in the guide's sense. In r8, fifteen files score 2 and stay below it: size is evidence of risk only together with a choice, an unclear scope or an architectural weight (a person may still prefer a short plan for fifteen files, which is cheap).
+
+::: {.callout-warning}
+## A stack trace lowers the score; it does not decide
+
+A trace is evidence that the cause is known. It does not make a large task small: Example 1's r9 has 45 files, two designs and an open scope, and **still** scores 3 (plan mode) with a trace attached, while the same size with a settled design and a trace would score below the line. Use the trace to settle *where*, and the other signals to settle *how big*.
+:::
+
+## Why plan: the cost of rework {#rework}
+
+The third knowledge item is the justification: a design settled before the code is touched spares you undoing edits, that is, *rework* (work that must be reverted and redone because the approach turned out wrong after edits were made). Example 2 puts numbers on it. The model counts edit units (one unit is one file changed) and assumes that a wrong approach is noticed after a third of the files, which then have to be reverted and redone. Planning costs a fixed review plus a little reading per file, and then the approach is right.
+
+```text
+-- t3: Rename a helper in three modules
+  files 3, chance the first approach is wrong 0.10
+  direct    3.20   plan then execute    7.60   -> direct; planning never pays here
+-- t4: Migrate a library across 45 files, two designs possible
+  files 45, chance the first approach is wrong 0.50
+  direct   60.00   plan then execute   58.00   -> plan; planning pays above a chance of 0.43
+-- t5: Split a monolith into services
+  files 120, chance the first approach is wrong 0.70
+  direct  176.00   plan then execute  148.00   -> plan; planning pays above a chance of 0.35
+== the migration t4, as the chance of a wrong first approach grows
+  a wrong approach is noticed after 15 files; planning costs 58.0
+  chance 0.4: direct  57.00  direct is cheaper
+  chance 0.5: direct  60.00  plan is cheaper
+```
+
+*Real output of Example 2 (abridged).* Three lessons, and one warning about the numbers:
+
+- **The comparison is between an overhead and a risk.** Direct execution costs the job plus the chance of a wrong approach times the waste; planning costs the job plus a fixed amount. Which is larger depends on the **chance that the first approach is wrong** and on **how late the error is found**.
+- **The break-even moves with size.** For 3 files the break-even chance is above 1, so planning never pays. For 45 files it is 0.43. For 120 it is 0.35, because the waste grows with the number of files.
+- **The chance is not a number you know.** It is a judgement: two viable approaches and an unclear scope push it up, a stack trace pushes it down. That is why the classifier scores *signals* rather than computing a probability.
+- **All figures are teaching choices.** They show the shape of the trade-off. They are not measurements of Claude Code, and the documentation gives no figure.
+
+*Label: guide-backed for the claim that planning prevents costly rework (guide p. 14); the model, its assumptions and every number are a teaching choice.*
+
+## When plan mode is overkill {#overkill}
+
+The guide's own examples of direct execution are the other half of the judgement, and the cost model shows why. For one file with a known fix, planning costs a review and a step and removes a risk that is already close to zero:
+
+| Situation | Why planning does not pay |
+|---|---|
+| A one-file bug with a clear stack trace | The cause is known; the diff is the review |
+| One validation conditional in one function | The tests for neighbouring rules already guard the area |
+| A rename in three files with one obvious replacement | A wrong first step is noticed and reverted within the same diff |
+| A task you have done many times in this codebase | The approach is not in doubt |
+
+**The opposite choice wins when** the first edit would be a guess. A "small" change can hide the large part: adding a date check *is* simple, but "fix how we handle dates across the system" is not. Ask what the change is **about**, not how many lines it adds.
+
+::: {.callout-tip}
+## What the exam asks
+
+Here the exam rewards one reading: if the work has architectural consequences or the approach is open, plan; if the place, cause and fix are already known, act directly (guide p. 14). When a question describes the scale, the number of approaches or an architectural choice, the answer is plan mode. When it describes a known place and a known fix, the answer is direct execution.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A request reads: "Add retry with backoff to the one function that calls the billing API; the failing call is in the log." Which mode, and what would change your answer?
+
+Direct execution: one function, a known cause and place, a small diff. It would change if the log showed that the failure comes from the way several services share one client, so that the fix is a design choice (a shared client, a queue). Then the question is about architecture, not about one function, and plan mode earns its overhead.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A manager sets a rule: "Use plan mode for any change touching more than 10 files." What is right and wrong with it?
+
+It is right that many files raise the cost of being wrong. It is wrong as a rule: the documentation gives no file-count threshold, so the number is invented, and it fails in both directions. Fifteen mechanical edits with one obvious replacement score 2 in Example 1 (r8) and stay direct execution, while a four-file change that chooses between two infrastructures needs a plan whatever the count. Teach the criteria and let people use judgement, as the guide does.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Example 2 says planning "never pays" for the three-file rename. A colleague objects: "A plan would still catch a mistake." Answer.
+
+A plan catches a mistake only if the mistake is made in the approach before any edit. Here the approach has one obvious form, so the plan would restate the request. A mistake in the edits themselves is caught by the diff and the tests. The model also counts what a wrong approach would waste, which for three files is about one file reverted and redone.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. During plan mode, Claude runs a `grep` over the repository. Has plan mode been violated?
+
+No. Plan mode allows reading and exploratory shell commands (reviewed by a classifier when auto mode is available, otherwise prompted for approval outside the read-only set); what it holds back is editing the source until the plan is approved. The guide's phrase "safe exploration" is about not changing the source, not about running no commands.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="choosing"}
+:::

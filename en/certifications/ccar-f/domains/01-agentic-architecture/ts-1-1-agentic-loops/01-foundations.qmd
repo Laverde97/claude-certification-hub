@@ -1,0 +1,108 @@
+---
+title: "1 · Foundations"
+subtitle: "TS 1.1 · What an agentic loop is, and who decides what happens next"
+description: "Foundations of agentic loops: from single calls to agents, the division of labour between model and application, terminology, and model-driven versus pre-configured control."
+body-classes: cch-unit
+---
+
+## From a single call to an agent {#from-call-to-agent}
+
+An application can use a language model at three levels of autonomy:
+
+| Level | Who decides the steps | Typical shape | Example |
+|---|---|---|---|
+| **Single call** | Your code, entirely | One request, one response | Summarise this email |
+| **Workflow** | Your code fixes the sequence; the model fills in steps | A fixed chain of calls, possibly with tools | Extract invoice fields → validate → store |
+| **Agent** | The model chooses the next action at every step, within the tools you allow | A loop that runs until the model says it is finished | "Find out why order BR-1042 is late and tell the customer" |
+
+An **agentic loop** is the piece of application code that makes the third level possible. It repeatedly:
+
+1. sends the conversation so far, plus the tool definitions, to the model;
+2. reads **why** the model stopped (`stop_reason`);
+3. if the model asked for tools, **executes them in your code**;
+4. appends the model's turn and the tool results to the conversation;
+5. calls the model again, until the model ends its turn.
+
+::: {.cch-key}
+**Key idea.** With your own (client-side) tools, the model never executes anything. It *requests* a tool call by emitting a `tool_use` block, and your application decides whether and how to run it. That division of labour is what lets you add validation, permissions, timeouts and logging around every action.
+:::
+
+## Why a loop at all? {#why-a-loop}
+
+The Messages API is **stateless**: every request must contain everything the model needs to know. A single response can request tools but cannot see their results, because the results do not exist yet. Real tasks need several rounds: look up the customer, then their orders, then the shipment of the right order. Each round depends on what the previous one returned, so someone has to carry the results forward and ask again. That is the loop's job.
+
+The loop also bounds what the agent can do. The model can only act through the tools you provide, with the inputs your code accepts, for as long as your code keeps calling it.
+
+## Terminology {#terminology}
+
+| Term | Meaning in this unit |
+|---|---|
+| **Agentic loop** | Application code that alternates model calls and tool execution until the model finishes |
+| **Turn** | One message in the conversation: a `user` turn or an `assistant` turn |
+| **Iteration** | One pass through the loop: one model call plus the execution of the tools it requested |
+| **`stop_reason`** | Field of each response that states why generation stopped; the loop's control signal |
+| **`tool_use` block** | Part of an assistant turn in which the model requests a tool call (`id`, `name`, `input`) |
+| **`tool_result` block** | Part of the next user turn that returns a tool's output, linked by `tool_use_id` |
+| **`end_turn`** | The `stop_reason` that means the model finished its response naturally |
+| **Conversation history** | The `messages` list the application resends with every request |
+| **Model-driven decision-making** | The model chooses the next tool, and when to stop, from the context |
+| **Pre-configured decision tree** | The sequence and branches of steps are fixed in code |
+| **Operational safeguard** | A limit on calls, tokens, time or cost that protects production; not a normal stopping rule |
+
+## Model-driven vs pre-configured control {#model-driven-vs-workflow}
+
+The guide asks you to distinguish two ways of deciding *what happens next* (TS 1.1, knowledge item 3):
+
+- **Model-driven decision-making.** The model sees the goal, the tools and everything found so far, and chooses the next action. Nobody wrote down the path in advance.
+- **Pre-configured decision trees or tool sequences.** Engineers wrote the path in code: always step A, then B; if X then C. The model may perform a step, but it does not choose the route.
+
+| Criterion | Model-driven loop | Pre-configured workflow |
+|---|---|---|
+| Who chooses the next step | The model, from context | Your code |
+| Handles unanticipated situations | Well: it adapts to what it finds | Poorly: only the branches you wrote |
+| Predictability and auditability | Lower: the path varies between runs | High: the same path every time |
+| Guarantees (for example, "always verify identity first") | Only probabilistic unless enforced in code (TS 1.4, 1.5) | Deterministic by construction |
+| Cost and latency | Variable; depends on how many iterations the task needs | Known in advance |
+| Typical failure | Wanders, stops early, or repeats work | Breaks on inputs the designer did not foresee |
+| Testing | Scenario-based; evaluate outcomes over many runs | Unit-test each step and branch |
+
+Neither style is "better". The decision depends on the task:
+
+- Choose **model-driven** control when the next step genuinely depends on intermediate findings and the space of paths is too large to enumerate. Examples: exploring an unfamiliar codebase, open-ended research, multi-issue support conversations.
+- Choose a **pre-configured** sequence when the steps are known and must happen in a guaranteed order. Examples: a compliance pipeline, a nightly ETL, a fixed review checklist.
+- In practice, many production systems are **hybrids**. The overall flow is fixed, with an agentic loop inside one step. Or an agentic loop runs with deterministic gates around critical actions (the subject of [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates) and [1.5](../ts-1-5-agent-sdk-hooks/index.qmd)).
+
+::: {.callout-warning}
+## A common misconception
+
+"Use an agent for everything because it is more flexible" and "never use an agent because it is unpredictable" are both wrong as general rules. The exam rewards **proportionate** choices: match the degree of autonomy to how predictable the task is and how costly a wrong step would be.
+:::
+
+## A worked contrast {#worked-contrast}
+
+**Case A — nightly refund confirmations.** Each record must be extracted, validated against policy and written to an audit log, in that order, every night, for auditors. The steps never change. A model-driven loop adds variability, and nothing in this task needs adapting. **Use a fixed workflow** and call the model inside the extraction step.
+
+**Case B — "Why is my order late?"** The agent must identify the customer, find which order they mean, check whether it shipped, and possibly look up the carrier. Some customers have one order and some have five. Some orders have not shipped. The path depends on the data. **Use a model-driven loop** with well-described tools, and add deterministic safeguards for actions that move money.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In an agentic loop with your own tools, who executes a tool call?
+
+Your application. The model only emits a `tool_use` block that describes the requested call. Your code runs the tool and returns a `tool_result`.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why can't a single API request complete a task that needs two dependent lookups?
+
+The API is stateless and a response cannot contain the results of tools that have not run yet. The second lookup depends on the first result, so the application must execute the first tool, send the result back, and call the model again.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Give one situation where a pre-configured sequence is the better design.
+
+Any task whose steps are known in advance and must happen in a guaranteed order: for example, a compliance pipeline that always extracts, validates and records. A model-driven loop would add variability without adding value there.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="foundations"}
+:::

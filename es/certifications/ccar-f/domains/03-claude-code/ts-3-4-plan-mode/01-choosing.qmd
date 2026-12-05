@@ -1,0 +1,201 @@
+---
+title: "1 · Modo de planificación o ejecución directa: qué es el modo de planificación, los criterios y el costo del retrabajo"
+subtitle: "TS 3.4 · Qué hace el modo de planificación, los criterios de la guía para elegirlo, los casos que piden cada enfoque, la aritmética del retrabajo y los casos en que un plan es excesivo"
+description: "Qué es el modo de planificación y cómo entra una sesión en él, los criterios de la guía para el modo de planificación y para la ejecución directa, un clasificador que puntúa una petición con esas señales, un modelo de costo del retrabajo con su punto de equilibrio y cuándo planificar es excesivo."
+body-classes: cch-unit
+---
+
+## Qué es el modo de planificación {#plan-mode}
+
+El *plan mode* o modo de planificación es un modo de permisos de Claude Code en el que Claude explora y diseña antes de cambiar nada. Comportamiento documentado (D-24, consultada el 2026-11-29):
+
+- **Qué puede hacer Claude.** Lee archivos, ejecuta comandos de *shell* (intérprete de comandos) para explorar y escribe un plan. **No edita tu código fuente** hasta que se apruebe el plan. (La documentación señala una excepción: las sesiones interactivas en las que están disponibles los permisos de omisión o *bypass*.)
+- **Los comandos de *shell* no son gratuitos.** Cuando el modo automático está disponible, un clasificador revisa los comandos de *shell* que Claude ejecuta para explorar; si no, los comandos que quedan fuera del conjunto integrado de solo lectura piden aprobación (X-19, D-24). «Exploratorio» no significa «sin revisar».
+- **Cómo entra una sesión.** Se alternan los modos de permisos con `Shift+Tab` (`default`, luego `acceptEdits`, luego `plan`), se antepone `/plan` a una petición o se inicia la sesión con `--permission-mode plan`.
+- **Cómo termina.** Aprobar el plan cambia la sesión a otro modo de permisos, y las opciones incluyen aprobar con modo automático o con ediciones aceptadas automáticamente, aprobar con aprobación manual de cada edición, o responder «No, keep planning» (seguir planificando).
+- **Para qué sirve.** La documentación lo recomienda para explorar una base de código antes de cambiarla. Durante el modo de planificación, Claude delega la investigación en el subagente integrado Plan, de modo que la salida de la exploración queda en una ventana de contexto aparte ([página 2](02-explore-judgement.qmd#explore)).
+
+*Rótulo: respaldado por la documentación en toda la lista; la guía justifica el modo de planificación porque leer el código y fijar el diseño antes de editar sale más barato que deshacer ediciones (guía p. 14, respaldado por la guía).*
+
+| | Modo de planificación | Ejecución directa |
+|---|---|---|
+| Ediciones del código fuente | Bloqueadas hasta que se apruebe el plan | Se hacen a medida que avanza el trabajo |
+| Lectura y comandos exploratorios | Permitidos | Permitidos |
+| Resultado antes de la primera edición | Un plan que una persona puede leer y cambiar | Ninguno |
+| Costos | Un paso adicional y una revisión | Retrabajo si el enfoque era equivocado |
+| Gana cuando | El enfoque aún no se conoce, o es caro equivocarse | El enfoque se conoce y el cambio es pequeño |
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+La guía y la documentación actual (D-24, consultada el 2026-11-29) coinciden en para qué sirve el modo de planificación y difieren en tres puntos. Para el examen, responde con los criterios de la guía.
+
+- **Criterios frente a umbral.** La guía nombra las situaciones que piden el modo de planificación: cambios a gran escala, varios enfoques válidos, decisiones de arquitectura, cambios en varios archivos (su ejemplo es una migración de biblioteca que alcanza 45 o más archivos). La documentación describe el modo por lo que hace y **no da ningún umbral de archivos ni de complejidad**. Los números del clasificador de esta unidad son decisiones didácticas, rotuladas donde aparecen.
+- **Exploración «segura».** La guía dice que el modo de planificación hace segura la exploración. La documentación es más concreta: Claude **ejecuta comandos de shell** para explorar, y lo que queda bloqueado es la edición del código fuente. «Segura» significa sin ediciones del código fuente, no que no se ejecute ningún comando.
+- **Un segundo subagente.** La guía nombra el subagente Explore para el descubrimiento. La documentación nombra además un subagente integrado Plan que el modo de planificación usa para investigar. Es información complementaria ([página 2](02-explore-judgement.qmd#explore)).
+:::
+
+## Los criterios de la guía {#criteria}
+
+El enunciado de la guía es un par de perfiles (guía p. 14). Lee cada criterio como una **pregunta sobre el costo de equivocarse**, no como una regla sobre el tamaño.
+
+| Criterio | La pregunta que hay detrás |
+|---|---|
+| **Cambio a gran escala** | Si el enfoque resulta equivocado, ¿cuánto hay que desechar? |
+| **Varios enfoques válidos** | ¿Hay una decisión que tomar, y se tomaría de otro modo con más información? |
+| **Decisiones de arquitectura** | ¿La elección da forma a cosas más allá de los archivos que se editan (servicios, infraestructura, interfaces)? |
+| **Cambios en varios archivos** | ¿Las piezas tienen que ser coherentes entre sí, de modo que un error temprano se propaga? |
+| **Cambio simple y bien delimitado** (ejecución directa) | ¿Ya se conocen la causa, el lugar y la corrección? |
+
+*Rótulo: respaldado por la guía (guía p. 14); la pregunta que hay detrás de cada criterio es una explicación original.*
+
+De aquí se desprenden dos cosas. **Los criterios actúan juntos:** un solo archivo con dos diseños sobre la mesa (una caché en el proceso o una caché compartida) puede necesitar un plan, mientras que una señal de tamaño por sí sola es una evidencia más débil que el tamaño más una elección. El modelo de abajo lo incorpora: muchos archivos puntúan 2 y el umbral es 3, así que el tamaño necesita una segunda señal, y quince sustituciones idénticas de una línea siguen siendo ejecución directa (r8). **Ningún criterio es un número de archivos:** la migración de 45 archivos de la guía es un ejemplo del patrón, no una frontera.
+
+El Ejemplo 1 convierte los criterios en un puntuador, para que veas cómo se combinan. Sus pesos y su umbral son **decisiones didácticas**: muchos archivos (10 o más) puntúan 2, unos pocos archivos 1, varios enfoques viables 2, un impacto de arquitectura o de infraestructura 2, un alcance poco claro 1, y un *stack trace* (traza de pila de una excepción) que apunta a la causa resta 2. Una puntuación de 3 o más recomienda el modo de planificación, y ninguna señal vale más de 2, de modo que una recomendación de modo de planificación siempre descansa en al menos dos señales.
+
+## Elegir el modo de planificación {#plan-cases}
+
+Según la guía, lo que inclina una tarea hacia el modo de planificación es que tenga consecuencias de arquitectura (guía p. 14). El Ejemplo 1, ejecutado sobre siete peticiones inventadas, muestra cómo suman las señales en los casos de modo de planificación:
+
+```text
+-- r4: Migrate the logging library across the codebase (47 files)
+  score +4 -> plan mode
+      +2 47 files affected (many)
+      +2 2 viable approaches
+-- r5: Choose between webhooks and polling for the payment integration
+  score +6 -> plan mode
+      +1 6 files affected (a few)
+      +2 2 viable approaches
+      +2 architectural or infrastructure impact
+      +1 scope is not clear
+-- r6: Restructure the monolith into services
+  score +7 -> plan mode
+      +2 120 files affected (many)
+      +2 3 viable approaches
+      +2 architectural or infrastructure impact
+      +1 scope is not clear
+-- r7: Make the export faster (no profile, no trace, no target)
+  score +4 -> plan mode
+      +1 4 files affected (a few)
+      +2 2 viable approaches
+      +1 scope is not clear
+-- r9: Migrate the payment SDK in 45 files; one failing call has a stack trace, the design for the other call sites is open
+  score +3 -> plan mode
+      +2 45 files affected (many)
+      +2 2 viable approaches
+      +1 scope is not clear
+      -2 a stack trace points at the cause
+```
+
+*Salida real del Ejemplo 1 (abreviada).* Las salidas conservan el formato numérico del programa (por ejemplo, 84,000 en el Ejemplo 3), mientras que el texto usa el formato es-CO (84.000). Cinco lecturas:
+
+1. **La migración (r4) puntúa por su tamaño y por su elección.** Hacen falta ambas señales: 47 archivos solos valen 2, por debajo de la línea, y la elección entre un adaptador y una reescritura es lo que hace arriesgada la primera edición.
+2. **La elección de integración (r5) toca solo seis archivos.** Llega al modo de planificación por la decisión y su infraestructura, por eso el número de archivos es una mala prueba.
+3. **La reestructuración (r6) es el caso más claro:** se activan todas las señales, y ninguna primera edición es fiable antes de que exista el diseño.
+4. **Una petición vaga (r7) también es trabajo de modo de planificación.** «Hazlo más rápido» sin un perfil de rendimiento esconde varios enfoques (un índice, una caché, otro algoritmo), y el primer trabajo es averiguar cuál.
+5. **Un *trace* no rescata una tarea grande y abierta (r9).** Una llamada que falla tiene un *trace*, que resta 2, pero 45 archivos, dos diseños y un alcance abierto aun así llegan a 3.
+
+## Elegir la ejecución directa {#direct-cases}
+
+La habilidad opuesta es saber cuándo prescindir del plan: el cambio se entiende y sus límites son evidentes. La guía la ilustra con un arreglo pequeño y bien diagnosticado en un archivo y con una comprobación adicional sobre una fecha (guía p. 14). La misma ejecución del Ejemplo 1 para esos casos:
+
+```text
+-- r1: Fix the null error at line 88 of checkout.py (stack trace attached)
+  score -2 -> direct execution
+      +0 one file affected
+      -2 a stack trace points at the cause
+-- r2: Add a date validation conditional to the invoice form
+  score +0 -> direct execution
+      +0 one file affected
+-- r3: Rename a helper that three modules import
+  score +1 -> direct execution
+      +1 3 files affected (a few)
+-- r8: Replace one deprecated call with the same one-line substitution in 15 files
+  score +2 -> direct execution
+      +2 15 files affected (many)
+```
+
+*Salida real del Ejemplo 1 (abreviada).* Lo que tienen en común es que **no queda nada por descubrir**: el lugar, la causa y la corrección se conocen, y el *diff* (listado de las diferencias entre dos versiones) del resultado es lo bastante pequeño para leerlo entero. Un *stack trace* es la evidencia más fuerte de eso, por lo que el modelo resta puntos por él. En r3, tres archivos puntúan 1 y quedan muy por debajo de la línea: unos pocos archivos con un solo enfoque obvio no son trabajo en varios archivos en el sentido de la guía. En r8, quince archivos puntúan 2 y quedan por debajo: el tamaño es evidencia de riesgo solo junto con una elección, un alcance poco claro o un peso de arquitectura (una persona puede preferir aun así un plan breve para quince archivos, que es barato).
+
+::: {.callout-warning}
+## Un *stack trace* baja la puntuación; no decide
+
+Un *trace* es evidencia de que la causa se conoce. No convierte una tarea grande en pequeña: la r9 del Ejemplo 1 tiene 45 archivos, dos diseños y un alcance abierto, y **aun así** puntúa 3 (modo de planificación) con un *trace* adjunto, mientras que el mismo tamaño con un diseño resuelto y un *trace* quedaría por debajo de la línea. Usa el *trace* para fijar el *dónde*, y las demás señales para fijar *cuán grande* es.
+:::
+
+## Por qué planificar: el costo del retrabajo {#rework}
+
+El tercer elemento de conocimiento es la justificación: un diseño fijado antes de tocar el código ahorra deshacer ediciones, es decir, el *rework* o retrabajo (trabajo que hay que revertir y rehacer porque el enfoque resultó equivocado después de hacer las ediciones). El Ejemplo 2 le pone números. El modelo cuenta unidades de edición (una unidad es un archivo cambiado) y supone que un enfoque equivocado se detecta tras una tercera parte de los archivos, que entonces hay que revertir y rehacer. Planificar cuesta una revisión fija más un poco de lectura por archivo, y después el enfoque es correcto.
+
+```text
+-- t3: Rename a helper in three modules
+  files 3, chance the first approach is wrong 0.10
+  direct    3.20   plan then execute    7.60   -> direct; planning never pays here
+-- t4: Migrate a library across 45 files, two designs possible
+  files 45, chance the first approach is wrong 0.50
+  direct   60.00   plan then execute   58.00   -> plan; planning pays above a chance of 0.43
+-- t5: Split a monolith into services
+  files 120, chance the first approach is wrong 0.70
+  direct  176.00   plan then execute  148.00   -> plan; planning pays above a chance of 0.35
+== the migration t4, as the chance of a wrong first approach grows
+  a wrong approach is noticed after 15 files; planning costs 58.0
+  chance 0.4: direct  57.00  direct is cheaper
+  chance 0.5: direct  60.00  plan is cheaper
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Tres lecciones y una advertencia sobre los números:
+
+- **La comparación es entre un sobrecosto y un riesgo.** La ejecución directa cuesta el trabajo más la probabilidad de un enfoque equivocado multiplicada por el desperdicio; planificar cuesta el trabajo más una cantidad fija. Cuál es mayor depende de la **probabilidad de que el primer enfoque sea equivocado** y de **cuán tarde se descubre el error**.
+- **El punto de equilibrio se mueve con el tamaño.** Para 3 archivos la probabilidad de equilibrio es mayor que 1, así que planificar nunca compensa. Para 45 archivos es 0,43. Para 120 es 0,35, porque el desperdicio crece con el número de archivos.
+- **La probabilidad no es un número que se conozca.** Es un juicio: dos enfoques viables y un alcance poco claro la suben, un *stack trace* la baja. Por eso el clasificador puntúa *señales* en lugar de calcular una probabilidad.
+- **Todas las cifras son decisiones didácticas.** Muestran la forma del compromiso. No son mediciones de Claude Code, y la documentación no da ninguna cifra.
+
+*Rótulo: respaldado por la guía en la afirmación de que planificar evita un retrabajo costoso (guía p. 14); el modelo, sus supuestos y todos sus números son una decisión didáctica.*
+
+## Cuándo el modo de planificación es excesivo {#overkill}
+
+Los ejemplos de ejecución directa de la guía son la otra mitad del criterio, y el modelo de costo muestra por qué. Para un archivo con una corrección conocida, planificar cuesta una revisión y un paso, y elimina un riesgo que ya es casi nulo:
+
+| Situación | Por qué planificar no compensa |
+|---|---|
+| Un error en un archivo con un *stack trace* claro | La causa se conoce; el *diff* es la revisión |
+| Un condicional de validación en una función | Las pruebas de las reglas vecinas ya protegen la zona |
+| Un cambio de nombre en tres archivos con un reemplazo obvio | Un primer paso equivocado se detecta y se revierte en el mismo *diff* |
+| Una tarea que has hecho muchas veces en esta base de código | El enfoque no está en duda |
+
+**Gana la elección contraria cuando** la primera edición sería una conjetura. Un cambio «pequeño» puede esconder la parte grande: agregar una comprobación de fecha *es* simple, pero «arreglar cómo manejamos las fechas en todo el sistema» no lo es. Pregunta de qué **trata** el cambio, no cuántas líneas agrega.
+
+::: {.callout-tip}
+## Qué pregunta el examen
+
+En esta parte el examen premia una lectura: si el trabajo tiene consecuencias de arquitectura o el enfoque está abierto, planifica; si el lugar, la causa y la corrección ya se conocen, actúa directamente (guía p. 14). Cuando una pregunta describe la escala, el número de enfoques o una elección de arquitectura, la respuesta es el modo de planificación. Cuando describe un lugar conocido y una corrección conocida, la respuesta es la ejecución directa.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Una petición dice: «Agrega reintentos con espera creciente a la única función que llama a la API de facturación; la llamada que falla está en el registro». ¿Qué modo, y qué cambiaría tu respuesta?
+
+Ejecución directa: una función, una causa y un lugar conocidos, un *diff* pequeño. Cambiaría si el registro mostrara que el fallo viene de la forma en que varios servicios comparten un cliente, de modo que la corrección es una decisión de diseño (un cliente compartido, una cola). Entonces la pregunta es de arquitectura, no de una función, y el modo de planificación se gana su sobrecosto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un gerente fija una regla: «Usa el modo de planificación para todo cambio que toque más de 10 archivos». ¿Qué tiene de acertada y de equivocada?
+
+Acierta en que muchos archivos aumentan el costo de equivocarse. Se equivoca como regla: la documentación no da ningún umbral de archivos, así que el número es inventado, y falla en ambos sentidos. Quince ediciones mecánicas con un reemplazo obvio puntúan 2 en el Ejemplo 1 (r8) y siguen siendo ejecución directa, mientras que un cambio de cuatro archivos que elige entre dos infraestructuras necesita un plan sea cual sea la cuenta. Enseña los criterios y deja que la gente use su juicio, como hace la guía.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. El Ejemplo 2 dice que planificar «nunca compensa» para el cambio de nombre en tres archivos. Un colega objeta: «Un plan aun así detectaría un error». Responde.
+
+Un plan detecta un error solo si el error se comete en el enfoque, antes de cualquier edición. Aquí el enfoque tiene una sola forma obvia, así que el plan repetiría la petición. Un error en las ediciones mismas lo detectan el *diff* y las pruebas. El modelo cuenta además lo que desperdiciaría un enfoque equivocado, que con tres archivos es aproximadamente un archivo revertido y rehecho.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Durante el modo de planificación, Claude ejecuta un `grep` sobre el repositorio. ¿Se ha violado el modo de planificación?
+
+No. El modo de planificación permite leer y ejecutar comandos de *shell* exploratorios (revisados por un clasificador cuando el modo automático está disponible y, si no, con aprobación fuera del conjunto de solo lectura); lo que retiene es la edición del código fuente hasta que se apruebe el plan. La frase «exploración segura» de la guía trata de no cambiar el código fuente, no de no ejecutar ningún comando.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="choosing"}
+:::

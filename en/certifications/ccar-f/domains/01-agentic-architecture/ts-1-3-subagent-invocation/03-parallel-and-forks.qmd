@@ -1,0 +1,105 @@
+---
+title: "3 · Parallel spawning and forks"
+subtitle: "TS 1.3 · Spawning independent subagents together, and branching from a shared baseline"
+description: "Emitting several spawning calls in one coordinator response, background execution in current products, session forks for divergent approaches, and choosing between fork, fresh subagent and same session."
+body-classes: cch-unit
+---
+
+## Parallel spawning {#parallel-spawning}
+
+When subtasks do not depend on each other, the coordinator should emit **all their spawning calls in one response**. The runtime then runs those subagents concurrently, and their results return together (in the guide's model). If the coordinator emits one call per turn, each subagent waits for the previous one and the coordinator pays for an extra model call per turn.
+
+```{mermaid}
+%%| fig-cap: "Sequential versus parallel spawning for four independent searches (simulated durations from Example 3; the waits are computed from the trace)."
+flowchart LR
+  subgraph SEQ["One delegation per turn: 6 coordinator calls, 140 s"]
+    direction LR
+    s1["turn 1: search A"] --> s2["turn 2: search B"] --> s3["turn 3: search C"] --> s4["turn 4: search D"] --> s5["turn 5: synthesis"] --> s6["turn 6: final answer (no delegation)"]
+  end
+  subgraph PAR["One response: 3 coordinator calls, 50 s"]
+    direction LR
+    p0["turn 1: A, B, C, D together"] --> p1["turn 2: synthesis"] --> p2["turn 3: final answer (no delegation)"]
+  end
+```
+
+Example 3 computes this wait from a trace with simulated durations (crops 40 s, livestock 25 s, supply chain 30 s, farm labour 35 s, synthesis 10 s): four delegations in one response take 3 coordinator calls and 50 s (the slowest search, 40 s, plus the 10 s synthesis), against 6 calls and 140 s (40 + 25 + 30 + 35 + 10) with one delegation per turn. The wait is computed, not measured, so read the numbers as the shape of the effect, not as a benchmark; a separate test with `threading.Barrier` shows that the four calls really overlap. Dependent steps cannot be parallelised: the synthesiser needs the searches' findings, so it runs in a later turn.
+
+In the guide's model (the Messages API, as in [TS 1.1](../ts-1-1-agentic-loops/index.qmd) and this unit's runtime), the tool results come back in **one user message, in the order of the calls**, regardless of which subagent finished first. With background subagents (the current product default, see [below](#background)) the outcome arrives later and the ordering of results is not documented. The coordinator's prompt should say that independent subtasks go out together, and a trace check (several spawning calls inside one assistant message) makes it testable.
+
+### Background subagents {#background}
+
+::: {.callout-note}
+## Current product detail beyond the guide
+
+In current Claude Code and Agent SDK versions, subagents run in the background by default. The spawning tool returns immediately with a result carrying `status: "async_launched"`, and the subagent's outcome is delivered later. By default at most 20 subagents run concurrently (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). The exam concept is unchanged: emit independent spawning calls together.
+:::
+
+## Costs and limits of parallel spawning {#parallel-costs}
+
+Parallelism is not free:
+
+- **Rate limits and concurrency cap.** N simultaneous subagents multiply the request rate against your rate limits, and the current product caps concurrent subagents (default 20).
+- **Partial failure.** One of N parallel subagents can fail while the others succeed. Handle it with structured errors ([TS 1.2](../ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability)), so the coordinator can retry or report the gap.
+- **Token cost.** N subagents mean N separate contexts, each paid for.
+- **Forks.** Each fork replays the whole history, so a large baseline is carried into every branch; prompt cache sharing in Claude Code fork subagents mitigates the cost (see [Forks](#forks) below).
+
+## Forks {#forks}
+
+A **fork** copies a session so that different approaches can start from the same analysis without contaminating each other. The guide treats forking as the way to try different directions once a common analysis exists.
+
+Typical use: spend effort once on analysing a codebase, then branch to try two designs. Each branch continues from the full shared analysis; neither sees the other; the original session is not continued.
+
+- **SDK:** resume a session with `resume=<session id>` and `fork_session=True` (Python), or `forkSession: true` (TypeScript). The result is a **new session id** holding a copy of the history; the original is not continued.
+- **CLI:** `--fork-session` when resuming, and `/branch` inside a session; the docs state that the original stays unchanged for `/branch`, but for `--fork-session` alone they say only "fork to a new session ID instead of continuing the original session" (X-12).
+
+Example 4 shows the semantics with a session store: after forking baseline `session-1` into `session-2` (approach A) and `session-3` (approach B), B does not see A (`B sees A: False`) and the baseline is unchanged at 3 messages. Working in one session instead leaves everything in one history: B sees A (`True`) and the original baseline is no longer available. Session management in depth belongs to TS 1.7.
+
+
+Session-level use (named sessions, `--fork-session` and `/branch` in practice): see [TS 1.7](../ts-1-7-session-management/01-sessions.qmd#forking).
+
+::: {.callout-note}
+## Current product: fork subagents
+
+Claude Code also has **fork subagents**: a fork is a subagent that copies the conversation so far instead of starting fresh, shares the prompt cache with the parent, and returns only its final result. A fork cannot spawn further forks. This is the opposite of an ordinary subagent's blank context and is a current-product detail beyond the guide (X-12).
+:::
+
+## Fork, fresh subagent or same session? {#fork-or-fresh}
+
+The three tools differ in what context the work starts with and where its results go.
+
+| Need | Fork (session) | Fresh subagent | Same session |
+|---|---|---|---|
+| Starts with | Full copy of the shared history | Only the prompt string | The existing history |
+| Original stays unchanged | Not continued (`fork_session`); unchanged for `/branch` (X-12) | Yes (parent gets only the final message) | No |
+| Context cost | Carries the whole baseline | Minimal, only what you pass | Grows with each turn |
+| Best for | Divergent approaches from one analysis | Focused, independent work; unbiased review; parallel breadth | One continuing line of work |
+| Risk | Branches inherit the baseline's assumptions | Needs complete, explicit prompt | Earlier discussion biases later work |
+
+Decision shortcuts:
+
+- compare alternatives that both need the same long analysis: **fork**;
+- want a result free of earlier assumptions, or many independent pieces in parallel: **fresh subagents** with complete prompts;
+- continuing one line of work with nothing to compare: **same session** (resume it later).
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Why does the coordinator need all four search calls in one response to get parallelism?
+
+Concurrency applies to the calls of a single response. Spawning one per turn serialises the work: each subagent starts only after the previous result returned, and each turn costs another coordinator model call.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. After forking a baseline session into two branches, what does each branch contain, and what happens to the baseline?
+
+Each branch contains a copy of the baseline history plus its own later turns and gets its own session id. The branches do not see each other. The baseline is not continued.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. When is a fresh subagent better than a fork?
+
+When the work should not inherit the shared analysis (an independent review free of earlier assumptions) or when the baseline is large and the task needs only a few facts, which you can pass explicitly and cheaply.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="spawning"}
+:::

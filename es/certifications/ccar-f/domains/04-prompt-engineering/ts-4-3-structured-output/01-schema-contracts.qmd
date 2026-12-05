@@ -1,0 +1,96 @@
+---
+title: "1 · Contratos de esquema"
+subtitle: "TS 4.3 · Por qué el uso de herramientas elimina los errores de sintaxis, cómo definir la herramienta, campos obligatorios y opcionales, valores nulos, enums y errores semánticos"
+description: "Por qué una herramienta con un esquema JSON elimina los errores de sintaxis JSON, cómo definir una herramienta de extracción y leer la respuesta tool_use, cómo cambian la invención los campos obligatorios, opcionales y que admiten nulos, cómo manejan categorías nuevas los enums con other y detalle, y por qué una extracción válida según el esquema puede estar mal."
+body-classes: cch-unit
+---
+
+## Por qué un esquema elimina los errores de sintaxis {#syntax}
+
+Un modelo al que se le pide JSON en prosa hace dos trabajos a la vez: decidir los valores y serializarlos. El segundo es el que falla de formas que un analizador (*parser*) nota. En el Ejemplo 1 las mismas doce facturas se extraen dos veces: una con la instrucción «devuelve JSON con `invoice_id`, `line_items` y `total`», y otra mediante una herramienta (*tool*) cuyos parámetros de entrada son un esquema JSON.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex1_syntax.md >}}
+
+Las ejecuciones en texto libre pierden cuatro documentos por cuatro fallos de sintaxis distintos: una coma final, comillas simples, una llave de cierre faltante y una clave sin comillas. Cada fallo es trivial y cada uno rompe el análisis. La llamada a herramienta no pierde ninguno, porque el valor que llega ya es un **objeto analizado** (en el simulador, construido para ajustarse al esquema); no hay una cadena que volver a analizar. Esa es la afirmación central de la guía para este *task statement* (K1, p. 17): cuando la salida llega como argumentos de una herramienta con esquema, desaparece toda una clase de fallo, el JSON mal formado.
+
+La última línea de la salida es la otra mitad del contrato. Un campo `line_items` faltante es un error de **esquema**, de los que una comprobación del objeto contra el esquema informa con su ruta. Lo que el esquema no puede atrapar se trata en [Válido no es correcto](#semantic).
+
+## Redacción de la guía y documentación actual {#current-docs}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** el uso de herramientas con esquemas JSON es la manera más fiable de obtener una salida con conformidad garantizada al esquema, y elimina los errores de sintaxis JSON. Responde en esos términos.
+
+**En la documentación vigente** (consultada el 2026-12-04; discrepancia X-21), la garantía del esquema exige `strict: true` en la definición de la herramienta: sin el modo estricto, Claude podría devolver tipos incompatibles u omitir campos obligatorios. Hay dos límites más. La documentación de salidas estructuradas (*structured outputs*) dice que una negativa (*refusal*) o una parada por `max_tokens` pueden producir una salida no conforme. El modo estricto, además, rechaza algunas palabras clave de JSON Schema, entre ellas las restricciones numéricas y de longitud de cadena. Así que usa `strict: true`, revisa `stop_reason` y sigue validando en tu código. El modelo didáctico se comporta como una herramienta estricta. Opcional y que admite nulos son cosas distintas: una propiedad *opcional* es la que queda fuera de `required`; una *que admite nulos* puede valer `null`. El modo estricto admite ambas: `null` es un tipo admitido, y la documentación cuenta los arreglos de tipos como `["string", "null"]` entre los parámetros de tipo unión (como máximo 16 en los esquemas estrictos de una petición; como máximo 24 parámetros opcionales). `due_date` y `tax` en esta unidad son opcionales y admiten nulos. Estos esquemas se contrastaron con la documentación; no se enviaron a la API.
+:::
+
+## Definir la herramienta {#tool-use}
+
+Una herramienta de extracción tiene un nombre, una descripción y **parámetros de entrada descritos por un esquema JSON**. La respuesta del modelo contiene un bloque `tool_use` cuyo `input` es un objeto con la forma de ese esquema. Tu código lee el objeto; no vuelve a ejecutar un modelo para «arreglar el JSON».
+
+El modelo didáctico de `tooluse.py` usa tres herramientas: `extract_invoice`, `extract_receipt` y `extract_metadata`. El esquema de factura exige `document_type`, `invoice_id`, `line_items` y `total`, y permite un `due_date` opcional. Los elementos del arreglo son a su vez objetos con `description` y `amount`, así que un importe faltante es un error de esquema en `$.line_items[0].amount`. El validador de `schema.py` es un subconjunto deliberadamente pequeño: tipo, `required`, `enum`, `items` de arreglo y `additionalProperties`. Basta para mostrar qué fallos pertenecen al esquema y cuáles no.
+
+::: {.callout-tip}
+## Leer la respuesta
+
+Pide el valor estructurado, no una cadena que lo contenga. Si la respuesta es un bloque `tool_use`, el valor es `block.input`; si la respuesta es texto, el modelo no llamó a la herramienta y tu contrato ya falló. Por eso la elección de herramienta de la página siguiente importa tanto como el esquema.
+:::
+
+## Diseñar el esquema {#schema-design}
+
+Tres decisiones hacen la mayor parte del trabajo:
+
+- **Obligatorio frente a opcional.** Un campo es obligatorio solo cuando todos los documentos del corpus lo tienen. Marcar un campo como obligatorio para «hacer que el modelo se esfuerce más» es la forma en que entran valores inventados en la salida.
+- **Nulo frente a ausente.** Un campo que de verdad falta necesita una forma legal de decirlo. Si el esquema no admite `null` y el campo es obligatorio, la única respuesta válida según el esquema es un valor, y el modelo lo aporta.
+- **Enum más válvula de escape.** Un *enum* es una lista cerrada de valores permitidos. Un enum fijo es honesto solo mientras las categorías son fijas. Agrega `other` con una cadena de detalle, y `unclear` donde el documento mismo es ambiguo, o la primera categoría nueva se forzará en un miembro equivocado.
+
+El Ejemplo 4 mide estas decisiones en un corpus de doce documentos con dieciocho valores ausentes.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex4_design.md >}}
+
+## Valores ausentes e invención {#nullable}
+
+Con campos obligatorios, el simulador llena los dieciocho valores ausentes con un valor plausible: cero nulos y dieciocho invenciones. Con campos opcionales que admiten nulos devuelve *null* dieciocho veces y no inventa nada. El esquema no se volvió más listo; dejó de forzar la elección entre un valor y una violación del esquema. Es el mismo fallo que el [TS 4.2](../ts-4-2-few-shot/02-precision-and-extraction.qmd#null-fabrication) mostró con ejemplos, expresado como una decisión de esquema.
+
+Un campo que admite nulos no es una licencia para devolver null en todas partes. Si un valor está en el documento y la extracción devuelve null, es un fallo de **exhaustividad** (*recall*), y la corrección es una regla de normalización o una mejor descripción, no un esquema más laxo. El juicio consiste en saber si la fuente puede de verdad carecer del campo.
+
+## Categorías que crecen {#enums}
+
+El Ejemplo 4 tiene doce valores de categoría: nueve caen dentro del enum fijo y tres no (`corrected-statement`, `credit-note`, `proforma`). Sin válvula de escape, el simulador fuerza los tres en un valor conocido equivocado, y la salida parece válida según el esquema mientras la clasificación está mal. Con `other` más una cadena de detalle, los tres pasan a ser `other` con el valor original conservado, y nada queda mal etiquetado. `unclear` es la misma idea para otro fallo: el documento es ambiguo, así que la respuesta honesta es que la categoría no se puede decidir.
+
+El costo es real. Un valor `other` traslada trabajo hacia adelante: alguien tiene que leer las cadenas de detalle y decidir si el enum debe crecer. Es más barato que una categoría equivocada en silencio, pero no es gratis, y los ejercicios de la unidad te piden decir cuándo un enum fijo sigue siendo la opción correcta.
+
+## Válido no es correcto {#semantic}
+
+El Ejemplo 3 envía doce facturas por la herramienta de factura. Todas las llamadas son válidas según el esquema. Tres siguen estando mal: dos tienen partidas que no suman el total declarado, y una tiene una fecha de vencimiento escrita `4 May 2026` en lugar de una fecha ISO.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex3_semantic.md >}}
+
+Este esquema no puede ver ninguno de los tres. Los campos existen, los tipos son correctos y el objeto es conforme. Lo mismo ocurre con un valor en el campo equivocado: el nombre de un comercio escrito en `receipt_id` sigue siendo una cadena. Las comprobaciones semánticas son una **segunda pasada**: sumar las partidas y comparar, analizar la fecha, comparar un valor con un conjunto permitido o cruzar dos campos que deben concordar. La tarea del esquema es hacer posible esa segunda pasada sin un análisis defensivo; no es reemplazarla.
+
+::: {.callout-warning}
+## El error caro
+
+Los equipos suelen tratar «el JSON se analizó» como «la extracción funcionó». El fallo es invisible en los tableros que cuentan errores de sintaxis y caro en la hoja de cálculo que suma los totales. Mide por separado la validez según el esquema y la corrección semántica, o la primera cifra esconderá la segunda.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un extractor devuelve todas las facturas válidas según el esquema, pero con el formato de un proveedor el importe neto queda en `gross` y el bruto en `net`. ¿Qué agregas, y serviría un esquema más laxo?
+Ninguna comprobación de tipos puede verlo: ambos campos son números. Di en la descripción de cada campo qué etiqueta impresa toma, y agrega una comprobación semántica, por ejemplo que el bruto sea igual al neto más el impuesto. Aflojar el esquema no serviría: solo debilitaría las comprobaciones de forma, sin atrapar el intercambio.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Aparece un tipo de documento que el enum no enumera. El equipo amplía el enum para incluirlo. ¿Qué debió hacer en su lugar, y cuándo es correcto ampliar?
+Agregar `other` más una cadena de detalle (o `unclear` si el documento es ambiguo), para que la categoría nueva se informe honestamente sin cambiar código. Ampliar el enum es correcto cuando la categoría es estable, se entiende y vale la pena enumerarla; hasta entonces la válvula de escape conserva la información y vuelve visible el vacío.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un campo `tax` obligatorio no está en un recibo y el extractor devuelve `0.00`. El esquema lo acepta. ¿Qué salió mal y cuáles son las dos correcciones posibles?
+El esquema forzó un valor donde la fuente no tenía ninguno, así que el modelo eligió uno plausible. O haces `tax` opcional y que admita nulos, de modo que null sea legal, o, si el negocio necesita un número, agregas una regla de normalización que diga cómo se deriva un impuesto faltante y etiquetas el valor derivado. La primera informa la ausencia; la segunda la llena a propósito.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="schemas"}
+:::

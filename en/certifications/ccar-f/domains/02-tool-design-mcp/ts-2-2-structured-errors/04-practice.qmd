@@ -1,0 +1,240 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 2.2 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 2.2."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Classify the failure {#ex-basic-1}
+
+A support agent's tools returned the failures below. For each, name the category (transient, validation, business or permission), say whether to repeat the same call, and give the agent's best next step.
+
+1. A 503 from the shipping service, with a `Retry-After` of five seconds.
+2. `lookup_order` called with `order_id = "my last order"`.
+3. A refund of 80 on an order bought 41 days ago, with a 30-day window.
+4. A request to read the order of a different customer from an authenticated session.
+5. A call that returned `isError: false` and a body saying "service unavailable".
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Transient.** Nothing in the call has to change; waiting is enough, so repeat it after the five seconds, within the budget; if the budget runs out, escalate with what was attempted.
+2. **Validation.** The input has to change, so the same call fails again. Ask the customer for the order number (and tell them its format), or look the order up another way, for example through a customer search.
+3. **Business.** Valid input; the rule says no. Do not repeat. Explain the window in customer language and offer the exception path if one exists.
+4. **Permission.** The identity is the problem. Do not try variants of the call. Say that it cannot be done from this session, and hand over.
+5. **Not a classification problem: a tool defect.** The failure is reported as a success, so no agent policy can treat it as one. The tool must set `isError: true` and a transient category. The lesson of K1 is that a failure that looks like data gets treated as data.
+
+Check yourself against the two questions: *what would have to change for the call to succeed?* (nothing, the input, the facts, who is asking) and *is repeating it unchanged worthwhile?* (only for the first).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Read a generic-error log {#ex-basic-2}
+
+A log of one support session, from a server that returns "Operation failed" for every failure:
+
+```text
+process_refund(ORD-1003, 640)  -> isError  "Operation failed"
+process_refund(ORD-1003, 640)  -> isError  "Operation failed"
+process_refund(ORD-1003, 640)  -> isError  "Operation failed"
+agent: "Sorry, something went wrong. Please try again later."
+```
+
+How many calls were wasted, what should the customer have been told, and what exactly must the server change?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Wasted calls:** two. The first call was needed to learn the outcome; the two repeats were identical to it, and the refund limit rejects the same amount every time.
+
+**What the customer should have heard:** that refunds of this size need a person to approve them, and what happens next (a colleague will reply). Not "try later": nothing went wrong, and trying again is refused again.
+
+**What the server must change:** return a business error, not a uniform one:
+
+```json
+{"isError": true, "content": [{"type": "text", "text":
+ "{\"errorCategory\": \"business\", \"isRetryable\": false,
+   \"description\": \"refund of 640 exceeds the automatic limit of 500\",
+   \"customerMessage\": \"Refunds of this size need a person to approve them. I can pass your request to a colleague.\"}"}]}
+```
+
+The agent then stops after one call and relays the message. Changing the prompt to "do not retry refund failures" would be a weaker fix: it applies to one tool, still gives no reason to say, and would also stop retries of a real timeout.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Design and lint an error payload {#ex-int-1}
+
+A `get_invoice(invoice_id)` tool can fail in these ways: the billing service is down, `invoice_id` is not in the form `INV-` plus six digits, and the caller's role is not allowed to see finance data. Write one error payload for each (category, retry flag, description, and any optional field you consider useful), then say what `lint_error_payload` would check.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{"errorCategory": "transient", "isRetryable": true,
+ "description": "the billing service did not answer in time", "retryAfterSeconds": 3}
+
+{"errorCategory": "validation", "isRetryable": false,
+ "description": "invoice_id 'INV-12' is not in the form INV-123456",
+ "hint": "Ask for the invoice number, which has six digits after INV-"}
+
+{"errorCategory": "permission", "isRetryable": false,
+ "description": "the current role may not read finance records"}
+```
+
+Choices to defend: the transient payload gives a wait time; the validation one names the offending value and the expected form, which is what lets the agent correct it; the permission one says what is not allowed without listing which roles can, or any account detail.
+
+`lint_error_payload` checks that each category is one of the four, that `isRetryable` agrees with the category, that the description is not empty, that a business error would have a customer message, and that a customer message does not look like it exposes internals. It would pass all three. It cannot tell you whether the billing service is really the cause, or whether "finance data" is a safe thing to say to a customer; that is review.
+
+A trap: a fourth failure, "the invoice does not exist", is a **validation** error for a lookup by identifier, and would not belong with an empty result.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Write the customer-safe explanation {#ex-int-2}
+
+A subscription tool refuses a cancellation because the customer is inside a 12-month commitment, with an early-termination fee that finance sets per contract. The internal description reads: "cancel blocked by contract SUB-7731, min term 12 months, fee tier B, approver: finance-ops queue FIN-OPS-2". Write the payload for the agent, with a customer message, and say what you removed and why.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{"errorCategory": "business", "isRetryable": false,
+ "description": "cancellation blocked: the contract has a 12-month minimum term and an early-termination fee applies",
+ "customerMessage": "Your plan has a minimum term that has not ended yet, so I cannot cancel it directly. I can send your request to our billing team, who will explain the options and any fee."}
+```
+
+**Removed from the customer message:** the contract number, the fee tier, and the approver's internal queue. They are internal detail, mean nothing to the customer, and some are not for sharing. **Kept:** the reason in customer language, the fact that the answer is not final for the customer, and the real next step.
+
+**Not retryable:** the same cancellation will be refused tomorrow. Marking it retryable would make the agent loop.
+
+**Two points of judgement.** The description for the agent and logs may keep "12-month minimum term" but still avoids the mailbox: it enters the model's context and transcripts. And the customer message promises only what exists: if no billing team handles this, you may not offer it.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Empty or failed? {#ex-int-3}
+
+A `search_tickets(query)` tool returns `[]` when no ticket matches, and also returns `[]` when the ticket database rejects the query because the connection pool is exhausted. An agent tells a customer: "You have never opened a ticket." Diagnose, redesign the responses, and say what to do with a request for ticket `TCK-9999`, which does not exist.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnosis.** The tool turns "could not look" into "nothing there". The agent behaved correctly on what it received. The defect is the tool's, and it is silent.
+
+**Redesign.**
+
+- A completed search with no matches: `isError: false`, a body such as `{"query": "...", "count": 0, "tickets": []}`. The agent can say there are none.
+- Pool exhausted: `isError: true`, `errorCategory: "transient"`, `isRetryable: true`, a description and a `retryAfterSeconds`. The agent retries within the budget, then escalates.
+- A caller who may not search other customers' tickets: a **permission** error, not an empty list.
+
+**`TCK-9999`.** A *get* by identifier of something that does not exist is a **validation** error (the identifier has to change): `isRetryable: false` and a description such as "no ticket with id TCK-9999". It is not an empty success, because the caller asked for a specific thing rather than for matches.
+
+Test it: call the tool with a query that matches nothing and assert `isError` is false with a count of `0`; simulate the pool failure and assert a transient error. Example 4 does the same with `search_orders`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — What does the subagent hand up? {#ex-adv-1}
+
+A research subagent calls `fetch_source(url)` for six URLs. Results: three succeed at once; one succeeds on the second attempt; one returns a paywall refusal; one times out on all three attempts. Design the object the subagent returns to its coordinator, explain every field, and write the offline tests.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{"status": "partial", "coverage": "4 of 6",
+ "completed": [{"input": "u1", "attempts": 1}, {"input": "u2", "attempts": 1},
+               {"input": "u3", "attempts": 1}, {"input": "u4", "attempts": 2}],
+ "unresolved": [
+   {"input": "u5", "errorCategory": "permission", "isRetryable": false,
+    "description": "the source requires a subscription",
+    "attempted": [{"attempt": 1, "outcome": "permission"}]},
+   {"input": "u6", "errorCategory": "transient", "isRetryable": true,
+    "description": "the source did not answer in time",
+    "attempted": [{"attempt": 1, "outcome": "transient"}, {"attempt": 2, "outcome": "transient"}, {"attempt": 3, "outcome": "transient"}]}]}
+```
+
+- `status` and `coverage` say at a glance that the work is partial and how much is missing.
+- `completed` keeps the four results (with the real findings, in your own object): the work is not discarded.
+- Each `unresolved` entry carries the **tool's own category and retry flag**, so the coordinator can decide: `u6` may be tried later or from another route; `u5` needs an alternative source or a person, and a retry is useless.
+- `attempted` says what has already been done, so nothing is repeated blindly.
+- The recovery of `u4` is not an error to report: it is visible only as `attempts: 2`.
+
+**Tests.** (1) The scripted outages produce exactly these entries. (2) `status` is `complete` only when `unresolved` is empty. (3) A permission failure is attempted once. (4) The attempts of a transient failure equal the budget. (5) The two anti-patterns, abort-on-first-error and swallowing, give `0 of 6` and `complete` with missing items, so the test would catch a regression to either. What the coordinator then *does* with this is [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) and TS 5.3.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a tool whose failures an agent can act on {#integrative}
+
+Build a small module, reusing `errors.py`, `agent.py` and `recovery.py`:
+
+1. Choose a **tool with two or three operations** from a domain you know (a lookup, a search, an action with a policy). Define its **failures**: at least one of each category, and one valid empty result.
+2. Implement the mock tool so that it returns **structured errors** with `errorCategory`, `isRetryable` and a description, a customer message for the business rule, and a distinction between a search with no matches and an inability to search. Script the outages so that runs are deterministic.
+3. Run an agent loop in **three modes**: your structured server, the same server answering "Operation failed" with blind retry, and an empty-on-failure variant. Show the calls wasted and the customer messages for each.
+4. Run a **batch** through local recovery and show what is propagated with the partial results and the attempts. Show the two anti-patterns for comparison.
+5. Write offline tests, including `lint_error_payload` over every error your tool can produce. Write down which parts of your result depend on the **mock server and policy being teaching models**.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-2.2"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 2.2 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-2.2"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.2"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.2" data-unit="ts-2.2"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 2.2 when you can, without notes:
+
+- explain that a failed tool execution is reported with `isError`, and that protocol errors are JSON-RPC errors instead;
+- say that `errorCategory`, `isRetryable` and customer messages are a convention taught by the guide, not part of the MCP specification;
+- classify a failure as transient, validation, business or permission by asking what would have to change;
+- explain why a uniform "Operation failed" forces the agent into blind retry or giving up, and what each costs;
+- design an error payload with a category, a retry flag and an actionable description, and keep internals out of it;
+- write a customer-safe explanation for a business-rule failure and mark it not retryable;
+- design what a subagent propagates: the unresolved failure with its category, the partial results and what was attempted;
+- keep a valid empty result apart from an access failure, and explain what happens when they are confused;
+- explain that the mock server and the agent policy are teaching models, and that the limits and budget are assumptions.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.2, p. 10 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-11-28 |
+| [MCP specification, Tools](https://modelcontextprotocol.io/specification/latest/server/tools) (version 2026-07-28) | Official specification | Protocol errors as JSON-RPC errors; tool execution errors with `isError: true` | 2026-11-28 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Official documentation | `is_error` on a `tool_result` block | 2026-11-28 |
+| [TS 1.2 unit](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) | This hub | Local recovery and propagation to a coordinator | 2026-11-28 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The error fields `errorCategory`, `isRetryable` and the customer message are **guide-backed convention**, not specification.
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="practice"}
+:::

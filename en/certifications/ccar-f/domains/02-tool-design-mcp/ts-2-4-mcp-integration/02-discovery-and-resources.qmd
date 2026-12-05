@@ -1,0 +1,157 @@
+---
+title: "2 · Discovery, descriptions and resources"
+subtitle: "TS 2.4 · What the agent sees from every server, descriptions that beat built-in tools, resources as content catalogues and community versus custom servers"
+description: "How tools from all configured MCP servers are discovered and named, how current tool search changes when definitions load, how to describe an MCP tool so the agent prefers it to Grep, what MCP resources are and how a catalogue removes exploratory calls, and when to choose a community server over a custom one."
+body-classes: cch-unit
+---
+
+## Discovery at connection time {#discovery}
+
+When Claude Code or an agent connects to its configured servers, **the tools of every server are discovered, and the agent can use all of them at once** (guide §6, TS 2.4, p. 11). There is no step in which the agent "switches" to the tracker server and then to the docs server; both are connected, and a request can use a tool from each.
+
+Each MCP tool appears under a name made from its server and its own name: **`mcp__<server>__<tool>`** (docs-backed, [Claude Code MCP](https://code.claude.com/docs/en/mcp), consulted 2026-11-28). The `issues` server's `get_issue` is `mcp__issues__get_issue`. Example 3 lists the tools of the resolved servers together:
+
+```text
+mcp__deploys__deploy_status
+mcp__docs__find_page
+mcp__issues__search_issues   mcp__issues__get_issue   mcp__issues__list_issue_ids
+mcp__scratch-db__query
+```
+
+The name has three consequences for your design:
+
+- **A server's tools are grouped by prefix**, so a pattern such as `mcp__issues__*` can match all of them and nothing else. The `allowed` helper in the code matches such patterns, and an empty list matches nothing. *(Teaching model: in the Agent SDK, `allowed_tools` pre-approves matching tools and does not restrict the rest; restriction belongs in the agent definition, see [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#sdk-config).)*
+- **The set is the union.** One server, one name clash or one missing variable changes the whole list: in Example 1 the `docs` server is unavailable until its key is set, and its tool then leaves the list.
+- **Every added server enlarges the agent's choices.** [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many) explains why that matters; a shared `.mcp.json` should add servers deliberately.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** tools from all configured servers are discovered at connection time and are available simultaneously. Answer that way.
+
+**In the current documentation** (consulted 2026-11-28; discrepancy X-16), *MCP tool search* is **on by default** and *defers* tool definitions: at the start of a session only the tool **names** are loaded, and a tool's full definition is fetched when it is needed. The tools are still all available to the agent; what changes is **when their descriptions and schemas reach the context**, and so how much a large set of servers costs. Example 3 prints the same list twice, once with descriptions and once with names only, to show that the set is the same and the payload differs.
+
+What this means for you: the tool *set* is discovered up front either way, so scoping decisions are unchanged; but a good description still matters, because the agent decides whether to look at a tool from what it already knows about it. The setting is adjustable: `ENABLE_TOOL_SEARCH=false` loads all MCP tools upfront, `auto` or `auto:N` loads them upfront while they stay under a threshold, and a per-server `alwaysLoad: true` loads that server's tools upfront. Do not conclude from tool search that a long tool list is free, or that descriptions can be sparse.
+:::
+
+## Descriptions that win the choice {#descriptions}
+
+The skill is making an MCP tool's description spell out what it can do and what it hands back; when it does not, the agent falls back on a familiar built-in tool such as `Grep` (guide §6, TS 2.4, p. 11). The mechanism is the one from [TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#anatomy): the agent chooses among the tools in front of it using what each says it does. A built-in tool is well described and familiar. An MCP tool whose description is "Search issues" says almost nothing beside it.
+
+Take the request "find open bug tickets about checkout in the tracker". The agent holds `Grep`, which searches file contents with a regular expression, and the tracker's `search_issues`.
+
+| Description of `mcp__issues__search_issues` | What the agent knows | Likely effect |
+|---|---|---|
+| `Search issues` | It searches something called issues | `Grep` looks at least as relevant, and is familiar: it greps the repository for the word "checkout" and answers from code comments |
+| `Search the team's issue tracker by text, label or status. Returns issue id, title, status and a short summary. Use it for questions about tickets, bugs and tasks, not for searching source code.` | What it searches, which filters it takes, what it returns and when **not** to use it | The tracker question goes to the tracker; a source-code question still goes to `Grep` |
+
+Example 3 reproduces this with a deliberately simple scorer: the tool whose description shares more words with the task wins, and a tie goes to the built-in. The minimal description ties with `Grep` at zero and loses on the tie-break; the detailed one wins; and a task about *source code* ends in a tie that `Grep` wins only through the tie-break. A word-overlap scorer cannot read "not for searching source code"; those words even raise the tracker's score. A model that reads the boundary sentence can act on it, which is why the sentence is worth writing, but the example does not demonstrate that part. **The scorer is an illustrative assumption, not a model of Claude.** The direction is the point.
+
+A description that does this work follows [TS 2.1's checklist](../ts-2-1-tool-interfaces/01-descriptions.qmd#anatomy). Two parts need the most stress for an MCP tool:
+
+1. **What it returns**, with the shape (id, title, status, summary), so the agent can plan the next call.
+2. **When not to use it**, naming the built-in tool it should not displace.
+
+For how a built-in search tool is chosen, see [TS 2.5](../ts-2-5-built-in-tools/01-search-tools.qmd#default-tools).
+
+*Label: guide-backed for the skill; original for the example.*
+
+**Failure symptom:** the agent answers a tracker question by grepping the repository, or reads a configuration file to find a value the deploy server would report. **Diagnosis:** look at the trace to see which tool was chosen, then compare the descriptions side by side; if the MCP tool's is shorter or vaguer, that is the fix. **What not to do:** removing `Grep` from the agent to make it use the tracker, which breaks every code-search task, or adding a prompt line that names the tool and competes with the descriptions instead of repairing them.
+
+## Resources as content catalogues {#resources}
+
+MCP servers can offer more than tools. A **resource** is a piece of content that a server exposes and that is **identified by a URI** (MCP specification 2026-07-28, [Resources](https://modelcontextprotocol.io/specification/latest/server/resources), consulted 2026-11-28). Resources are **application-driven**: the client decides how to use them, for example by showing a list to the user, letting the user pick, or including some in the context, and not the model alone.
+
+The protocol operations are small:
+
+| Operation | What it does |
+|---|---|
+| `resources/list` | Returns the resources the server offers, each with a URI, a name and a description |
+| `resources/read` | Returns the content of one resource, by URI |
+| `resources/templates/list` | Returns URI templates (RFC 6570) for resources that are generated from a parameter, such as `issues://{id}` |
+
+In Claude Code, a resource can be referenced in a prompt with `@server:protocol://resource/path` (docs-backed; consulted 2026-11-28). Under `claude -p` such mentions stay plain text, so a non-interactive pipeline should not rely on them to attach content.
+
+**What they are for, according to the guide:** giving the agent a view of what a server holds (for instance, an index of issues or the structure of the documentation) so it knows what is there before it starts calling tools blindly (guide §6, TS 2.4, p. 11). Tools answer "do this"; a catalogue answers "what is there?".
+
+## Exposing a catalogue {#catalog}
+
+Imagine a tracker server with twelve issues and one question: *which open issues are about checkout, and who owns them?* If the server offers only tools (`list_issue_ids`, `get_issue`), the agent has to **explore**: list the ids, then fetch every issue to read its title. Example 4 counts it:
+
+| Approach | Calls | Answer |
+|---|---|---|
+| Explore with tools: `list_issue_ids`, then `get_issue` for each of twelve | **13** | ISS-101, ISS-103, ISS-108 |
+| Catalogue: one `resources/list` whose descriptions carry status and title, then `resources/read` for the three matches | **4** | the same three |
+
+The saving is not only the calls. Each fetched issue is a tool result in the context, and in the exploratory path nine of the twelve were fetched to find out they did not match. The catalogue turned "fetch everything to look" into "look at a short list, fetch what matters".
+
+Designing a good catalogue is a judgement about **what goes in the listing**:
+
+- **Enough to decide, not enough to answer.** Here the listing carries status and title (about 670 characters for twelve issues, as the example prints). The owner stays in the full read. A listing with whole bodies defeats the purpose and fills the context itself.
+- **Stable, meaningful URIs** (`issues://ISS-101`), so the agent can read what it chose and a template (`issues://{id}`) documents the pattern.
+- **Size that stays small.** A catalogue of twelve thousand issues is not a listing; it needs a template or a search tool next to it, and the catalogue offers the *shape* of the data (a schema, a tree of sections, a summary by label) instead of every row.
+- **Structured failures.** `resources/read` of a URI that is not in the catalogue should return a structured error with a hint, as in [TS 2.2](../ts-2-2-structured-errors/index.qmd). Example 4 reads `issues://ISS-999` and gets a non-retryable validation error that says to take a URI from the list.
+- **Freshness.** A catalogue is a snapshot. If the content changes quickly, say when the listing was produced, or the agent will plan from a stale view.
+
+When the opposite choice wins: if a question needs one specific item whose id the agent already has, a plain `get_issue` call is one call and a catalogue adds nothing. If the data set is tiny or changes every second, a tool is simpler than a catalogue. Resources earn their place when the agent otherwise has to *discover what exists* before it can act.
+
+Also keep apart two things the examples might blur: a resource is **content**, not an action. Anything that changes state (closing an issue, starting a deploy) stays a tool, with the descriptions and boundaries of [TS 2.1](../ts-2-1-tool-interfaces/index.qmd).
+
+## Community or custom server {#community-vs-custom}
+
+The last skill is a choice: if the integration is one many teams have (the guide's example is a tracker such as Jira), **start from a server the community already maintains**; **write your own only when the workflow is unique to your team** (guide §6, TS 2.4, p. 11).
+
+The reasoning is about where the work and the risk lie:
+
+| | Community server | Custom server |
+|---|---|---|
+| Effort | Configure it | Design, build, test, host and maintain it |
+| Fit | General; covers the common operations of a standard system | Exactly your workflow |
+| Risk | You run code you did not write: check what it can do | You own every defect and every update |
+| Best for | A standard integration that many teams already need | A process only this team has: its release approval steps, its internal data conventions |
+
+Example 4's `choose_server` helper turns this into three cases. A **standard integration with an existing server** goes to the community server, with checks attached: read its tool list and permissions before enabling it, pass credentials only through `${VAR}` and pin or review the version you run. A **standard integration with none found** is a signal to search again before building, and to record why none fit. A **team-specific workflow** goes to a custom server, kept small, with its tools scoped ([TS 2.3](../ts-2-3-tool-distribution/index.qmd)) and its descriptions precise ([TS 2.1](../ts-2-1-tool-interfaces/index.qmd)).
+
+Choosing a community server is not choosing carelessly. It is a decision to take on the **review** of someone else's code instead of the **construction** of your own, and the review is not optional: a server's tools are capabilities your agent gains, so read them as you would a new dependency. And choosing custom is not a mark of seriousness: a hand-written wrapper around a standard tracker is a maintenance burden that buys little.
+
+*Label: guide-backed for the rule; original for the checks.*
+
+## Common misconceptions {#misconceptions-discovery}
+
+- **"The agent has to pick one MCP server to talk to."** All configured servers' tools are available together.
+- **"Tool search means descriptions no longer matter."** The set is still discovered, and the agent still chooses from what it knows of each tool.
+- **"Make the agent prefer the MCP tool by removing Grep."** That breaks code search. Fix the description.
+- **"A resource is just a tool that reads."** A resource is content identified by a URI and surfaced by the application; a tool is an action the model invokes.
+- **"A catalogue should contain everything."** It should contain enough to choose; the full content is a read away.
+- **"A custom server is more professional than a community one."** For a standard integration it is mostly more to maintain.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate adds a documentation server and says the agent now has to be told which server to use for each question. Is that how discovery works?
+
+No. The tools of every configured server are discovered at connection time and are available together, so the agent can use `mcp__docs__find_page` and `mcp__issues__get_issue` in the same task. What it needs is good descriptions to choose between them, not a manual switch.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. After connecting a deploy-status server, the agent keeps reading `deploy.yaml` to find out whether a deploy succeeded. The server's tool is described as "Deploy status". What do you do?
+
+Expand the description to say what it reports (the latest deploy's state, time and failing step), what it takes and returns, and that it answers *current* status where the file only shows *intended* configuration. Check the trace to confirm the agent now selects it. Do not remove file reading: the agent still needs it for configuration questions.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A server exposes a resource catalogue whose listing contains the full text of each of 800 runbooks. What is wrong with it, and what would you change?
+
+The listing has become the content: it fills the context to answer "what is there?", which is the cost the catalogue was meant to avoid. List a title and a one-line purpose per runbook (or a tree of sections), keep the full text behind `resources/read`, and consider a search tool beside it, because at 800 entries even a short listing is large.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Your team wants the agent to open and update tickets in a widely used tracker, and separately to run its own release-readiness checklist, which depends on an internal sign-off convention. How do you source the two servers?
+
+Tracker: look for an existing community server, review its tools and permissions, and configure it with credentials from `${VAR}`. Release checklist: a custom server, because the convention exists nowhere else; keep it small, scope its tools to the agents that need them and describe them precisely.
+:::
+
+The examples of this page are run in [Implementation in Python](03-implementation.qmd#ex3).
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="discovery-and-resources"}
+:::

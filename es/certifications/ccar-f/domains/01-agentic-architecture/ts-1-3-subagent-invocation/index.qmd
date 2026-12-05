@@ -1,0 +1,76 @@
+---
+title: "TS 1.3 · Cómo lanzar subagentes y darles contexto"
+subtitle: "Definiciones, lanzamientos en paralelo y bifurcaciones"
+description: "Unidad de aprendizaje del task statement 1.3 de CCAR-F: la herramienta de creación y allowedTools, la configuración con AgentDefinition, el paso explícito de contexto con atribución, los prompts de coordinador basados en objetivos, la creación en paralelo y la gestión de sesiones con bifurcaciones (fork)."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 1 · 27 %]{.cch-pill} [Guía v1.1, p. 6]{.cch-pill} [≈ 3,3 horas]{.cch-pill} [Se apoya en el TS 1.2]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+El [TS 1.2](../ts-1-2-coordinator-subagent/index.qmd) respondió *qué orquestar*: un coordinador que descompone, delega y agrega, y subagentes con contexto aislado. Esta unidad responde *cómo configurarlo e invocarlo*. En la práctica, la mayoría de los fallos multiagente nacen de un puñado de errores mecánicos:
+
+- al coordinador nunca se le dio la herramienta que crea subagentes;
+- a un subagente se le dijo que usara «los hallazgos anteriores» y no podía verlos;
+- los hallazgos se resumieron y perdieron sus fuentes;
+- los subagentes independientes se crearon uno por turno en lugar de todos juntos;
+- un prompt de coordinador prescribía pasos y no dejaba margen para adaptarse.
+
+Cada uno tiene una causa precisa y una corrección precisa, y el examen los evalúa de forma directa.
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías ser capaz de lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-1.3"}
+1. Configurar un coordinador para que pueda crear subagentes, y explicar el papel de la herramienta de creación (Task en la guía, Agent hoy) y de allowedTools.
+2. Escribir AgentDefinitions con una descripción útil para el enrutamiento, un prompt de sistema enfocado, herramientas restringidas y un modelo adecuado.
+3. Escribir prompts de subagente que lleven los hallazgos completos de agentes anteriores, con el contenido separado de los metadatos para que la atribución sobreviva.
+4. Escribir prompts de coordinador que expresen objetivos y criterios de calidad en lugar de procedimientos paso a paso.
+5. Crear subagentes independientes en paralelo desde una sola respuesta del coordinador, y diagnosticar una creación secuencial a partir de una traza.
+6. Usar sesiones bifurcadas (fork) para explorar enfoques divergentes desde una base de análisis compartida, y decidir cuándo es mejor un subagente nuevo.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Debes conocer | Dónde |
+|---|---|
+| El bucle agéntico, `tool_use`/`tool_result`, resultados de herramientas en paralelo | [TS 1.1](../ts-1-1-agentic-loops/index.qmd) |
+| Hub-and-spoke, aislamiento del contexto, resultados estructurados | [TS 1.2](../ts-1-2-coordinator-subagent/index.qmd) |
+| JSON | JSON básico; el TS 4.3 trata la salida estructurada en profundidad |
+| Python 3.10+ | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cuatro habilidades para el TS 1.3 (guía p. 6), parafraseados aquí.
+
+| ID | Requisito (parafraseado de la guía) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un coordinador inicia subagentes llamando a la herramienta Task, así que "Task" tiene que figurar en su allowedTools para que pueda delegar. | [Herramienta de creación](01-configuration.qmd#spawning-tool), [allowedTools](01-configuration.qmd#allowed-tools) | 1 | Básico 1 | 25, 26 |
+| K2 | Saber que todo lo que un subagente necesite debe escribirse en su prompt, porque no recibe el historial del padre ni recuerda ejecuciones anteriores | [Contexto explícito](02-context-passing.qmd#explicit-context) | 2 | Básico 2 | 27 |
+| K3 | Saber qué define un AgentDefinition: para qué sirve cada clase de subagente, cómo se le instruye y qué herramientas puede usar | [AgentDefinition](01-configuration.qmd#agent-definition) | 1 | Intermedio 1 | 28, 29 |
+| K4 | Explicar cómo bifurcar una sesión permite que dos líneas de trabajo partan del mismo análisis y luego se separen | [Bifurcaciones](03-parallel-and-forks.qmd#forks) | 4 | Avanzado 2 | 30, 35 |
+| S1 | Copiar en el prompt de un agente posterior todo aquello sobre lo que debe construir; por ejemplo, entregar completos a quien redacta la síntesis las notas de búsqueda y los hallazgos documentales | [Hallazgos completos](02-context-passing.qmd#complete-findings) | 2 | Básico 2 | 27, 31 |
+| S2 | Pasar los hallazgos entre agentes como registros que mantengan cada afirmación separada de su procedencia (enlace, documento, página), para que las citas no se pierdan | [Metadatos estructurados](02-context-passing.qmd#structured-metadata) | 2 | Intermedio 2 | 32 |
+| S3 | Lanzar a la vez subagentes independientes pidiéndolos todos con varias llamadas a Task dentro de una misma respuesta, y no una por turno | [Creación en paralelo](03-parallel-and-forks.qmd#parallel-spawning), [Ejemplo 3](04-implementation.qmd#ex3) | 3 | Intermedio 3 | 33 |
+| S4 | Encargar el trabajo a los subagentes indicando la meta y cómo es una buena respuesta, y dejarles margen para elegir los pasos | [Prompts de coordinador](02-context-passing.qmd#coordinator-prompts), [Ejemplo 5](04-implementation.qmd#ex5) | 5 | Avanzado 1 | 34 |
+{.cch-ks-table}
+
+::: {.callout-note}
+## Alcance del examen frente a la documentación actual del producto
+
+La guía dice que la **herramienta Task** crea subagentes y que el `allowedTools` de un coordinador debe incluir `"Task"`. En el Claude Code actual (2.1.63 y posteriores) y en el Claude Agent SDK la herramienta se llama **`Agent`**; las referencias a `Task(...)` en la configuración y en las definiciones de agentes siguen funcionando como alias. La documentación actual también describe `allowed_tools` como preaprobación y no como lista de permitidos estricta. Las respuestas del examen usan el vocabulario de la guía; las diferencias se explican en [Configuración](01-configuration.qmd#allowed-tools) y se registran como X-01, X-11 y X-12 en [Guía frente a documentación actual](../../../resources/index.qmd#discrepancies).
+:::
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-1.3"}
+1. [Herramienta de creación y definiciones de agentes](01-configuration.qmd)
+2. [Paso de contexto a los subagentes](02-context-passing.qmd)
+3. [Creación en paralelo y bifurcaciones](03-parallel-and-forks.qmd)
+4. [Implementación en Python](04-implementation.qmd)
+5. [Práctica y evaluación](05-practice.qmd)
+:::

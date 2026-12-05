@@ -1,0 +1,125 @@
+---
+title: "1 · Herramienta de creación y definiciones de agentes"
+subtitle: "TS 1.3 · Cómo se le permite delegar a un coordinador y qué es un subagente"
+description: "La herramienta de creación (Task en la guía, Agent hoy), allowedTools, los campos de AgentDefinition, los agentes definidos en el sistema de archivos y la profundidad de anidamiento."
+body-classes: cch-unit
+---
+
+## La herramienta de creación {#spawning-tool}
+
+Un subagente no se inicia por arte de magia. El modelo del coordinador emite una **llamada a herramienta** dirigida a una herramienta de creación específica, y el entorno de ejecución inicia un nuevo bucle agéntico ([TS 1.1](../ts-1-1-agentic-loops/index.qmd)) con el prompt, las herramientas y el contexto propios del subagente. Cuando ese bucle termina, su mensaje final vuelve como el `tool_result` (en modo de primer plano; véanse los [subagentes en segundo plano](03-parallel-and-forks.qmd#background)).
+
+::: {.callout-important}
+## Alcance del examen
+
+La guía llama **Task** a esta herramienta. Es el mecanismo para crear subagentes, y un coordinador que carece de ella no puede delegar: solo puede usar él mismo sus demás herramientas. Este es el modelo con el que se debe responder.
+:::
+
+::: {.callout-note}
+## Producto actual (verificado el 2026-11-25)
+
+Claude Code renombró la herramienta de `Task` a **`Agent`** en la versión 2.1.63. Las referencias a `Task(...)` en la configuración y en las definiciones de agentes siguen funcionando como alias. En el Agent SDK, los bloques `tool_use` muestran `"Agent"` mientras que la lista de herramientas de `system:init` sigue mostrando `"Task"`, así que el código que inspecciona las llamadas a herramientas debe reconocer ambos nombres. Consulta X-01 en [Guía frente a documentación actual](../../../resources/index.qmd#discrepancies).
+:::
+
+## allowedTools y la herramienta de creación {#allowed-tools}
+
+En el modelo de la guía, `allowedTools` es la lista de herramientas que el coordinador puede usar, así que debe contener la herramienta de creación. Definir agentes no basta:
+
+```python
+# The guide's failure case: agents are defined, but nothing can spawn them.
+options = ClaudeAgentOptions(
+    allowed_tools=["Read", "Grep", "WebSearch"],      # no spawning tool
+    agents={"doc-analyst": AgentDefinition(...)},
+)
+# Current docs list "Agent" (the guide: "Task").
+options = ClaudeAgentOptions(
+    allowed_tools=["Read", "Grep", "WebSearch", "Agent"],
+    agents={"doc-analyst": AgentDefinition(...)},
+)
+```
+
+::: {.callout-note}
+## Producto actual: `allowed_tools` preaprueba
+
+La documentación del SDK dice que `allowed_tools` "does not restrict Claude to only these tools" (no restringe a Claude a solo estas herramientas): las herramientas no listadas pasan a `permission_mode` y `can_use_tool`. Por lo tanto, que se bloquee o no una herramienta de creación no listada depende de tu configuración de permisos. Los propios ejemplos de la documentación listan `"Agent"` y la documentación no declara un requisito. Según el modelo de la guía, y con ajustes de permisos restrictivos, omitir la herramienta de creación impide la delegación. No está documentado si `"Task"` se acepta dentro de `allowed_tools` (el alias está documentado para la configuración y las definiciones de agentes). Consulta X-11.
+
+Responde el examen con la regla de la guía; en configuraciones reales, lista la herramienta de creación de forma explícita y verifica el comportamiento.
+:::
+
+Las listas de herramientas también te dan mínimo privilegio (TS 2.3): un coordinador que solo delega y agrega necesita la herramienta de creación y poco más.
+
+## AgentDefinition {#agent-definition}
+
+Una **AgentDefinition** describe un tipo de subagente. En el Agent SDK, las definiciones se pasan de forma programática: `ClaudeAgentOptions(agents={"name": AgentDefinition(...)})` en Python, `options.agents` en TypeScript.
+
+| Campo | Estado | Propósito |
+|---|---|---|
+| `description` | Obligatorio | Qué hace el subagente y cuándo usarlo. **El coordinador enruta según este texto.** |
+| `prompt` | Obligatorio | El prompt de sistema del subagente: rol, nivel de calidad, formato de salida. |
+| `tools` | Opcional | Lista de herramientas permitidas. Si se omite, el subagente hereda todas las herramientas disponibles para subagentes. |
+| `disallowedTools` | Opcional | Herramientas que se quitan de las que el subagente tendría de otro modo. |
+| `model` | Opcional | Un alias como `sonnet`, `opus`, `haiku` o `fable`, `inherit`, o un ID de modelo completo. Por defecto: en Claude Code, un subagente se ejecuta con el mismo modelo que la conversación que lo inicia; en el SDK, si se omite, el modelo lo elige el orden de modelos de subagente del SDK (consulta la referencia del SDK). |
+
+Existen otros campos opcionales (por ejemplo `skills`, `mcpServers` y `maxTurns`); consulta la referencia del SDK para ver la lista vigente.
+
+De ahí se derivan cuatro reglas de diseño:
+
+1. **La descripción es lógica de enrutamiento.** Escribe qué hace el agente, cuándo usarlo y qué devuelve. «Ayuda con la investigación» no le da al coordinador nada con qué elegir; «Busca en la web fuentes recientes sobre un tema y devuelve afirmaciones con URL» sí.
+2. **El prompt es el rol, no la tarea.** La tarea llega en cada llamada, en la cadena de prompt de la herramienta de creación ([página siguiente](02-context-passing.qmd)). Aquí va el comportamiento estable: criterios de calidad, formato de salida, qué hacer cuando falta evidencia.
+3. **Restringe `tools` al rol.** Un sintetizador necesita solo las herramientas de su rol, ninguna si solo combina hallazgos (consulta los manifiestos por rol en el [TS 2.3](../../02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#role-manifests)); un analista de documentos necesita herramientas de lectura, no Bash. Omitir `tools` hace que el subagente herede todas las herramientas disponibles.
+4. **Elige el modelo según el trabajo.** Un modelo barato y rápido sirve para búsquedas de alto volumen; uno más potente sirve para la síntesis. Es un equilibrio entre costo y calidad, no un valor por defecto.
+
+```{mermaid}
+%%| fig-cap: "El coordinador enruta según las descripciones y crea con una tarea; cada subagente se ejecuta con su propio prompt, herramientas y modelo."
+flowchart LR
+  C["Coordinador<br/>allowed_tools incluye la herramienta de creación"] -- "enruta según la descripción" --> D{{"AgentDefinitions"}}
+  D --> W["web-researcher<br/>tools: WebSearch, WebFetch"]
+  D --> A["doc-analyst<br/>tools: Read, Grep, Glob"]
+  D --> S["synthesiser<br/>tools: ninguna"]
+  W -- "mensaje final" --> C
+  A -- "mensaje final" --> C
+  S -- "mensaje final" --> C
+```
+
+## Agentes definidos en el sistema de archivos {#filesystem-agents}
+
+Los agentes también pueden ser archivos Markdown con front matter YAML: `.claude/agents/` en el proyecto (compartido mediante control de versiones) y `~/.claude/agents/` para el usuario. Solo `name` y `description` son obligatorios; el cuerpo Markdown es el prompt de sistema. Cuando un agente programático y uno del sistema de archivos comparten nombre, **prevalece la definición programática**.
+
+Los agentes del sistema de archivos resultan adecuados para equipos que quieren definiciones revisadas y versionadas; los programáticos resultan adecuados para aplicaciones que construyen su equipo en código.
+
+## Anidamiento y hub-and-spoke {#nesting}
+
+Por defecto, un subagente puede a su vez crear subagentes, hasta tres capas por debajo de la conversación principal. El límite es `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, donde `1` significa sin anidamiento. Eso choca con el diseño [hub-and-spoke](../ts-1-2-coordinator-subagent/01-architecture.qmd#hub-and-spoke) del TS 1.2, en el que el coordinador ve cada delegación. Para conservarlo, **no des a los subagentes la herramienta de creación** (lista `tools` de forma explícita o agrégala a `disallowedTools`), o fija la profundidad en 1. La creación anidada es una decisión deliberada que cuesta observabilidad, no un valor por defecto que aceptar sin examinarlo.
+
+## Diagnosticar un coordinador que no delega {#diagnose-delegation}
+
+Recorre estas comprobaciones en orden; cada una descarta una causa.
+
+1. **¿Está la herramienta de creación en la lista de herramientas del coordinador?** Inspecciona el mensaje `system:init`: su lista de herramientas muestra `"Task"` (comprobación del producto actual).
+2. **Configuración de permisos.** Busca en la transcripción denegaciones causadas por `allowed_tools`, `permission_mode` o `can_use_tool` (comprobación del producto actual).
+3. **¿Están registrados los agentes?** Compara `agents` programático con `.claude/agents/` y busca colisiones de nombre; gana la definición programática.
+4. **¿Las descripciones dicen cuándo usar cada agente?** Una descripción vaga no le da al coordinador nada en qué basar el enrutamiento.
+5. **Subagentes en segundo plano.** Comprueba que el coordinador maneja los resultados `async_launched` en lugar de tratarlos como respuestas finales (comprobación del producto actual).
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un coordinador tiene `allowed_tools=["Read", "Grep"]` y tres agentes bien escritos, pero nunca delega. ¿Qué dice la guía que falta?
+
+La herramienta de creación. Definir agentes describe a quién se podría llamar; el coordinador también necesita en sus herramientas la que hace la llamada (`"Task"` en la guía, `"Agent"` en la documentación actual).
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué es arriesgado omitir `tools` en una AgentDefinition?
+
+Un subagente sin `tools` hereda todas las herramientas disponibles para subagentes. Un revisor pensado para leer podría entonces escribir archivos o ejecutar comandos, y un «ayudante» podría crear más subagentes. Listar las herramientas de forma explícita aplica el mínimo privilegio.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué campo de AgentDefinition usa el coordinador para decidir a quién delegar?
+
+`description`. El `prompt` es el prompt de sistema del propio subagente; el coordinador selecciona según lo que la descripción dice que el agente hace y devuelve.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="configuration"}
+:::

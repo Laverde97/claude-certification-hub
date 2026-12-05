@@ -1,0 +1,185 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 3.6 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas de estudio y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, doce preguntas de práctica originales, tarjetas de estudio, glosario, lista de dominio y referencias del TS 3.6."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos usados abajo: un *pipeline* es la cadena automatizada de pasos que compila, prueba y publica el código; un *pull request* es la propuesta de cambio que se revisa antes de fusionarla; el *modo de impresión* (*print mode*) es `claude -p`, que se ejecuta sin una persona; *`structured_output`* es el campo que lleva la salida validada por esquema; una *instancia de revisión independiente* es una sesión aparte que no escribió el código; los *hallazgos previos* son los hallazgos de la revisión anterior pasados a una ejecución posterior.
+
+### Básico 1 — ¿Se cuelga, se deniega o se ejecuta? {#ex-basic-1}
+
+Para el trabajo de tres pasos del Ejemplo 1 (leer un archivo, ejecutar las pruebas, publicar los hallazgos), di para cada configuración si la ejecución se cuelga, termina o falla, cuántas llamadas se deniegan y el código de salida: (a) interactiva, nadie en la terminal; (b) `-p`, modo Manual, nada aprueba; (c) `-p`, modo Manual, un *hook* aprueba la ejecución de pruebas y la herramienta de comentarios; (d) `-p` con `dontAsk`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Se cuelga** en la ejecución de pruebas, sin código de salida, hasta que el tiempo límite del *pipeline* la termina; no se deniega nada. (b) **Termina**, con **2** llamadas denegadas y código de salida 0 en el modelo. (c) **Termina** con **0** denegadas y código de salida 0, y el trabajo hizo aquello para lo que existía. (d) **Termina** con **2** denegadas. La lección es que `-p` quita el bloqueo y no la pregunta: las aprobaciones hay que decidirlas en el *pipeline*, y hay que leer el resultado, porque (b) y (d) parecen sanos por el código de salida.
+
+Las pruebas de la unidad comprueban los cuatro resultados. El código de salida de una ejecución con denegaciones es una decisión didáctica.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Qué hace el pipeline? {#ex-basic-2}
+
+Una ejecución de revisión imprime JSON en tres situaciones: (1) hallazgos válidos, tres en líneas cambiadas y uno en la línea 2 de un archivo cuyas líneas cambiadas son la 5, la 6, la 7 y la 30; (2) hallazgos con `"severity": "critical"` y un hallazgo sin línea; (3) un párrafo de prosa. Para cada una, di si `structured_output` está presente y qué hace el *pipeline*.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(1) **Presente.** Tres cargas útiles en línea (`path`, `line`, `side`, `body`) y **una línea de resumen** para el hallazgo de la línea 2. (2) **Ausente**: `critical` no está en el `enum` y el segundo hallazgo carece de un campo obligatorio, así que la salida no es válida; el *pipeline* **se detiene y falla** y no publica nada. (3) **Ausente**: la prosa no es salida estructurada; el *pipeline* se detiene y falla, y no lee la prosa en busca de hallazgos. En (2) y (3) el paso correcto es mirar por qué la salida no se validó, no agregar un analizador de respaldo.
+
+Las pruebas de la unidad comprueban los tres casos, los dos errores de esquema de (2) y que el *pipeline* lanza una excepción en ambos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Contar los duplicados {#ex-int-1}
+
+El Ejemplo 3 tiene tres estrategias sobre tres *commits*. (a) ¿Cuántos comentarios en línea y cuántos duplicados publica cada una? (b) ¿Qué duplicado deja la estrategia B y por qué? (c) Si `export-null` se hubiera quedado en la línea 6 en el *commit* 2, ¿cuántos serían los duplicados de B? (d) ¿Qué hace la estrategia C con un problema que sigue abierto?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **A:** 9 comentarios, 4 duplicados. **B:** 6 comentarios, 1 duplicado. **C:** 5 comentarios, 0 duplicados y 4 recordatorios de problemas aún sin atender. (b) `export-null`, que pasó de la línea 6 a la línea 9 cuando se agregaron líneas encima: B compara ruta y línea, así que ve un lugar nuevo. (c) **0**: la línea coincidiría y B omitiría el comentario. Por eso B parece adecuada hasta que un *push* mueve código. (d) Lo informa como *unaddressed* (sin atender), y la política lo pone en una línea de resumen en lugar de un comentario en línea nuevo, de modo que el autor sabe que sigue abierto sin un comentario repetido.
+
+Las pruebas de la unidad comprueban las tres filas, y el caso (c) cambiando la línea en el *commit* 2.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — ¿Quién revisa? {#ex-int-2}
+
+En el Ejemplo 4 el cambio tiene siete defectos. (a) ¿Cuántos encuentra la autorrevisión y cuáles pasa por alto? (b) ¿Cuántos encuentra una instancia independiente con solo el *diff* y cuál pasa por alto? (c) ¿Qué agregas al *prompt* para encontrar el resto? (d) ¿En qué caso no te molestarías con una instancia independiente?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **3 de 7**; pasa por alto `negative-refund`, `untrusted-import`, `local-time` y `two-decimals`, cada uno justificado por un supuesto que el autor tiene. (b) **6 de 7**; pasa por alto `notify-missing`, visible solo en el tiquete. (c) El **tiquete** (el requisito), más los criterios de revisión; entonces encuentra 7 de 7. (d) En un cambio trivial como una subida de versión o una errata en un mensaje, donde una segunda ejecución agrega costo y ninguna información. Todas las cifras son consecuencia de un supuesto ilustrativo, no tasas de ningún revisor real.
+
+Las pruebas de la unidad comprueban los tres conteos y los defectos que se pasan por alto.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Contexto para la generación de pruebas {#ex-int-3}
+
+El Ejemplo 4 tiene doce escenarios candidatos. (a) ¿Cuántos se proponen, cuántos duplican la batería y cuántos son de poco valor sin contexto, con las pruebas existentes y con las pruebas y los estándares? (b) El CLAUDE.md del equipo contiene los estándares pero el trabajo se ejecuta con `--bare`. ¿Qué obtienes? (c) ¿Qué cambias?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Sin contexto:** 12 propuestos, 4 duplicados, 3 de poco valor. **Pruebas existentes:** 8 propuestos, 0 duplicados, 3 de poco valor. **Pruebas y estándares:** 5 propuestos, 0 duplicados, 0 de poco valor, y los cinco nuevos y valiosos. (b) Los estándares no llegan a la ejecución, así que obtienes la segunda fila: 8 propuestos, 3 de poco valor, preparaciones hechas a mano. (c) Pasa los estándares en el *prompt* o con `--append-system-prompt`, o quita `--bare` en este trabajo. Luego comprueba que las propuestas usan el *fixture*.
+
+Las pruebas de la unidad comprueban las tres filas y que `--bare` sin los estándares pegados deja los estándares fuera.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Diseñar el trabajo de revisión {#ex-adv-1}
+
+Un repositorio recibe unos cuarenta *pull requests* por semana. Tiene un CLAUDE.md con estándares de pruebas y un *hook* que bloquea las escrituras en rutas protegidas. El equipo quiere un comentario de revisión en cada *pull request*, y pruebas sugeridas en los que cambian lógica de negocio. Decide primero si el trabajo puede usar `--bare`, y por qué. Luego describe el trabajo: cómo se invoca a Claude, qué imprime, qué llamadas se permiten, qué contexto recibe, cómo se evitan las repeticiones y cómo controlas el ruido y el costo.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**El punto: sin `--bare`.** El repositorio depende de un *hook* para bloquear las escrituras en rutas protegidas, y `--bare` omite los *hooks* (y CLAUDE.md), de modo que con esa opción la protección dejaría de ejecutarse sin avisar y los estándares no llegarían. Este trabajo no debe usar `--bare`; si hiciera falta por otra razón, el trabajo no debe depender del *hook* (se restringen las herramientas) y debe pasar los estándares en el *prompt*. **Invocación.** `claude -p` (sin `--bare`) con `--output-format json` y `--json-schema`, de modo que el trabajo nunca espera e imprime `structured_output`. **Esquema.** `id`, `path`, `line`, `severity`, `body`, con un `enum` para la severidad. **Aprobaciones.** Solo la herramienta de comentarios en línea en `--allowedTools` para la revisión; todo lo demás se deniega; ninguna concesión amplia. **Independencia.** La revisión se ejecuta como una instancia aparte de la que generó el cambio, con el *diff*, los criterios de revisión y el tiquete pasados en el *prompt*. **Repeticiones.** En los *commits* posteriores, pasar los hallazgos anteriores con sus ids y pedir solo los problemas nuevos o aún sin atender; publicar los nuevos en línea y los abiertos en una línea de resumen. **Pruebas.** Pasar los archivos de prueba existentes; mantener los estándares, los criterios de prueba valiosa y los *fixtures* en CLAUDE.md, que se carga porque el trabajo no usa `--bare`. **Ruido y costo.** Filtrar por severidad, limitar los comentarios por ejecución, vigilar `total_cost_usd` como estimación y comparar comentarios resueltos con descartados después de un mes; una persona fusiona. Si falta `structured_output`, el trabajo falla.
+
+Las pruebas de la unidad comprueban las afirmaciones en que se apoya este diseño: el esquema rechaza un hallazgo sin severidad o sin línea, y el *pipeline* se detiene sin `structured_output`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Reparar el pipeline de un equipo {#ex-adv-2}
+
+Un equipo informa cinco síntomas: (1) el trabajo de revisión nocturno se ejecuta durante una hora y lo termina el tiempo límite; (2) tras una corrección para eso, el trabajo está en verde y no aparece ningún comentario; (3) los mismos comentarios vuelven tras cada *push*; (4) el revisor aprueba cambios escritos por la misma sesión; (5) las pruebas generadas repiten lo que la batería ya tiene. Da el diagnóstico, el orden de los arreglos y cómo verificas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) Una ejecución interactiva en un trabajo: sin `-p`, así que espera en su primera aprobación. (2) Una ejecución `-p` en modo Manual en la que se denegaron las llamadas que necesitaban aprobación, o no llegó ningún `structured_output` válido. (3) Sin hallazgos previos en el contexto, o emparejamiento por números de línea. (4) Autorrevisión: los supuestos del autor excusan sus defectos. (5) La batería no está en el contexto.
+
+**Orden.** (1) primero, porque no se puede observar nada más mientras el trabajo se cuelga. Luego (2), porque un trabajo en verde que no publica nada esconde todo lo que viene después: nombrar la herramienta estrecha en `--allowedTools` o aprobarla con un *hook*, y hacer fallar el trabajo cuando no llega un `structured_output` válido. Luego (3), pues los comentarios repetidos son lo que hace que la gente deje de leer. Luego (4), con una instancia aparte a la que se le den el *diff*, los estándares y el tiquete. Al final (5), pasando las pruebas existentes.
+
+**Verificación.** El trabajo termina por sí solo; el resultado muestra comentarios publicados; a lo largo de tres *commits* los duplicados son cero y un problema que se movió se sigue reconociendo; la revisión independiente encuentra un defecto que la autorrevisión no encontró; las propuestas generadas no coinciden con ningún escenario existente.
+
+Las pruebas de la unidad comprueban las afirmaciones que hay detrás: la ejecución sin `-p` se cuelga, el modo Manual deniega y termina, la estrategia A repite cuatro comentarios y la autorrevisión pasa por alto cuatro de siete.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.6" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un laboratorio de pipeline {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `runner.py`, `findings.py`, `dedupe.py` e `isolation.py`:
+
+1. Escribe un **ejecutor simulado** para un trabajo propio con al menos un paso que necesite aprobación. Muestra una ejecución interactiva que se cuelga, una en modo de impresión que deniega, una aprobada por un *hook* o una lista de permitidos y una que falla, con códigos de salida. Indica qué reglas son documentadas y cuáles son decisiones tuyas.
+2. Escribe un **pipeline de hallazgos**: un esquema con al menos cinco campos, un validador, una función de salida de la CLI que omita `structured_output` cuando la salida no sea válida y una función que publique cargas útiles en línea y un resumen para las líneas fuera del *diff*. Incluye el caso de salida ausente y muestra que el *pipeline* se detiene.
+3. Escribe una **simulación de eliminación de duplicados** sobre al menos tres *commits* con un problema que se mueve y uno corregido. Compara sin memoria, una comprobación por ruta y línea y hallazgos previos con ids estables, contando los duplicados.
+4. Escribe una **comparación de revisión** con supuestos que excusan algunos defectos, un defecto simple y uno que necesita el requisito. Compara la autorrevisión, una instancia independiente con el *diff* y una con el requisito. Rotula el modelo como supuesto ilustrativo.
+5. Escribe una **comparación de generación de pruebas** con escenarios candidatos, algunos duplicados y otros de poco valor, sin contexto, con las pruebas existentes y con pruebas y estándares, y un caso con `--bare` en el que los estándares no llegan.
+6. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-3.6"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 3.6 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-3.6"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.6"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.6" data-unit="ts-3.6"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 3.6 cuando puedes, sin apuntes:
+
+- ejecutar Claude Code en un *pipeline* con `-p`, decir qué pasa con una llamada que necesita aprobación y leer el resultado y no solo el código de salida;
+- obtener hallazgos comprobados por esquema con `--output-format json` y `--json-schema`, convertir `structured_output` en cargas útiles en línea y detener el trabajo cuando falta;
+- decir qué le da CLAUDE.md a una ejecución de CI, qué omite `--bare` y cómo pasar los estándares cuando se usa;
+- explicar por qué una instancia independiente revisa mejor que la sesión que escribió el código, y qué hay que darle;
+- volver a ejecutar una revisión con hallazgos previos en el contexto e informar solo los problemas nuevos o aún sin atender, y generar pruebas con las pruebas existentes y los estándares en el contexto;
+- decir qué está respaldado por la guía (aislamiento, hallazgos previos, pruebas existentes) y qué agrega la documentación (aprobaciones, códigos de salida, `structured_output`, `--bare`, el flujo de revisión);
+- juzgar si la automatización vale su costo y su ruido, y nombrar los antipatrones y los síntomas de fallo con la primera comprobación y el arreglo de cada uno.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.6, pp. 15–16 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-11-29 |
+| [Claude Code headless mode](https://code.claude.com/docs/en/headless) y [CLI reference](https://code.claude.com/docs/en/cli-reference) | Documentación oficial | `-p`/`--print`; códigos de salida; denegaciones en modo Manual y `dontAsk`; `--output-format`; `--json-schema` y `structured_output`; `--bare` y CLAUDE.md (D-26, D-11, X-04, X-20) | 2026-11-29 |
+| [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions) | Documentación oficial | Pautas de CLAUDE.md; comentarios en línea mediante una herramienta MCP nombrada en `--allowedTools`; los *pull requests* que ya tienen un comentario de Claude se omiten (complementario) | 2026-11-29 |
+| [TS 3.1, cómo se cargan los archivos juntos](../ts-3-1-claude-md/01-hierarchy.qmd#loading) | Este hub | Qué carga una sesión y desde dónde | 2026-11-29 |
+| [TS 1.2, aislamiento de contexto](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) | Este hub | Por qué los contextos aislados difieren | 2026-11-29 |
+| [TS 2.4, configuración del proyecto](../../02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.qmd#project-config) | Este hub | `claude -p` carga los servidores MCP del proyecto sin preguntar | 2026-11-29 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance: `-p`, `--output-format json` con `--json-schema`, CLAUDE.md como contexto de proyecto de CI, aislamiento del contexto de sesión, hallazgos previos en el contexto, pruebas existentes en el contexto y estándares de pruebas en CLAUDE.md. Los hechos sobre modo de impresión, aprobaciones, códigos de salida, formatos de salida, `structured_output` y `--bare`, y el flujo de revisión de GitHub Actions, están **respaldados por la documentación**; el aislamiento de sesión, los hallazgos previos y las pruebas existentes los enuncia la guía y **no la documentación**. Cada paso del trabajo, elección de código de salida, esquema, *commit*, huella, escenario candidato y conteo del código es un modelo didáctico, y el modelo de revisión con supuestos compartidos es un supuesto ilustrativo. El criterio sobre cuándo compensa la automatización, los antipatrones y los síntomas de fallo son una explicación original.
+
+::: {data-cch="section-status" data-unit="ts-3.6" data-section="practice"}
+:::

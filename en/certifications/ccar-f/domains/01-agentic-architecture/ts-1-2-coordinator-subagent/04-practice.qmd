@@ -1,0 +1,232 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 1.2 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, 10 original practice questions, flashcards, glossary, mastery checklist and references for TS 1.2."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Review a plan before delegating {#ex-basic-1}
+
+Before launching any subagent, the coordinator proposes this plan for "How is remote work affecting cities?": (1) office vacancy rates, (2) commercial lease prices, (3) office conversion projects. Assess the plan against the question: which dimensions are missing, how would the coordinator itself detect this, and what would you change in its prompt?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The plan covers one dimension only, commercial property; transport, housing, neighbourhood retail, municipal revenue and urban planning have no subtask. Run as is, every search would work and the report would still be partial, because the omission is in the plan, not the execution.
+
+The coordinator detects it by checking each subtask against a list of the question's dimensions before delegating. In its prompt: require the expected breadth and ask the synthesis to declare coverage gaps. Tuning subagent queries does not help: none was commissioned to cover what is missing.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Fix a subagent task {#ex-basic-2}
+
+The coordinator delegates: `"Using what we found so far, write the executive summary."` The summary that comes back is generic and cites nothing. Rewrite the delegation.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The subagent cannot see "what we found so far", because it does not inherit the coordinator's context. A self-contained task includes the goal, the audience, the constraints and the findings themselves, as structured data with sources:
+
+```text
+Write a 150-word executive summary for city planners.
+Use ONLY these findings; cite source_id for every claim; list any gaps you notice.
+FINDINGS_JSON: [{"claim": "...", "source_id": "S3", "date": "2025-11"}, ...]
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Plan dynamic delegation {#ex-int-1}
+
+A developer-productivity coordinator has three subagents: `code_search` (Grep/Glob/Read), `test_runner` (Bash) and `doc_writer` (Write). For each request, list which subagents to invoke and in what order:
+
+1. "Where is `retry_policy` defined?"
+2. "Add a docstring to every public function in `payments/`."
+3. "Why does `test_refund_flow` fail?"
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. `code_search` only. Running tests or writing documentation adds cost and latency and contributes nothing.
+2. `code_search` to list the public functions, then `doc_writer` with that list in its task. `test_runner` is optional: run it at the end only if docstrings could affect doctests.
+3. `test_runner` to reproduce the failure and capture its output, then `code_search` with that output in its task to locate the cause. Writing is not needed unless a fix is requested.
+
+The coordinator's prompt should ask it to analyse each request before delegating, and the subagent descriptions must make these choices obvious.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Partition a research scope {#ex-int-2}
+
+Three search subagents investigate "the economics of electric-vehicle adoption". In a trial run, all three returned mostly the same news articles. Propose a partition and write the boundary sentence for each task.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Partition by **subtopic**, by **source type**, or by both. For example:
+
+- **A** — consumer costs: purchase price, incentives, total cost of ownership. *"Do not cover charging infrastructure or manufacturing."*
+- **B** — infrastructure: charging networks, grid investment. *"Do not cover vehicle prices or manufacturing."*
+- **C** — industry: manufacturing, batteries, employment, using **academic and industry reports only**. *"Do not cover consumer pricing."*
+
+Check two things. The slices must **cover** the question together, and the boundaries should leave no overlap; any overlap that remains should be easy to spot.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Specify the error contract and the trace {#ex-int-3}
+
+In the research system of Example 4, the farm-labour search subagent times out after 30 s, having already found one source. Specify:
+
+1. exactly what the subagent returns to the coordinator;
+2. the coordinator's decision, and what the final answer must say;
+3. the trace events that would let an engineer reconstruct the run the next day.
+
+Then explain what goes wrong if the farm-labour subagent instead sends its partial result directly to the synthesis subagent.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. A `tool_result` with `is_error: true` and structured content, not an empty success (`findings: []` without an error), which the coordinator would read as "no sources exist":
+
+   ```json
+   {"failure": "timeout after 30 s", "attempted": "Find evidence on AI in farm labour.",
+    "partial_results": [{"claim": "...", "source_id": "S4", "date": "2026-01"}],
+    "suggestion": "retry with a longer timeout, or proceed and annotate the gap"}
+   ```
+
+2. The coordinator retries once if the budget allows. Otherwise it passes the partial result to synthesis, marked as partial, and the answer states that farm-labour coverage is incomplete because of a timeout. It does not abort the whole run.
+3. One `plan` event per coordinator decision (the delegations chosen) and one `delegate` event per subagent result (agent, status, failure, number of findings and gaps, round). The coordinator emits all of them, so a single log shows the whole flow.
+
+With a direct handoff, the coordinator never sees the failure or the partial result. It cannot retry or apply one error policy, its answer would claim full coverage, and the trace has a hole exactly where the failure happened.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Add an iterative refinement loop {#ex-adv-1}
+
+Extend `Coordinator` so that, after each synthesis, it re-delegates targeted searches for every reported gap. It repeats until there are no gaps or a limit of 3 rounds is reached. At the limit, the answer must state the remaining gaps. Write a test with a scripted run that needs two rounds.
+
+::: {.callout-tip collapse="true"}
+## Solution outline
+
+In mock mode the coordinator's decisions are scripted, so write the loop as a coordinator-side function (or a `Coordinator` method); Example 3's `Decide` steps implement the same logic:
+
+```python
+def refine(plan_round, synthesise, max_rounds=3):
+    """Coordinator-side loop; plan_round(gaps) delegates searches and returns new findings."""
+    findings = plan_round(None)                        # initial decomposition
+    for round_no in range(1, max_rounds + 1):
+        gaps = synthesise(findings)["gaps"]
+        if not gaps:                                   # coverage sufficient: normal ending
+            return {"status": "completed", "rounds": round_no, "findings": findings}
+        if round_no == max_rounds:                     # safeguard: never pay for work that is not synthesised
+            break
+        findings += plan_round(gaps)                   # targeted re-delegation for the gaps only
+    return {"status": "partial", "rounds": max_rounds, "findings": findings, "gaps": gaps}
+```
+
+The test scripts a first round missing two topics and a second round that closes them. It asserts `rounds == 2` and `status == "completed"`. A second test with gaps that never close asserts `status == "partial"` and that the gaps are reported. Compare with Example 3.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Single agent or multi-agent? {#ex-adv-2}
+
+For each case, choose a single agent, a coordinator with subagents, or a fixed workflow, and give two reasons:
+
+(a) answering customers' order-status questions;
+(b) a quarterly competitive analysis across ten competitors and four source types;
+(c) a nightly invoice pipeline with fixed steps, one of which must research each new supplier across registries, news and reviews.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Single agent.** The task is narrow, the tools are few, and it fits one context; latency matters to customers.
+
+(b) **Coordinator + subagents.** The scope is broad and separable by competitor and by source type. Isolated contexts keep each analysis focused, and hub-and-spoke routing gives observability, consistent error handling and a coverage check before synthesis.
+
+(c) **A fixed workflow with one multi-agent step.** The pipeline is known and must be repeatable, so it stays pre-configured (the plain case is in [TS 1.1](../ts-1-1-agentic-loops/01-foundations.qmd)). Only the supplier-research step is broad and separable, so that step can be a coordinator that fans out to subagents and returns structured results for the pipeline to validate.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.2" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a market-scan coordinator {#integrative}
+
+Build a coordinator and three subagents for "Scan the market for AI note-taking tools":
+
+- `search_vendors` (vendor sites);
+- `search_reviews` (independent reviews);
+- `synthesis`.
+
+Reuse `orchestration.py`.
+
+**Requirements**
+
+1. Hub-and-spoke: subagents never call each other, and every result returns to the coordinator.
+2. Self-contained tasks with structured findings (claim, `source_id`, date).
+3. A partition with written boundaries: vendor claims vs independent evidence.
+4. Iterative refinement on reported gaps, with a 3-round safeguard.
+5. A simulated failure of `search_reviews`: a structured error, partial results, and the gap stated in the answer.
+6. Tests for all of the above, offline and deterministic.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-1.2"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 1.2 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-1.2"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.2"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.2" data-unit="ts-1.2"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 1.2 when you can, without notes:
+
+- draw a hub-and-spoke design and explain what routing through the coordinator buys;
+- write a self-contained subagent task, and explain why "the findings above" fails;
+- decompose a broad question without gaps or overlap, and spot a too-narrow plan from the logs;
+- decide which subagents a query needs, and justify not running the full pipeline;
+- implement and test an iterative refinement loop with a safeguard;
+- decide when a single agent or a fixed workflow is the better design;
+- specify the structured error a failed subagent returns, the coordinator's decision, and the trace events that make the run debuggable.
+
+## References {#references}
+
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.2, pp. 5–6 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-11-25 |
+| [Subagents (Claude Code)](https://code.claude.com/docs/en/sub-agents) | Official documentation | `Agent` tool (renamed from Task in 2.1.63), aliases, subagent definitions | 2026-11-25 |
+| [Subagents in the Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Official documentation | Agent definitions (description, prompt, tools); `system:init` naming | 2026-11-25 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Official documentation | `tool_result` with `is_error` for failed delegations | 2026-11-25 |
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope.
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="practice"}
+:::

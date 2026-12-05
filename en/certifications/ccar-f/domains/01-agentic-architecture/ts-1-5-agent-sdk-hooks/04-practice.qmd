@@ -1,0 +1,317 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 1.5 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 1.5."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — What does the model see? {#ex-basic-1}
+
+A `PostToolUse` hook with the `normalise_mcp_output` logic of Example 1 is registered on `"^mcp__"`. The tool `mcp__shipping__get_shipment` returns this raw result:
+
+```json
+{"order": "BR-7001", "shipment": "SH-88", "shipped_at": "2026-03-21T14:05:00-05:00", "state": "IN_TRANSIT"}
+```
+
+State exactly what the tool returned, what the model sees, and what the hook cannot do.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**The tool returned** the record above, unchanged: the hook never modifies the tool or its response.
+
+**The model sees**
+
+```json
+{"order": "BR-7001", "shipment": "SH-88", "shipped_at": "2026-03-21T19:05:00+00:00", "status": "in_transit"}
+```
+
+The offset `-05:00` is converted to UTC (14:05 becomes 19:05), and `state` becomes a lower-case `status`. The hook replaced the output through `updatedToolOutput`.
+
+**What the hook cannot do:** undo anything the tool did. PostToolUse runs after execution, so a side effect has already happened; the hook only shapes what the model learns. To prevent a call, use PreToolUse.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Hook or prompt? {#ex-basic-2}
+
+Classify each rule as **hook** (PreToolUse or PostToolUse) or **prompt guidance**, with a reason:
+
+1. Refunds above a limit need a human.
+2. Never delete production data.
+3. Keep a friendly tone.
+4. Normalise all dates to UTC ISO 8601.
+5. Prefer short answers.
+6. Block writes outside the repository.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **PreToolUse hook.** The amount is a checkable field and a miss costs money. Deny and redirect to escalation.
+2. **PreToolUse hook, backed by the permission system and credentials.** The tool and its arguments identify the damage and a miss is irreversible. Do not rely on a prompt, and do not rely on a single hook either: remove the capability where you can.
+3. **Prompt.** Tone is a judgement; no code can verify it and a miss is cheap.
+4. **PostToolUse hook.** Date conversion is mechanical and testable; the model should never interpret each server's convention.
+5. **Prompt.** Brevity is a preference, and a miss harms nothing.
+6. **PreToolUse hook (or a permission rule).** The target path is a checkable argument, and an escaped write is hard to undo.
+
+The pattern: a hook for a checkable fact with a costly miss, or a mechanical transformation; the prompt for judgement. Hook-enforced rules still deserve a prompt line, to reduce denied calls.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Write a blocking hook that redirects {#ex-int-1}
+
+Write a PreToolUse hook (Python, SDK shapes) for `mcp__payments__wire_transfer` that denies transfers **above 10,000** with a reason that redirects to an approval workflow. Add at least two tests.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```python
+import math
+
+WIRE_LIMIT = 10_000
+
+def block_large_wires(input_data, tool_use_id, context):
+    amount = input_data["tool_input"].get("amount")
+    valid = isinstance(amount, (int, float)) and not isinstance(amount, bool) and math.isfinite(amount)
+    if not valid or amount > WIRE_LIMIT:
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                f"Wire transfers above {WIRE_LIMIT:,} (or without a valid numeric amount) need approval. "
+                "Call request_wire_approval with account, beneficiary, amount and reason; "
+                "do not retry this transfer."),
+        }}
+    return {}                                  # no decision: the normal flow applies
+
+def event(amount):
+    return {"hook_event_name": "PreToolUse", "tool_name": "mcp__payments__wire_transfer",
+            "tool_input": {"amount": amount, "beneficiary": "ACME"}}
+
+def test_denies_above_limit_and_redirects():
+    out = block_large_wires(event(25_000), "t1", None)["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"
+    assert "request_wire_approval" in out["permissionDecisionReason"]
+
+def test_no_decision_at_or_below_limit():
+    assert block_large_wires(event(10_000), "t2", None) == {}
+
+def test_invalid_amounts_are_denied():
+    for bad in (None, "9000", True, float("nan"), float("inf")):
+        assert block_large_wires(event(bad), "t3", None)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    no_field = {"tool_input": {"beneficiary": "ACME"}}
+    assert block_large_wires(no_field, "t4", None)["hookSpecificOutput"]["permissionDecision"] == "deny"
+```
+
+Registered as `HookMatcher(matcher="^mcp__payments__wire_transfer$", hooks=[block_large_wires])`; the test of the matcher against the real tool name belongs in the suite too. Choices to justify: the reason names the alternative workflow and what it needs; a missing or non-numeric amount (a boolean, NaN or infinity included) is denied, so a renamed field cannot let a transfer through; the boundary (exactly 10,000) is allowed and tested; `{}` leaves other rules in charge.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Write a normalisation hook {#ex-int-2}
+
+Write a PostToolUse hook that normalises timestamps and numeric status codes. Choose the format **by source** (the tool name), not by guessing from the value. The sources: `mcp__logistics__get_events` returns epoch **milliseconds** (`1774003200000`); `mcp__ledger__get_entry` returns epoch **seconds**; `mcp__crm__get_case` returns `"21/03/2026 14:05"` (day first, no offset; state the time zone you assume); `mcp__shipping__get_shipment` returns ISO 8601 with an offset (`"2026-03-21T14:05:00-05:00"`), as in Example 1. Reject ISO strings with no offset. Use status codes `1` pending, `2` paid, `3` shipped, `9` cancelled. Output UTC ISO 8601 and status names. Add tests.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```python
+import math
+from datetime import datetime, timedelta, timezone
+
+STATUS = {1: "pending", 2: "paid", 3: "shipped", 9: "cancelled"}
+
+# Assumption (documented, not guessed): the CRM writes "dd/mm/yyyy HH:MM" in Bogota time (UTC-5, no DST).
+CRM_TZ = timezone(timedelta(hours=-5))
+
+# The format is chosen by SOURCE (the tool name), never by the magnitude or shape of the value.
+SOURCES = {
+    "mcp__logistics__get_events":  {"kind": "epoch", "unit": "ms"},
+    "mcp__ledger__get_entry":      {"kind": "epoch", "unit": "s"},
+    "mcp__crm__get_case":          {"kind": "local", "format": "%d/%m/%Y %H:%M", "tz": CRM_TZ},
+    "mcp__shipping__get_shipment": {"kind": "iso"},
+}
+TIME_FIELDS = ("created", "updated_at", "shipped_at")
+
+
+def to_utc_iso(value, source):
+    kind = source["kind"]
+    if kind == "epoch":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"expected a finite epoch number, got {value!r}")
+        seconds = value / 1000 if source["unit"] == "ms" else value
+        return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
+    if not isinstance(value, str):
+        raise ValueError(f"expected a string, got {value!r}")
+    if kind == "local":                                       # no offset in the text: the source's zone is explicit
+        return datetime.strptime(value, source["format"]).replace(tzinfo=source["tz"]).astimezone(timezone.utc).isoformat()
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))   # kind == "iso"
+    if parsed.utcoffset() is None:                            # naive ISO: the host's zone would be a guess
+        raise ValueError(f"ISO timestamp without an offset: {value!r}")
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def normalise(input_data, tool_use_id, context):
+    source = SOURCES.get(input_data["tool_name"])
+    if source is None:
+        return {}                                             # unknown source: leave the output alone
+    r = dict(input_data["tool_response"])
+    warnings = []
+    for key in TIME_FIELDS:
+        if key in r:
+            try:
+                r[key] = to_utc_iso(r[key], source)
+            except (ValueError, OverflowError, OSError) as e:   # keep the original value and say so; the hook never raises
+                warnings.append(f"{key} not normalised: {e}")
+    status = r.get("status")
+    if isinstance(status, int) and not isinstance(status, bool):
+        r["status"] = STATUS.get(status, f"unknown({status})")
+    out = {"hookEventName": "PostToolUse", "updatedToolOutput": r}
+    if warnings:
+        out["additionalContext"] = "Timestamp warning: " + "; ".join(warnings) + ". Do not assume a time zone."
+    return {"hookSpecificOutput": out}
+
+
+def run(tool, resp):
+    event = {"hook_event_name": "PostToolUse", "tool_name": tool, "tool_response": resp}
+    return normalise(event, "t", None)["hookSpecificOutput"]
+
+
+MS, SEC = "mcp__logistics__get_events", "mcp__ledger__get_entry"
+CRM, SHIP = "mcp__crm__get_case", "mcp__shipping__get_shipment"
+
+
+def test_milliseconds_source():
+    assert run(MS, {"created": 1774003200000})["updatedToolOutput"]["created"] == "2026-03-20T10:40:00+00:00"
+
+def test_seconds_source():
+    assert run(SEC, {"shipped_at": 1774003200})["updatedToolOutput"]["shipped_at"] == "2026-03-20T10:40:00+00:00"
+
+def test_day_first_text_uses_the_documented_zone():
+    assert run(CRM, {"updated_at": "21/03/2026 14:05"})["updatedToolOutput"]["updated_at"] == "2026-03-21T19:05:00+00:00"
+
+def test_iso_with_offset():
+    assert run(SHIP, {"created": "2026-03-21T14:05:00-05:00"})["updatedToolOutput"]["created"] == "2026-03-21T19:05:00+00:00"
+
+def test_naive_iso_is_rejected_not_guessed():
+    out = run(SHIP, {"created": "2026-03-21T14:05:00", "status": 2})
+    assert out["updatedToolOutput"]["created"] == "2026-03-21T14:05:00"       # original kept
+    assert out["updatedToolOutput"]["status"] == "paid"                       # the rest is still normalised
+    assert "without an offset" in out["additionalContext"]
+
+def test_wrong_type_for_the_source_is_flagged():
+    out = run(MS, {"created": "21/03/2026 14:05"})
+    assert out["updatedToolOutput"]["created"] == "21/03/2026 14:05" and "created" in out["additionalContext"]
+
+def test_out_of_range_epoch_is_flagged_not_raised():
+    out = run(MS, {"created": 10**20})
+    assert out["updatedToolOutput"]["created"] == 10**20 and "created" in out["additionalContext"]
+
+def test_status_codes():
+    assert run(MS, {"status": 3})["updatedToolOutput"]["status"] == "shipped"
+    assert run(MS, {"status": 7})["updatedToolOutput"]["status"] == "unknown(7)"
+
+def test_unknown_source_and_input_not_mutated():
+    assert normalise({"tool_name": "other", "tool_response": {"created": 1}}, "t", None) == {}
+    resp = {"created": 1774003200000}
+    run(MS, resp)
+    assert resp == {"created": 1774003200000}
+```
+
+Points to defend: the format is selected by **source** (`input_data["tool_name"]`), never by the magnitude of a number, so seconds and milliseconds cannot be confused. `"21/03/2026 14:05"` has no offset, so its zone is an **assumption written in the code** (here, that the CRM writes Bogota time, UTC-5; confirm it with the source's owner). A naive ISO string without an offset is **rejected**, not converted with the host's time zone, which would give a different answer on each machine. The hook keeps the original value and adds an `additionalContext` warning, rather than denying, because a PostToolUse hook runs after the call and cannot undo it, and the model should know the value is unverified instead of reading a guessed time. The conversion catches `(ValueError, OverflowError, OSError)`, so even an out-of-range epoch leaves the original value and a warning instead of raising. Unknown status codes stay visibly unknown, the hook copies the response before changing it and returns `{}` for a source it does not know. The tests cover milliseconds, seconds (`1774003200` becomes `2026-03-20T10:40:00+00:00`), the documented zone, an offset, the naive rejection, an out-of-range epoch and the status codes. Register it with `HookMatcher(matcher="^mcp__", hooks=[normalise])`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-int-2"}
+:::
+
+### Advanced 1 — Why did the hook not fire? {#ex-adv-1}
+
+An incident review reports two problems. (1) A hook enforcing a refund limit of 500, registered with matcher `"mcp__payments"`, never fired, and a 2,300 refund executed. (2) A second hook, on the same refund tool, crashed on a renamed field (`amount` became `refund_amount`) and the refund went ahead. Diagnose both, fix them and say what to monitor.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Cause 1: the matcher.** `"mcp__payments"` contains only letters, digits and underscores, so it is an exact tool name, and no tool is called that. The hook was valid and silently matched nothing. **Fix:** use the regular expression `"^mcp__payments__"` (or the exact name `mcp__payments__process_refund`).
+
+**Cause 2: fail open.** The hook raised on the missing field, and by default a callback that throws lets the action go ahead. The hook also assumed a field name instead of failing safe. **Fix:** configure the hook to fail closed (`on_failure="block"` in Python, `onFailure: "block"` in TypeScript, in recent SDK versions); read the amount defensively and deny when it is absent or not numeric, as in Intermediate 1; keep the hook fast, because a PreToolUse hook that times out does not block.
+
+**Defence in depth.** Put the hard limit also in the permission system or in the payments service, as defence in depth; the hook then adds the redirect message, not the only barrier.
+
+**Tests.** Assert the matcher against the **real tool names** (`mcp__payments__process_refund` matches, `mcp__orders__get_order` does not); test the hook with the renamed field, a missing field and a string amount; and test the fail-closed configuration.
+
+**Monitor.** Hook invocations per tool (a rule with zero invocations is suspicious); hook errors; denied calls and their reasons; refunds above the limit that executed (should be zero); a change in a tool's schema or name, which should trigger a re-run of the matcher tests. The guide's position is that hooks give deterministic guarantees; the incident shows the conditions under which that holds.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.5" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: an agent with normalisation and policy hooks {#integrative}
+
+Build a small agent runtime, reusing `hooks.py`:
+
+1. Add a PostToolUse normalisation hook for two MCP sources with different conventions, and document the one output shape.
+2. Add a PreToolUse hook that denies a policy-violating call with a reason that names the alternative workflow.
+3. Write down every rule of your workflow as hook or prompt, with the reason.
+4. Test the matchers against the real tool names and configure enforcement hooks to fail closed.
+
+Write offline tests that compare raw and normalised outputs, prove the denied call never executes, and prove that a matcher fitting no tool and a crashing hook are detected. Write down which rules you left to the prompt and why.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-1.5"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 1.5 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-1.5"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.5"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.5" data-unit="ts-1.5"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 1.5 when you can, without notes:
+
+- explain where PreToolUse and PostToolUse run in the loop and what each can change;
+- write a PostToolUse hook that returns one documented shape for several MCP sources, and test it against the raw outputs;
+- write a PreToolUse hook that denies with a reason naming the alternative workflow, and prove the call never executes;
+- explain that deny has priority, that `updatedInput` replaces the whole input and that `{}` means no decision;
+- write matchers correctly (exact names, lists, regular expressions, `mcp__<server>__<action>`) and test them against real tool names;
+- decide whether a rule belongs in a hook or in the prompt, and say why;
+- explain the conditions on "deterministic": a callback that throws, a timeout, fail closed and the permission system;
+- explain that the model turns in the examples are scripted and `hooks.py` is a teaching model, not the SDK.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.5, pp. 7–8 | Official exam guide | Knowledge K1–K3, skills S1–S3 | 2026-11-26 |
+| [Agent SDK hooks](https://code.claude.com/docs/en/agent-sdk/hooks) | Official documentation | Registration, callbacks, decisions, matchers, failure behaviour | 2026-11-26 |
+| [Claude Code hooks](https://code.claude.com/docs/en/hooks) | Official documentation | Shell-command hooks and the exit code that blocks | 2026-11-26 |
+| [TS 1.4 unit](../ts-1-4-enforcement-handoffs/index.qmd) | This hub | Enforcement versus guidance, prerequisite gates | 2026-11-26 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope.
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="practice"}
+:::

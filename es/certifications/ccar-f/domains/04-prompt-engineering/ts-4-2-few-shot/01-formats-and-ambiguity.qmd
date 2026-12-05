@@ -1,0 +1,135 @@
+---
+title: "1 · Formatos y casos ambiguos"
+subtitle: "TS 4.2 · Por qué los ejemplos fijan el formato de salida, cuántos y cuán variados, mostrar el razonamiento de una elección y generalizar frente a coincidir"
+description: "Por qué las instrucciones detalladas dejan abierto un formato de salida y los ejemplos resueltos lo cierran, por qué de dos a cuatro ejemplos es el rango de trabajo y qué hace mal un solo ejemplo o una severidad repetida, cómo los ejemplos que muestran por qué una acción gana sobre alternativas plausibles permiten que un modelo resuelva un caso que no se enumeró, y por qué una lista de casos coincidentes falla con un patrón nuevo."
+body-classes: cch-unit
+---
+
+## Por qué los ejemplos fijan el formato {#consistency}
+
+Supón que un trabajo de revisión le dice al modelo: «Informa cada hallazgo con su ubicación, el problema, una severidad (`low`, `medium`, `high` o `critical`) y un arreglo sugerido». Cada palabra es clara y la salida sigue variando: una ejecución escribe `path:line | issue | severity | fix`, otra escribe una frase («En el módulo de autenticación puede haber un problema con la comparación»), una tercera olvida el arreglo, una cuarta llama «seria» a la severidad. La instrucción enumera los **campos**, pero no muestra la **forma**: el orden, los separadores, cómo se escribe la ubicación, cómo se ve un valor de severidad. Un script posterior, una herramienta que publica comentarios o una persona que recorre veinte hallazgos necesitan que la forma sea la misma siempre (K1, S2, p. 17 de la guía).
+
+*Etiqueta: respaldado por la guía en cuanto a la afirmación de que los ejemplos son la técnica más eficaz cuando las instrucciones detalladas por sí solas dan una salida inconsistente. Por qué funciona es una explicación original: una instrucción acota las salidas que la satisfacen, pero muchas formas todavía la satisfacen, mientras que un ejemplo es un miembro concreto del conjunto que el modelo puede copiar.*
+
+El Ejemplo 1 mide esto en un revisor simulado. Tiene 12 problemas y se ejecuta 5 veces, así que son 60 hallazgos. Un hallazgo **cumple** cuando es `path:line | issue | severity: <level> | fix: <text>` con un nivel de los cuatro permitidos. Sin ejemplos, el modelo simulado no tiene una forma preferida: una tabla fija de ocho ranuras decide el estilo de cada hallazgo, y tres de las ocho ranuras resultan ser la objetivo (24 de los 60 hallazgos). Con ejemplos, el modelo simulado lee el **estilo de cada ejemplo renderizado** y lo copia. Ambas reglas son **decisiones didácticas**, no una afirmación sobre cómo funciona un modelo.
+
+```text
+== instructions: 'Report each finding with its location, the issue, a severity (low, medium, high or critical) and a suggested fix.'
+== sample of what instructions alone produced (run 0, first four issues)
+  src/orders.py:42 | Total is computed before the discount is applied | severity: medium | fix: Apply the discount first
+  src/auth.py:88 | Password compared with ==, which leaks timing | severity: high | fix: Use a constant-time comparison
+  In src/cache.py there may be a problem: cache key omits the locale. It might be worth a look.
+  In src/report.py there may be a problem: loop re-reads the file on every iteration. It might be worth a look.
+```
+
+*Salida real del Ejemplo 1 (abreviada).* Los dos primeros hallazgos están en la forma objetivo y los dos siguientes son prosa sin línea, sin severidad y sin arreglo. Sobre los 60 hallazgos, las instrucciones por sí solas cumplen en el 40 %.
+
+Lo que muestran los ejemplos es el **formato**, así que cada ejemplo es un hallazgo terminado con sus cuatro campos, para un caso que no está en el conjunto de prueba. Un hallazgo con ubicación, problema, severidad y arreglo, escrito una vez en la forma que quieres, hace más que un párrafo que describa esa forma.
+
+| Solo instrucciones | Con ejemplos |
+|---|---|
+| «Da la ubicación, el problema, una severidad y un arreglo» | Tres hallazgos en la forma exacta, cada uno de un archivo distinto |
+| «Usa un formato consistente» | Los mismos separadores, los mismos nombres de campo y las mismas palabras de severidad en cada ejemplo |
+| «La severidad debe ser una de `low`, `medium`, `high`, `critical`» | Un ejemplo por nivel, para que los valores se vean y no solo se nombren |
+
+## Cuántos ejemplos, y cuán variados {#how-many}
+
+El rango de la guía es de **dos a cuatro** ejemplos dirigidos. La razón es un balance, y el Ejemplo 1 muestra sus dos lados.
+
+```text
+== by number of target-format examples (the first k of four, one per severity level, in order low to critical)
+  0 examples: conformance 0.40; severity equal to the issue's 0.68
+  1 example: conformance 0.80; severity equal to the issue's 0.13
+  2 examples: conformance 0.85; severity equal to the issue's 1.00
+  3 examples: conformance 1.00; severity equal to the issue's 1.00
+  4 examples: conformance 1.00; severity equal to the issue's 1.00
+```
+
+*Salida real del Ejemplo 1 (abreviada).* La conformidad sube de 0,40 a 0,80 con un ejemplo y llega a 1,00 con tres, y las tasas intermedias son las **tablas de lapso** del modelo simulado: un ejemplo se ignora en dos ranuras de ocho, dos en una ranura, tres o más en ninguna. Las ranuras no contienen el mismo número de hallazgos (las del lapso tienen 12 y 9 de los 60), y por eso las tasas son 0,80 y 0,85. Es una decisión didáctica que representa una idea sencilla: una sola demostración parece un accidente, y varias que coinciden parecen una regla.
+
+La segunda columna es la más instructiva. Con **un** ejemplo la forma es casi siempre correcta y la severidad acierta solo en el 13 % de los hallazgos. El modelo simulado copia la severidad de un ejemplo solitario sobre cada hallazgo en el que sigue al ejemplo, porque nada en el *prompt* dice que ese valor debe variar. Sin ejemplos es 0,68, porque 41 de los 60 hallazgos caen en ranuras que conservan la severidad del problema: un ejemplo empeora esa columna, no la mejora. Es la primera forma de un riesgo que vuelve más adelante en la unidad: el modelo toma **una característica superficial de los ejemplos** (aquí, un valor repetido) como parte del patrón.
+
+Dos casos más, del mismo ejemplo:
+
+```text
+== three examples that disagree: two in the target format, one without a fix
+  conformance 0.67
+== three examples that agree on format but all show severity 'high'
+  conformance 1.00; severity equal to the issue's 0.33
+```
+
+*Salida real del Ejemplo 1 (abreviada).* Si los ejemplos **no coinciden**, la salida no coincide: un tercio sigue al ejemplo raro, así que la conformidad baja a 0,67. Si coinciden en el formato pero **todos muestran la misma severidad**, la forma es perfecta y la severidad acierta en un tercio de los hallazgos, porque el modelo lee `high` como parte del formato.
+
+De ahí se siguen tres reglas de trabajo, y son criterio, no reglas de la guía:
+
+- **De dos a cuatro, elegidos para cubrir la variación.** Menos de dos parece accidental; muchos más cuestan *tokens*, desplazan otro contexto y hacen más probable que se copie algún accidente de los ejemplos. Agrega un ejemplo solo cuando muestre algo que los otros no muestran.
+- **Hazlos coincidir en lo que debe ser constante y diferir en lo que debe variar.** La forma es constante. La severidad, el archivo y la redacción del problema varían: un ejemplo por nivel de severidad elimina el fallo del valor copiado.
+- **Mantenlos fuera del conjunto de prueba.** Un ejemplo que también es una entrada no enseña nada sobre entradas nuevas y hace que las mediciones se vean mejor de lo que son.
+
+*Etiqueta: el rango de dos a cuatro está respaldado por la guía; las reglas y las cifras de lapso del modelo simulado son una explicación original y una decisión didáctica.* En Claude Code la misma idea aparece como ejemplos de entrada y salida y casos de prueba ([TS 3.5, cuántos ejemplos y cuáles](../../03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.qmd#how-many)); aquí el objetivo es el formato de la salida de un *prompt*.
+
+## Mostrar el razonamiento para un caso ambiguo {#ambiguous}
+
+El formato es el caso fácil, porque la respuesta correcta es una sola forma. El caso difícil es una petición donde **dos acciones son plausibles** y el *prompt* no dice cuál gana. Un agente de soporte tiene tres herramientas: `lookup_customer`, `lookup_order` y `check_policy`. La petición «¿Puedo devolver la tetera de ORD-4012 después de 40 días?» menciona un pedido, así que la herramienta de pedidos parece correcta, y pregunta por una devolución, así que la herramienta de políticas también parece correcta. Las instrucciones que describen cada herramienta no lo resuelven, porque cada descripción coincide (K2, S1).
+
+El mismo tipo de caso aparece en el trabajo de revisión: una rama a la que solo se llega en una combinación rara de condiciones, donde la pregunta es si la prueba faltante es un vacío de cobertura o una ruta inalcanzable. En ambos casos, lo que le falta al modelo no es una definición sino una **decisión**, y un ejemplo es una decisión.
+
+La habilidad que pide la guía es escribir ejemplos **dirigidos** para estos casos y mostrar **por qué** se eligió una acción sobre las alternativas plausibles. Un ejemplo que solo da la respuesta («usa `check_policy`») enseña una respuesta. Un ejemplo que da la respuesta y la razón enseña a decidir:
+
+> **Petición:** «¿Puedo devolver la licuadora de ORD-2210 después de 40 días?»
+> **Elegida:** `check_policy`. **Rechazada:** `lookup_order`.
+> **Por qué:** la pregunta es sobre una regla, no sobre lo que contiene el pedido; el pedido se puede leer después de que la regla permita una devolución.
+
+*Etiqueta: respaldado por la guía en cuanto a la habilidad y a los ejemplos de casos ambiguos. Las herramientas, las señales y la verdad de referencia son un ejercicio original y una decisión didáctica.*
+
+El Ejemplo 2 le da al modelo simulado tres ejemplos así, cada uno nombrando la señal que decidió y la que perdió, y diez peticiones nuevas. El modelo simulado conserva la **precedencia** que muestra cada ejemplo (una referencia de pedido gana a una referencia de cuenta; una pregunta de política gana a una referencia de pedido y a una de cuenta) y la aplica a las señales que encuentra en una petición nueva. Cuando las señales que sobreviven apuntan a más de una herramienta, hace una pregunta aclaratoria y no adivina.
+
+## Generalizar frente a coincidir {#generalise}
+
+Según la guía (K3), los ejemplos sirven para algo más que reconocer casos ya vistos: el modelo puede llevar su criterio a situaciones que nadie anticipó. El contraste es entre dos maneras de leer los mismos ejemplos:
+
+- **Leídos como una tabla de consulta:** una petición que se parece a un ejemplo recibe la respuesta de ese ejemplo, y cualquier otra recibe lo que darían las instrucciones por sí solas.
+- **Leídos por su razonamiento:** el *porqué* del ejemplo se vuelve una regla que se aplica a una combinación nueva de las mismas señales.
+
+El Ejemplo 2 ejecuta ambos lectores sobre las mismas diez peticiones, con los mismos tres ejemplos, y los compara con las instrucciones por sí solas:
+
+```text
+== totals (correct / wrong / asked)
+  instructions alone: 3 / 7 / 0
+  3 examples, read literally: 5 / 5 / 0
+  3 examples, read for reasoning: 7 / 0 / 3
+  4 examples, read for reasoning: 10 / 0 / 0
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Las instrucciones por sí solas toman la primera herramienta plausible de la lista y aciertan en 3 de 10. Leídos al pie de la letra, los ejemplos corrigen las dos peticiones que casi copian un ejemplo (sus palabras se superponen en 0,78 y 0,67 frente al 0,50 que necesita el lector literal) y, por suerte, en tres de las otras ocho donde el valor por defecto acierta: 5 bien, 5 mal. Leídos por su razonamiento, los mismos tres ejemplos dan 7 bien y **ninguna respuesta equivocada**. Las 3 que no quedan bien son preguntas aclaratorias, porque esas peticiones combinan una señal que ningún ejemplo clasificó.
+
+Esa es la forma de la generalización, y su límite. El lector por razonamiento gana las respuestas a peticiones cuya **redacción es nueva** y cuyas **señales son conocidas**. Para peticiones con una combinación de señales que ningún ejemplo clasifica, pregunta en lugar de adivinar, que es el fallo seguro. Un cuarto ejemplo, dirigido exactamente a ese vacío (una pregunta de estado con solo una referencia de cuenta), cierra las tres en estas diez peticiones: 10 bien, 0 mal, 0 preguntas. Es un ajuste, no un pronóstico: el cuarto ejemplo se eligió a partir de estas peticiones, así que vuelve a medir con peticiones de las que no se eligió. La lección para escribir *prompts* es leer los fallos de un *prompt few-shot* como una lista de **decisiones faltantes** y agregar el ejemplo que aporta uno. Más copias del mismo ejemplo no lo hacen.
+
+::: {.callout-note}
+## Por qué una lista de casos no es una regla
+
+Una lista de casos es una afirmación sobre esos casos. «Cuando la petición diga “¿Dónde está ORD-1021?”, usa `lookup_order`» es verdadera e inútil para «¿Ya se envió ORD-6001?». Una razón es una afirmación sobre un **tipo** de caso: «una referencia que identifica un registro gana a una consulta que devuelve muchos». El primer ejemplo solo coincide cuando coinciden las palabras; el segundo se aplica siempre que aparezcan las mismas señales. Si tus ejemplos no tienen razones, un modelo todavía puede extraer parte del patrón, pero le has dado menos que extraer, y después no puedes saber qué parte extrajo.
+:::
+
+## Comprueba lo que entendiste {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un *prompt* enumera los cuatro campos de un hallazgo y la salida acierta en 6 ejecuciones de 10 y en las otras cuatro no trae severidad. ¿Agregarías ejemplos, y cuántos?
+
+Sí, porque la instrucción ya nombra los campos y la salida sigue variando: lo que está subdeterminado es la forma, no el contenido. De dos a cuatro hallazgos en la forma exacta, cada uno de un archivo distinto y con una severidad distinta, son el rango de trabajo. Comprueba en un conjunto nuevo de entradas que la conformidad subió, y mira las severidades además de la forma, porque una sola severidad repetida se copiaría.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Dos ejemplos muestran el formato y ambos tienen severidad `medium`. La conformidad es perfecta, pero los revisores dicen que casi todo es `medium`. ¿Qué pasó y cuál es el arreglo?
+
+Los ejemplos coinciden en un valor que debía variar, así que el modelo lee `medium` como parte del formato. Es el fallo del valor repetido del modelo simulado en el Ejemplo 1. Reemplaza uno de los ejemplos por un hallazgo de otro nivel, para que se vea que los valores varían, y mantén la forma idéntica. Definir cada nivel también en la instrucción son los [ejemplos de severidad del TS 4.1](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#severity).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tus ejemplos dicen todos «usa la herramienta de pedidos cuando el mensaje contenga un número de pedido», y el agente sigue eligiendo la herramienta equivocada para «¿Puedo devolver ORD-4012?». ¿Por qué?
+
+Los ejemplos dan la respuesta para la señal «número de pedido» y nada sobre qué hacer cuando compite una **segunda** señal. Una petición con un número de pedido y una pregunta de política coincide con dos acciones plausibles, y ningún ejemplo las clasificó. Agrega un ejemplo en el que las dos señales compitan, con la razón («la pregunta es sobre una regla, no sobre el pedido»). El arreglo es una decisión nueva, no otra copia del primero.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.2" data-section="formats"}
+:::

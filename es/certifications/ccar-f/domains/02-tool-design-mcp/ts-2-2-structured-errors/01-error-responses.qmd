@@ -1,0 +1,191 @@
+---
+title: "1 · Respuestas de error estructuradas"
+subtitle: "TS 2.2 · La marca isError, cuatro categorías, reintentabilidad, metadatos y explicaciones seguras para el cliente"
+description: "Cómo una herramienta MCP informa un fallo con isError, las cuatro categorías de error, por qué un Operation failed uniforme impide la recuperación, errores reintentables frente a no reintentables, los metadatos que se deben devolver, fallos por reglas de negocio con explicaciones comprensibles para el cliente, compensaciones y una autoevaluación."
+body-classes: cch-unit
+---
+
+## La marca isError {#iserror}
+
+Una llamada a una herramienta puede salir mal en dos niveles distintos, y la especificación MCP los mantiene separados (versión 2026-07-28):
+
+| Nivel | Ejemplo | Cómo se informa |
+|---|---|---|
+| **Protocolo** | El nombre de la herramienta no existe; la solicitud está mal formada | Una respuesta de error JSON-RPC. La llamada nunca llegó a la herramienta. |
+| **Ejecución de la herramienta** | La herramienta se ejecutó y el servicio de pedidos agotó el tiempo de espera; un argumento no pasó la validación; una política rechazó la acción | Un resultado normal con `isError: true` y la explicación en `content` |
+
+*Etiqueta: respaldado por la documentación. Fuente: [Especificación MCP, Tools](https://modelcontextprotocol.io/specification/latest/server/tools), consultada el 2026-11-28.*
+
+El patrón de la guía (guía §6, TS 2.2, p. 10) trata de la segunda fila. La marca importa por lo que habilita: el resultado vuelve a la conversación como información, y el modelo puede razonar sobre él. Un resultado que dice «no such order» **sin** la marca parece un dato; el agente puede tratar la frase como una respuesta. Un resultado **con** la marca dice «esto no funcionó, y este es el motivo», que es lo que necesita la recuperación.
+
+Del lado de la Messages API, el equivalente es el campo `is_error: true` de un bloque `tool_result` ([Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consultada el 2026-11-28). Una aplicación que se sitúa entre un servidor MCP y el modelo tiene que responder cada bloque `tool_use` con un `tool_result`; cómo una biblioteca cliente convierte un error JSON-RPC en ese resultado es un detalle de la biblioteca, así que consulta su documentación en lugar de suponerlo.
+
+Un resultado de herramienta con la forma del `CallToolResult` de MCP se ve así en el código de la unidad:
+
+```json
+{"isError": true,
+ "content": [{"type": "text", "text": "{\"errorCategory\": \"transient\", \"isRetryable\": true, ...}"}]}
+```
+
+::: {.callout-warning}
+## Qué es estándar y qué es convención
+
+`isError` y `content` vienen de la especificación MCP. **`errorCategory`, `isRetryable` y un mensaje dirigido al cliente no.** La especificación deja el texto de un error al servidor. La guía del examen enseña esos campos como un diseño que se debe aplicar, y esta unidad hace lo mismo; dónde viven (un bloque de texto JSON, como aquí, u otro lugar que tu servidor y tu cliente acuerden) es una decisión. No los busques en la especificación, y no supongas que otro servidor usará los mismos nombres.
+:::
+
+## Por qué fallan los errores uniformes {#uniform-errors}
+
+El antipatrón es un servidor que captura toda excepción y devuelve siempre lo mismo:
+
+```json
+{"isError": true, "content": [{"type": "text", "text": "Operation failed"}]}
+```
+
+Pone bien la marca. Aun así elimina todo lo que el agente necesita. El Ejemplo 1 envía cuatro fallos distintos a través de dos servidores: uno que devuelve esa frase y otro que devuelve errores estructurados. Detrás de «Operation failed» hay cuatro situaciones sin relación entre sí:
+
+| Qué ocurrió en realidad | El siguiente paso correcto | Qué puede hacer un agente que solo tiene «Operation failed» |
+|---|---|---|
+| El servicio de pedidos agotó el tiempo de espera una vez | Repetir la llamada | Repetirla (bien) o detenerse (se abandona una tarea recuperable) |
+| Al número de pedido le falta el prefijo | Corregir el argumento y llamar de nuevo con él, o pedir el número correcto | Repetir la misma llamada equivocada, o detenerse |
+| Un reembolso supera el límite automático | Explicar la regla, ofrecer una persona | Repetir, y luego decirle al cliente que lo intente más tarde |
+| El pedido pertenece a otro cliente | No reintentar; traspasar | Repetir, y luego decirle al cliente que lo intente más tarde |
+
+Sin información, un agente tiene dos políticas. El **reintento ciego** repite todo fallo hasta agotar su presupuesto: en el Ejemplo 1 hace `3` llamadas en cada uno de los tres fallos no transitorios, así que `6` de esas `9` llamadas nunca pueden tener éxito. **Rendirse** nunca repite: abandona el tiempo de espera que habría tenido éxito en la segunda llamada. Ambas políticas terminan diciéndole al cliente «Sorry, something went wrong. Please try again later.». Ese mensaje es incorrecto para la regla de reembolso y para el rechazo de permisos: intentarlo más tarde no cambia nada, y al cliente no se le dice qué hacer.
+
+Este es el punto de la guía: el agente no es torpe. Se le entregó un fallo sin tipo, y **las decisiones de recuperación necesitan el tipo**. Hacer al modelo «más listo» frente a «Operation failed» no puede recuperar la información que el servidor descartó.
+
+## Las cuatro categorías {#categories}
+
+La guía distingue cuatro tipos de fallo. Se separan con una sola pregunta: *¿qué tendría que cambiar para que la llamada tuviera éxito?*
+
+| Categoría | Qué tendría que cambiar | ¿Repetir la misma llamada? | Siguiente paso típico del agente |
+|---|---|---|---|
+| **transient** (transitorio) | Nada en la llamada; el mundo se recupera (un tiempo de espera, un servicio brevemente no disponible, un límite de tasa) | Sí, dentro de un presupuesto | Esperar si se le indica (`retryAfterSeconds`), repetir; si se agota el presupuesto, escalar con lo intentado |
+| **validation** (validación) | La entrada (un argumento mal formado o ausente, un identificador desconocido) | No: la misma entrada vuelve a fallar | Corregir el argumento si puede; si no, pedir al usuario el valor correcto |
+| **business** (negocio) | Los hechos o quien es dueño de la regla (un reembolso por encima del límite, un pedido fuera de la ventana de devolución) | No | Explicar la regla al cliente; ofrecer la vía de excepción (una persona) |
+| **permission** (permisos) | Quién pregunta (quien llama no puede ver ese registro, o la credencial no tiene un alcance) | No | No probar variantes; decirle al usuario qué no es posible y traspasar |
+
+```{mermaid}
+%%| fig-cap: "Qué puede hacer un agente con cada categoría."
+flowchart TD
+  F["Un resultado de herramienta con isError = true"] --> C{"errorCategory"}
+  C -- "transient" --> T["Reintentar dentro del presupuesto"]
+  T --> TB{"¿Presupuesto agotado?"}
+  TB -- "no" --> T
+  TB -- "sí" --> ESC["Escalar: fallo + lo intentado"]
+  C -- "validation" --> V["Corregir la entrada o pedirla"]
+  C -- "business" --> B["Explicar la regla al cliente, ofrecer la vía de excepción"]
+  C -- "permission" --> P["No reintentar; indicar el límite, traspasar"]
+```
+
+Notas de criterio que la tabla no puede llevar:
+
+- **Las categorías describen causas, no gravedad.** Un fallo de permisos en una lectura inofensiva y un fallo transitorio en un pago tratan ambos de qué debe cambiar, no de qué tan grave es.
+- **Una categoría es un valor por defecto, no una ley.** Un fallo transitorio que superó el presupuesto de reintentos es, para el agente, un fallo que se debe escalar. Un límite de tasa es transitorio, y una cuota que se restablece el mes siguiente se parece más a una regla de negocio. En caso de duda, haz la pregunta de arriba.
+- **La validación cubre los identificadores que no existen.** Si quien llama nombra un pedido que no está, tiene que cambiar la *entrada*. Eso es distinto de una **búsqueda** que no encuentra nada, que es una consulta exitosa (ver la [página 2](02-recovery-and-empty.qmd#empty-vs-failure)).
+- **`business` es el cuarto valor de esta unidad.** El S1 de la guía enumera transient, validation y permission como valores de categoría, mientras que K2 nombra los errores de negocio como un tipo aparte; la unidad conserva los cuatro.
+- **Mantén el conjunto pequeño.** Un agente necesita una regla por categoría. Diez categorías, cada una con su propia política, son más difíciles de acertar que cuatro.
+
+## Reintentabilidad {#retryability}
+
+Solo una de las cuatro vale la pena repetirla sin cambios. Por eso es útil un indicador junto a la categoría: declara la consecuencia, y el agente no tiene que inferirla. En el Ejemplo 2 el error transitorio tiene `isRetryable: true` y los otros tres tienen `false`.
+
+El costo de equivocarse no es abstracto:
+
+- **Reintentar lo que no puede tener éxito** desperdicia llamadas y tiempo, consume límites de tasa y retrasa el mensaje que el cliente necesita. Tres intentos ante un rechazo de permisos son además tres entradas en un registro de auditoría por una solicitud que nunca estuvo permitida.
+- **No reintentar lo que sí puede tener éxito** abandona una tarea por una caída de un segundo, y escala trabajo que una persona nunca necesitó ver.
+- **Reintentar una llamada no idempotente.** Un tiempo de espera repetido en una llamada que *sí* llegó al *backend* (el sistema que ejecuta de verdad la acción) puede significar que la acción ocurrió. Un reembolso repetido tras un tiempo de espera puede pagar dos veces a menos que la llamada lleve una clave de idempotencia o que la herramienta pueda verificarse primero. La categoría sigue a la causa, así que el tiempo de espera sigue siendo **transitorio** con `isRetryable: true`. Lo que lleva el riesgo es la descripción, que debe decir lo que se sabe («la solicitud puede haberse procesado»), y el agente debe verificar el resultado (por ejemplo, consultando el reembolso) antes de repetir la llamada.
+
+Un presupuesto de reintentos pertenece al bucle del agente (el Ejemplo 1 usa tres intentos, un supuesto didáctico). Si el servidor incluye `retryAfterSeconds`, el bucle debería esperar ese tiempo; el código de la unidad registra la indicación pero no espera.
+
+## Los metadatos que se deben devolver {#metadata}
+
+La guía nombra tres piezas de metadatos estructurados: un `errorCategory`, un booleano `isRetryable` y una descripción legible. El Ejemplo 2 imprime cargas útiles (*payloads*) reales del servidor simulado; esta es la transitoria:
+
+```json
+{"description": "the order service did not answer in time", "errorCategory": "transient", "isRetryable": true, "retryAfterSeconds": 2}
+```
+
+| Campo | Para quién | Qué debe cumplir |
+|---|---|---|
+| `errorCategory` | La decisión del agente | Ser una de un conjunto pequeño y documentado, y coincidir con la causa |
+| `isRetryable` | La decisión del agente | Concordar con la categoría (un verificador puede comprobarlo) |
+| `description` | El agente, y quien lea la transcripción | Decir qué ocurrió con la precisión suficiente para actuar: *qué* argumento está mal y qué se espera; *qué* regla |
+| `hint` (opcional) | El agente | Decir qué probar después («pide el número de pedido, que empieza por ORD-») |
+| `retryAfterSeconds` (opcional) | El bucle del agente | Decir cuánto esperar antes de reintentar |
+
+La descripción es para actuar, no para depurar. **No pongas en ella trazas de pila, nombres de host, SQL, tokens ni identificadores internos.** El texto entra en el contexto del modelo, puede citarse a un cliente y se guarda en las transcripciones. El detalle interno pertenece a los registros del propio servidor, enlazado con un ID de correlación si necesitas encontrarlo después.
+
+Un error de validación muestra cuánto vale una buena descripción. Compara «invalid input» con «order_id '1001' is not in the form ORD-1234»: la segunda le dice al agente exactamente qué corregir, y por eso un fallo de validación no necesita un reintento pero sí un segundo intento distinto.
+
+`lint_error_payload` (Ejemplo 2) es una pequeña salvaguarda que las pruebas de un servidor pueden ejecutar sobre cada error que puede producir. Informa una carga útil cuyo indicador de reintento contradice su categoría, una sin descripción, un error de negocio sin mensaje para el cliente y un mensaje para el cliente que parece contener detalles internos. No puede saber si la descripción es *verdadera*, solo si la carga útil es consistente.
+
+## Fallos por reglas de negocio y lo que oye el cliente {#business-errors}
+
+Un fallo de negocio es el caso en que el sistema funcionó y la respuesta es no. La guía pide dos cosas: que el fallo declare que repetirlo no servirá, y que traiga una frase que el agente pueda decirle al cliente sin riesgo.
+
+Compara lo que puede decir el agente. Con la respuesta estructurada para un pedido por encima del límite:
+
+> Refunds of this size need a person to approve them. I can pass your request to a colleague, who will reply within one business day.
+
+Con solo «Operation failed», el Ejemplo 1 muestra que el agente dice: «Sorry, something went wrong. Please try again later.». Una es cierta y le dice al cliente qué ocurre a continuación. La otra es falsa (nada salió mal) e invita al cliente a repetir una solicitud que volverá a ser rechazada.
+
+Reglas de diseño para el texto dirigido al cliente:
+
+1. **Di qué significa la regla para el cliente, no cómo está implementada.** «This order is past the 30-day return window» es lenguaje del cliente; «RULE_RET_30 violated, policy engine v4» no lo es.
+2. **Ofrece el siguiente paso que exista.** Una vía de excepción (un colega, un formulario) convierte un rechazo en un traspaso. Ofrece solo una vía que exista; no inventes ninguna.
+3. **Deja fuera los detalles internos y los datos de otras personas.** Ningún umbral que no quieras hacer público, ningún nombre, ningún nombre de sistema. El verificador del Ejemplo 2 rechaza un mensaje que expone cosas como un nombre de host interno.
+4. **Mantén separadas la descripción del agente y la redacción para el cliente.** `description` puede decir «refund of 640 exceeds the automatic limit of 500» para el agente y los registros. El `customerMessage` es lo que puede transmitirse. Si no estás seguro de que el cliente deba ver una cifra, déjala fuera del mensaje para el cliente.
+5. **El agente sigue decidiendo cómo decirlo.** El mensaje es una frase segura para transmitir o adaptar, en el idioma y el tono del cliente. No es un guion que deba pegarse tal cual.
+
+Si una regla dada es un error de negocio o un error de validación es a veces una cuestión de criterio. «El monto debe ser mayor que cero» es validación (la entrada está mal); «el monto supera el límite» es negocio (la entrada es válida, la regla dice que no).
+
+## Compensaciones {#trade-offs}
+
+| Decisión | Opción A | Opción B | Orientación |
+|---|---|---|---|
+| Dónde vive la marca | `isError` en el resultado MCP | Un resultado de aspecto normal con el fallo descrito en prosa | Pon siempre `isError`; un fallo que parece un dato se trata como un dato |
+| Granularidad | Cuatro categorías | Muchos códigos finos | Empieza con cuatro; agrega una categoría solo cuando el agente tenga una regla distinta para ella |
+| Detalle en la descripción | Preciso (qué argumento, qué regla) | Vago («invalid input») | Preciso, pero nunca detalles internos; el agente tiene que poder actuar sobre él |
+| Errores transitorios | Reintentar en el servidor | Devolver el error y dejar que el bucle del agente reintente | Reintenta dentro del servidor solo cuando sea barato e idempotente; informa los fallos persistentes con su categoría, para que el agente siga decidiendo |
+| Mensaje para el cliente | El servidor da una frase segura | El agente inventa la redacción a partir de la descripción | Una frase suministrada se revisa una vez y no puede filtrar nada; el agente aún puede adaptar el tono |
+| Tiempo de espera en una llamada no idempotente | Mantenerlo transitorio y reintentable, con una descripción que diga que la solicitud puede haberse procesado | Marcarlo no reintentable | Opción A: la causa no ha cambiado. El agente verifica el resultado (o la llamada lleva una clave de idempotencia) antes de repetir, y traspasa si no puede verificarlo |
+
+## Ideas equivocadas frecuentes {#misconceptions-errors}
+
+- **«Poner `isError` basta.»** Dice que algo falló, no de qué tipo. Es la primera pieza y la categoría es la segunda.
+- **«El agente lo deduce del texto del error.»** Si el texto es «Operation failed», no hay nada que deducir. Si el texto es prosa detallada, el agente puede inferir una categoría, pero no de forma confiable, y tu código no puede actuar sobre la prosa.
+- **«Reintenta todo tres veces; es seguro.»** Desperdicia llamadas en todo fallo no transitorio, y puede duplicar acciones que no eran idempotentes.
+- **«Un rechazo por política es un error que hay que esconder.»** Es información que el cliente necesita. Esconde los detalles internos, no el hecho.
+- **«`errorCategory` forma parte de MCP.»** Es una convención que enseña la guía. La especificación te da `isError` y te deja el resto del texto.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Una herramienta devuelve el texto «no such order» en un resultado normal, sin `isError`. ¿Cuál es el riesgo?
+
+El resultado parece un dato. El agente puede tratar la frase como una respuesta, o no tratar la llamada como un fallo en absoluto. Poner `isError: true` la marca como una ejecución fallida sobre la que el agente debe razonar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué un fallo de permisos no se reintenta, aunque también «falla»?
+
+Repetir la llamada no cambia *quién pregunta*. Nada que la misma llamada pueda cambiar hará que tenga éxito, así que reintentar desperdicia llamadas y deja un rastro de intentos rechazados. El agente debe indicar el límite y traspasar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un reembolso se rechaza por estar fuera de la ventana de devolución. ¿Qué campos debe llevar el error?
+
+Una categoría `business`, `isRetryable: false`, una `description` para el agente y los registros (la antigüedad y la ventana), y un `customerMessage` que el agente pueda transmitir: la regla en lenguaje del cliente y el siguiente paso que exista.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Una herramienta devuelve `isRetryable: true` junto con `errorCategory: "business"`. ¿Qué está mal y qué compruebas primero?
+
+El indicador contradice la categoría: una regla que dice que no no cambia por esperar. Comprueba primero si el fallo es de verdad una regla (entonces el indicador debe ser `false`) o un fallo transitorio mal etiquetado; el verificador (*lint*) de cargas útiles informa la contradicción.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex1).
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="error-responses"}
+:::

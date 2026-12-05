@@ -1,0 +1,212 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 2.1 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 2.1."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Rewrite a thin description {#ex-basic-1}
+
+A help-desk agent has two tools: `search_tickets`, described as "Searches tickets.", and `get_ticket`, described as "Gets a ticket.". The agent often calls `search_tickets` with a ticket number, and sometimes calls `get_ticket` with a phrase such as "login problems". Rewrite both descriptions.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Both failures are missing input formats and boundaries. A rewrite that covers the five parts:
+
+> **search_tickets.** Finds tickets whose title or body matches free text and returns up to 20 matches, each with its ID, title, status and last update. Input: `query` as plain words, and an optional `status` of open or closed. Example request: find tickets about login problems this month. Use it when you do not have a ticket ID; if you have one, use `get_ticket` instead. No matches returns an empty list, not an error.
+
+> **get_ticket.** Returns the full record of one ticket: description, comments, status and assignee. Input: `ticket_id` in the form TCK-1234, taken from a search result or from the user. Example request: show me TCK-2041. Use it when you have an ID; to find tickets by topic, use `search_tickets`. An unknown ID returns a not found error, and a ticket in another team's queue is refused.
+
+What to check: each description states its input **format** (free words against `TCK-1234`), gives an **example request**, says what the tool is **not for** and names the neighbour, and says what happens in an **edge case**. The two now differ on the one thing that was being confused: whether you hold an ID. Run the linter on both (`lint_description`) and it reports nothing missing; then run realistic requests, because passing the linter does not prove good selection.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Diagnose the overlap and choose the fix {#ex-basic-2}
+
+A developer-productivity agent has `find_symbol` ("Finds code.") and `search_code` ("Searches code."). `find_symbol` returns the file and line where a named function or class is defined; `search_code` returns lines of text that match a pattern anywhere in the repository. The agent uses them interchangeably. Choose between merging, rewriting, renaming and splitting, and say why.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnosis.** The descriptions are parallel one-liners ("Finds code." and "Searches code.") and the names are near-synonyms: functional overlap in the definitions, although the tools do different jobs. They have different inputs (a symbol name against a pattern) and different outputs (a definition location against matching lines).
+
+**Fix: rename and rewrite; do not merge or split.**
+
+- *Merge* would be wrong: the jobs differ, so one tool would need one description for two contracts.
+- *Split* is not needed: each tool already has a single job.
+- *Rename* so the name carries the difference: `find_symbol_definition` and `search_code_text`.
+- *Rewrite* each description with input format, an example and a boundary. For example, for the first: "Returns the file and line where a named function, class or constant is defined. Input: `name` as an exact identifier such as `parse_config`. Example request: where is parse_config defined? Use it to jump to a definition, not to find every place a word or pattern appears; use `search_code_text` for that. An unknown name returns an empty result, not an error."
+
+Then run realistic requests ("where is `parse_config` defined?", "list every TODO about retries") against both versions and read the choices. A prompt rule such as "when the user says *find*, use `find_symbol`" would bring the overlap back through the system prompt.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Lint a description and close the gaps {#ex-int-1}
+
+Run the checklist on this description, say what is missing and rewrite it:
+
+```text
+get_weather: "Gets the weather for a place. Takes a location."
+```
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Running `lint_description` on it reports `passed: purpose, inputs` and `missing: example, edge_cases, boundary`, with two sentences. "Takes a location" says there is an input, but not what form it has ("Lima", coordinates, a postcode?).
+
+A rewrite that the linter accepts (all five parts, five sentences):
+
+> Returns the current temperature, conditions and wind for one place. Input: `location` as a city name and country code, such as Lima, PE. Example request: is it raining in Bogotá, CO? Use it for current conditions only, not for forecasts; use `get_forecast` for the next seven days. An unknown city returns a not found error that lists close matches.
+
+Even then the linter only shows the parts are present. To test the description you would run realistic requests against `get_weather` and `get_forecast` together: "will it rain tomorrow?" should reach the forecast tool, and the boundary sentence is what makes it. Whether the words *tomorrow* and *forecast* separate the two in a real model is not something the linter can say.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Split a generic tool {#ex-int-2}
+
+An account tool has the description "Manages a customer's account" and one schema: `customer_id` (required), `action` (a string) and `value` (a string). The `action` is one of `close`, `update_email` or `export_data`. Split it into purpose-specific tools. Give each tool's input contract and say what you gain.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Three jobs with different inputs and different consequences:
+
+| Tool | Input contract | Output contract |
+|---|---|---|
+| `update_email` | `customer_id` (required), `new_email` (required, string) | The saved address, or a validation error |
+| `close_account` | `customer_id` (required), `reason` (required, one of `requested`, `fraud`, `inactive`) | The closure date and a confirmation ID |
+| `export_customer_data` | `customer_id` (required), `format` (one of `json`, `csv`) | A link to the file and its expiry time |
+
+Each tool gets its own description: purpose, input format, example, boundary (for example, `close_account` says it ends the account and that changing an address is `update_email`), edge cases (already closed, unknown ID).
+
+What you gain: the model selects by purpose; each call is checked against its own schema (a `close_account` call without `reason` is rejected, where the generic tool accepted `action="close"` with no value); the output of each tool has one shape; and you can attach different policy to each, such as requiring confirmation before `close_account`. The `check_contract` function of Example 2 can test the three schemas. What you give up: three definitions to maintain, and three descriptions to keep apart.
+
+A caution: do not split the other way. If `export_customer_data` had two variants that share the same input and output, a `format` parameter is enough.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-int-2"}
+:::
+
+### Advanced 1 — Audit a system prompt {#ex-adv-1}
+
+A support agent's system prompt has three lines: "If the message contains *refund*, call `process_refund`." "If it contains *order*, call `lookup_order`." "If it contains *urgent*, call `escalate_to_human`." Audit them against these five requests (expected tool in brackets), then rewrite the rules and write the test.
+
+1. "I want a refund for order ORD-1" (`process_refund`)
+2. "What is your refund policy?" (`answer_from_faq`)
+3. "Where is my order ORD-2?" (`lookup_order`)
+4. "Is it possible to order a replacement card?" (`create_replacement`)
+5. "It is not urgent, just update my email" (`update_contact`)
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Running `audit_rule` over the three rules and the five requests (expected tools as above) lists the unintended associations:
+
+| Rule | Fires on, although the request belongs elsewhere |
+|---|---|
+| *refund* → `process_refund` | Request 2: a policy question goes to the refund tool |
+| *order* → `lookup_order` | Request 1 (the refund request mentions an order, and the rule competes with the refund rule) and request 4 ("order" used as a verb) |
+| *urgent* → `escalate_to_human` | Request 5: "not urgent" fires the rule |
+
+Every rule keys on a word, and each word also appears in requests with another intention: a policy question, a verb, a negation.
+
+**Rewrite around intent**, and delete what the descriptions already say:
+
+```python
+from ccar_f.ts_2_1.router import KeywordRule, audit_rule
+
+INTENT_RULES = [
+    KeywordRule(("i want a refund", "refund it", "money back"), "process_refund"),
+    # no rule for lookup_order: its description already covers questions about a specific order
+    # no rule for escalate_to_human: escalation criteria belong in its description and in code
+]
+
+CASES = [
+    ("I want a refund for order ORD-1", "process_refund"),
+    ("What is your refund policy?", "answer_from_faq"),
+    ("Where is my order ORD-2?", "lookup_order"),
+    ("Is it possible to order a replacement card?", "create_replacement"),
+    ("It is not urgent, just update my email", "update_contact"),
+]
+
+def test_no_unintended_associations():
+    for rule in INTENT_RULES:
+        assert audit_rule(rule, CASES) == []
+```
+
+The test passes: the one remaining rule fires only on request 1. Two points of judgement. First, phrases such as "I want a refund" are not a complete fix; they are narrower, and a real prompt should still be tested on real traffic. Second, "escalate when urgent" is a policy that should not rest on a word at all: criteria for escalation belong in the description of `escalate_to_human` and, where a rule must always hold, in enforcement code ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd)).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.1" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a tool set you can test {#integrative}
+
+Build a small module, reusing `router.py`:
+
+1. Define **two or three tools** for a domain you know, first with minimal one-line descriptions. Write **six requests** with the expected tool for each.
+2. Show with a test that the minimal set gives **no basis for a choice** where it should (ambiguous or wrong results) and run `lint_overlap`.
+3. **Rewrite** the descriptions (and rename or split where the guide's reasoning applies), with an input schema for each tool, and show that the lint reports nothing missing and the requests now route as expected.
+4. Add **one system-prompt rule** that keys on a word, show with `audit_rule` the requests it attracts wrongly, and rewrite it around intent.
+5. Write offline tests for every step, including an invalid call rejected by a tool's contract. Write down which parts of your result depend on the **router being a teaching model**.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-2.1"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 2.1 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-2.1"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.1"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.1" data-unit="ts-2.1"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 2.1 when you can, without notes:
+
+- explain that the description is the primary mechanism for tool selection, and why minimal descriptions on similar tools make it unreliable;
+- write a description with purpose, input format, an example request, edge cases and a boundary against similar tools;
+- diagnose misrouting from overlapping descriptions and say why inconsistency across runs is the symptom;
+- remove overlap by renaming a tool and rewriting its description, and say when renaming is not enough;
+- split a generic tool into purpose-specific tools with input and output contracts, and say when not to split;
+- review a system prompt for keyword-sensitive instructions and rewrite them around intent, or delete them;
+- explain that `router.py` is a teaching model, and that its thresholds and bonus are assumptions, not a description of how Claude selects tools.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.1, p. 9 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-11-28 |
+| [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) | Official documentation | Tool definition fields, at least three to four sentences per description, `input_examples`, `tool_choice` options | 2026-11-28 |
+| [TS 1.4 unit](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/index.qmd) | This hub | Enforcement in code versus guidance in the prompt | 2026-11-28 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope.
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="practice"}
+:::

@@ -1,0 +1,142 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 2.4 · Un resolvedor de configuración, una revisión de secretos, descubrimiento de herramientas con preferencia guiada por la descripción, un catálogo de recursos con conteo de llamadas y un auxiliar para elegir servidor, todo sin conexión"
+description: "Modelo didáctico en Python de la integración MCP: combinar la configuración de proyecto y de usuario con expansión ${VAR}, revisar un archivo subido al repositorio en busca de secretos literales, descubrir nombres mcp__server__tool, comparar llamadas exploratorias con un catálogo de recursos y elegir entre un servidor de la comunidad y uno propio, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `fixtures.py` (archivos de configuración sintéticos, entorno falso, datos de incidencias), `config.py` (expansión, combinación por ámbito, regla de aprobación, revisión de secretos), `discovery.py` (nombres de herramientas, descubrimiento, patrones de permiso, preferencia guiada por la descripción), `resources.py` (un servidor simulado con herramientas y recursos, con conteo de llamadas), `decision.py` (comunidad o propio) |
+| Datos | Archivos y servidores sintéticos; no se lee ningún directorio personal y no se usa red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts24_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_4.ex1_config_resolution
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no es Claude Code, no es un cliente MCP y no es un framework de servidores. Los comportamientos documentados que reproduce son los nombrados en las páginas: la expansión `${VAR}` y `${VAR:-default}` en los campos indicados, el nombrado `mcp__<server>__<tool>`, los patrones de permiso con `*`, el orden en que los ámbitos ganan un choque de nombres (la entrada completa del ganador, sin combinar campos), la aprobación de los servidores de proyecto solo en sesiones interactivas y las tres operaciones de recursos. **Decisiones didácticas que no son afirmaciones sobre el producto:** informar como no disponible un servidor con una variable sin definir (Claude Code avisa y lo carga sin expandir), las reglas de nombres y de valores por defecto del *lint* (una revisión automática de reglas simples) y el evaluador que elige entre `Grep` y una herramienta MCP (un **supuesto ilustrativo**). El entorno falso contiene valores de relleno; ningún valor de ningún *fixture* (dato de prueba fijo) es una credencial real.
+
+Las pruebas demuestran estructura: la expansión, los valores por defecto y las variables sin definir se comportan como se dice; un choque de nombres se resuelve como se describe; el lint señala cada forma de literal y deja pasar los marcadores de posición y los campos inofensivos, y nunca repite un literal; el descubrimiento lista la unión de los servidores y el aplazamiento solo oculta descripciones; la descripción detallada cambia la preferencia y una tarea sobre código fuente sigue yendo a `Grep`; el catálogo da la misma respuesta que la exploración con menos llamadas (13 frente a 4); un URI inválido devuelve un error estructurado; y el auxiliar de decisión devuelve los casos de las páginas. No dicen nada sobre con qué frecuencia un agente real haría grep en lugar de llamar a una herramienta MCP.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: fixtures.py (configuración y datos sintéticos)
+
+{{< include /_generated/code/ccar_f/ts_2_4/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: config.py (expansión, ámbitos, aprobación y revisión)
+
+{{< include /_generated/code/ccar_f/ts_2_4/config.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: discovery.py (descubrimiento, patrones y preferencia)
+
+{{< include /_generated/code/ccar_f/ts_2_4/discovery.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: resources.py (un servidor simulado con un catálogo de recursos)
+
+{{< include /_generated/code/ccar_f/ts_2_4/resources.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: decision.py (comunidad o propio)
+
+{{< include /_generated/code/ccar_f/ts_2_4/decision.md >}}
+:::
+
+## Ejemplo 1 — ámbitos, expansión y aprobación {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex1_config_resolution.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex1_config_resolution.md >}}
+
+**En qué fijarse:**
+
+- `${DOCS_ROOT:-./docs}` se volvió `./docs` porque la variable no está definida y tiene valor por defecto; `${DOCS_API_KEY}` no lo tiene, así que vuelve con el nombre de la variable ausente.
+- Se resolvieron tres servidores: `deploys` (proyecto, con el valor por defecto de su región aplicado), `issues` (proyecto) y `scratch-db` (usuario). La entrada `issues` del usuario queda **tapada**: es válida y se ignora. Claude Code mostraría un aviso en `claude mcp list` y `/mcp`, pero quien escribió la entrada no ve nada a menos que mire ahí. Ese es el antipatrón de reutilizar un nombre.
+- `docs` **no está disponible** hasta que se define su clave. Con un entorno más completo se resuelven los cuatro servidores. En un caso real, revisa el entorno que lanza la sesión.
+- La tabla de aprobación: solo un servidor de proyecto en una sesión interactiva pregunta primero. En una ejecución no interactiva nadie pregunta, así que la revisión de `.mcp.json` es el control.
+
+## Ejemplo 2 — una revisión de secretos literales {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex2_secret_lint.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex2_secret_lint.md >}}
+
+**En qué fijarse:**
+
+- Cuatro hallazgos, uno por forma: un literal en un campo de entorno, un literal después de `--api-key=`, un literal en un encabezado `Authorization` y credenciales dentro de una URL. La entrada `deploys`, cuya región es una referencia `${...}` con valor por defecto, pasa.
+- Un valor que contiene `${` lo omite la regla del literal simple, así que `${X:-literalsecret}` pasaría por ella; una segunda regla señala un valor por defecto no vacío en un campo con aspecto de secreto. Todo lo que quede fuera de los nombres y formas conocidos es un **hueco conocido del modelo**.
+- El informe nombra el **campo**
+- El archivo corregido no tiene hallazgos. La regla de nombres del lint es un límite: no atraparía un secreto guardado en un campo llamado `X-Custom`.
+
+## Ejemplo 3 — descubrimiento, patrones y descripciones {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex3_discovery_and_descriptions.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex3_discovery_and_descriptions.md >}}
+
+**En qué fijarse:**
+
+- La lista es la **unión** de las herramientas de los servidores configurados, cada una con el nombre `mcp__<server>__<tool>`. `mcp__scratch-db__query` está porque el ámbito de usuario aportó el servidor, y `mcp__docs__find_page` porque el entorno ahora tiene su clave.
+- El listado aplazado tiene los mismos nombres sin descripciones: el conjunto no cambia y la carga útil es menor. Esto es un modelo del comportamiento documentado, no una medición.
+- `mcp__issues__*` permite las tres herramientas del rastreador y nada más; la segunda lista mezcla un nombre exacto con un patrón de servidor; una lista vacía no permite nada.
+- La última línea es la tarea sobre código fuente: aun con la descripción detallada va a `Grep`, como afirma la página 2.
+- Con `Search issues` el evaluador empata
+
+## Ejemplo 4 — un catálogo frente a la exploración, y comunidad o propio {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_4/ex4_resources_and_choice.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_4/ex4_resources_and_choice.md >}}
+
+**En qué fijarse:**
+
+- Ambos enfoques devuelven `ISS-101`, `ISS-103` e `ISS-108` (la incidencia de pago cerrada, `ISS-105`, queda correctamente excluida en los dos). Explorar toma 13 llamadas, el catálogo 4: un listado y tres lecturas. La lista de llamadas impresa muestra exactamente cuáles.
+- El listado tiene 674 caracteres. Ese es el **costo de tener el catálogo a la vista**, y es pequeño solo porque cada entrada lleva un estado y un título y nada más.
+- `resources/templates/list` devuelve el patrón de URI, y leer un URI que no está en el catálogo devuelve un error estructurado, no reintentable, con una pista (véase el TS 2.2).
+- El auxiliar devuelve `community` para una integración estándar con un servidor existente, `custom (after a second search)` cuando no se encontró ninguno y `custom` para el flujo específico del equipo, cada uno con sus comprobaciones.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un compañero quiere que `resolve` sustituya por una cadena vacía una variable sin definir, «para que los servidores siempre arranquen». ¿Qué cambia eso y lo aceptarías?
+
+Convertiría un fallo visible (el servidor se informa como no disponible) en un servidor que arranca con una credencial en blanco y falla después, en un lugar más difícil de rastrear. Claude Code ya se comporta en parte así: avisa y carga el servidor con el texto `${VAR}` sin expandir, y por eso el modelo es más estricto. Prefiere el fallo explícito. Donde un valor ausente sea aceptable, dilo con un `:-default` en el archivo, lo que vuelve revisable la intención.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El Ejemplo 4 muestra 13 llamadas frente a 4. Un gerente te pide prometer una reducción del 70 % en llamadas a herramientas. ¿Qué respalda el ejemplo?
+
+Respalda el *mecanismo*: en este modelo simulado, un catálogo que lleva estado y título permite al agente omitir traer elementos que no pueden coincidir. No respalda una tasa para sistemas reales, que depende de cuántos elementos coinciden, de qué tan grande es el listado y de cómo se comporte el agente. Mide el conteo de llamadas en tus propias tareas, con y sin el catálogo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. El lint pasa, pero un revisor encuentra un token en `.mcp.json`. ¿Cómo es posible y qué cambias?
+
+El token está en un campo cuyo nombre no parece de secreto, o en una forma que el lint no conoce. Amplía las reglas para los nombres y las formas que de verdad usas, agrega escaneo de secretos a nivel de repositorio y, como el valor llegó al archivo, **revoca el token**: el lint es una red, no una prueba.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="implementation"}
+:::

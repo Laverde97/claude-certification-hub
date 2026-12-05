@@ -1,0 +1,117 @@
+---
+title: "4 · Implementation in Python"
+subtitle: "TS 1.3 · A teaching model of subagent configuration and invocation, five offline examples"
+description: "Python examples for TS 1.3 with a deterministic teaching model: agent definitions and linting, context passing with attribution, parallel spawning, session forks and coordinator prompt checks."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; mock mode uses only the standard library |
+| Builds on | `ccar_f.ts_1_2.orchestration` (the hub-and-spoke runtime from TS 1.2) |
+| Data | Synthetic documents with fictional sources (`ts_1_3/data/documents.json`) |
+| Tests | `uv run pytest tests/unit/test_ts13_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_3.ex1_agent_definitions
+```
+
+Every model decision is scripted, while the code around it is real. The expected outputs below come from actual runs during the build, not from live API calls.
+
+::: {.callout-note}
+## `subagents.py` is a teaching model, not the SDK
+
+`subagents.py` models the concepts the exam tests so they run offline and deterministically. It is **not** the Claude Agent SDK. Its `AgentDefinition` mirrors only `description`, `prompt`, `tools` and `model`, and its `allowed_tools` check follows the guide's model (the spawning tool must be listed). In the real SDK you pass `ClaudeAgentOptions(agents={...})`, current docs list `"Agent"` rather than `"Task"`, and `allowed_tools` pre-approves rather than strictly restricts (X-01, X-11).
+:::
+
+::: {.callout-note collapse="true"}
+## Source: subagents.py (the teaching model)
+
+{{< include /_generated/code/ccar_f/ts_1_3/subagents.md >}}
+:::
+
+## Example 1 — agent definitions and a linter {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex1_agent_definitions.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex1_agent_definitions.md >}}
+
+**What to notice:**
+
+- The same coordinator tools give `can_spawn=False` without the spawning tool and `can_spawn=True` with it. The model accepts either `Agent` or `Task`, because code must tolerate both names.
+- Each real role gets only what it needs: the researcher has web tools, the analyst read tools, the synthesiser none, and each has its own model.
+- The `helper` definition omits `tools`, so it inherits all 9 tools, including the spawning tool. The linter flags that, and its vague description.
+
+## Example 2 — passing context with attribution {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex2_context_passing.md >}}
+
+::: {.callout-tip}
+## Predict before you read on
+
+Three handoffs carry the same four findings: a reference, a prose summary and a structured payload. How many claims can the synthesiser cite in each?
+:::
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex2_context_passing.md >}}
+
+The reference gives the synthesiser nothing (0 received). The prose summary delivers all 4 claims but none can be cited (0 of 4). The structured payload delivers 4 and cites 4 of 4. The last two lines show a task built from goal, quality criteria, scope, findings and output contract, with the metadata present.
+
+## Example 3 — parallel spawning {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex3_parallel_spawning.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex3_parallel_spawning.md >}}
+
+`ParallelCoordinator` runs every delegation found in one coordinator response at the same time and returns the results in call order. With four independent searches in one response the run needs 3 coordinator calls and a computed wait of 50 s (the slowest search, 40 s, plus the 10 s synthesis). One delegation per turn needs 6 calls and 140 s (40 + 25 + 30 + 35 searches plus 10 s synthesis); the last call in each case is the final answer, with no delegation. The durations are simulated and the wait is computed from the trace, not measured, so the gap shows the structure, not real latency. A separate test with `threading.Barrier` proves that the four calls really overlap.
+
+## Example 4 — fork sessions {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex4_fork_sessions.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex4_fork_sessions.md >}}
+
+`SessionStore.resume(..., fork_session=True)` copies the baseline (3 messages) into a new session id and does not continue the baseline (in this model it stays at 3 messages). Approaches A and B each get their own session, and B does not see A. Continuing in one session instead puts both in one 7-message history, where B sees A and the pre-branch baseline is gone.
+
+## Example 5 — coordinator prompts {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_1_3/ex5_coordinator_prompts.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_3/ex5_coordinator_prompts.md >}}
+
+The procedural prompt satisfies none of the six checks, the goal-based one satisfies all six. This is a **structural check of the prompt text**: it counts whether goal, criteria, scope, findings, output definition and the absence of rigid steps are present. It does not measure how a model behaves with either prompt.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1, why does the linter flag `helper` for containing the spawning tool?
+
+Because `tools` was omitted, so it inherits every tool, including the one that spawns subagents. It could then nest further delegation outside the coordinator's view, which breaks hub-and-spoke unless nesting is intended.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 2, why does the prose summary receive 4 claims but cite 0?
+
+The summary contains the content but no per-claim metadata (document, URL, page). Citing needs a source to point to, and the prose format discarded it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What does the Example 5 result prove, and what does it not prove?
+
+It proves the goal-based prompt contains the six properties and the procedural one does not. It does not prove the model answers better with it; that would need an evaluation with real runs.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="implementation"}
+:::

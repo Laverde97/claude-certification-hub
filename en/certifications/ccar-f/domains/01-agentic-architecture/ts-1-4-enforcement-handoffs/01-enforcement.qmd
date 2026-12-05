@@ -1,0 +1,114 @@
+---
+title: "1 · Programmatic enforcement and prerequisites"
+subtitle: "TS 1.4 · Guidance shapes what the model does; code decides what is allowed"
+description: "Prompt guidance versus programmatic enforcement, when deterministic compliance is required, prerequisite gates that block downstream tools, gate design and common misconceptions."
+body-classes: cch-unit
+---
+
+## Enforcement versus guidance {#enforcement-vs-guidance}
+
+Two mechanisms can make a workflow follow a rule, and they do different jobs.
+
+- **Prompt guidance** shapes what the model is *likely* to do. It is written in the system prompt or tool descriptions and read by the model on every turn.
+- **Programmatic enforcement** decides what the *application lets happen*. It runs in code the model cannot talk its way past: a prerequisite gate, a threshold check, a hook.
+
+The test is simple: if the model ignores the instruction, what happens? With guidance, the action proceeds. With enforcement, it does not.
+
+| Rule | Mechanism | Why |
+|---|---|---|
+| Verify identity before any refund | Enforcement | A skipped check moves money to the wrong person |
+| Refunds above a threshold need a human | Enforcement | A policy limit is a number the application can check; the gate in this unit blocks `process_refund` above 500 and says to escalate |
+| Never refund an order that is not the caller's | Enforcement | Ownership is a recorded fact |
+| Be concise and friendly | Guidance | No code can judge friendliness, and a miss costs little |
+| Mention warranty options when relevant | Guidance | Relevance is a judgement |
+
+[TS 1.5](../ts-1-5-agent-sdk-hooks/index.qmd) covers hooks; in plain terms, hooks are one mechanism of programmatic enforcement. This unit implements the gate in the application's tool executor and leaves hook mechanics to TS 1.5.
+
+## Deterministic compliance {#deterministic-compliance}
+
+Some rules must hold **every time**: identity verified before a financial operation, refund limits, regulated steps that must precede others. For these, the guide warns that asking in the prompt **will fail some of the time**. A prompt is probabilistic by nature; "usually" is not a property you can put in a compliance report.
+
+Prompts still matter:
+
+- they **reduce blocked calls**, because a model told the order of steps mostly follows it;
+- they **explain** the rule, so that when a call is blocked the model understands the message;
+- they cover judgement that code cannot.
+
+The robust design is **defence in depth**: the prompt states the rule, the code enforces it. Example 1 runs one scripted case of this. The model skips verification; with the rule only in the prompt the refund executes, with the gate it is blocked.
+
+::: {.callout-note}
+## What Example 1 shows and does not show
+
+The model turns are scripted (the mock client from [TS 1.1](../ts-1-1-agentic-loops/index.qmd)). The prompt-only run is **one scripted run** illustrating a failure mode a prompt cannot rule out. It says nothing about how often a real model skips a step.
+:::
+
+## Prerequisite gates {#prerequisite-gates}
+
+A **prerequisite gate** blocks a downstream tool call until the steps it depends on have actually completed. The usual illustration is a refund tool that stays closed until the customer lookup has confirmed an identity: `process_refund` waits for `get_customer`.
+
+```{mermaid}
+%%| fig-cap: "A gate in the tool executor: the call is checked against facts the application recorded; a blocked call is never executed and returns an is_error result the model can act on."
+flowchart LR
+  M["Model: tool_use process_refund"] --> G{"Gate: recorded prerequisites hold?"}
+  G -- "yes" --> X["Execute tool, record result"]
+  G -- "no" --> E["is_error tool_result: missing prerequisite and next step"]
+  X --> R["tool_result to model"]
+  E --> R
+```
+
+Four rules make a gate work:
+
+1. **Check what the application recorded, not what the model claims.** The state is filled from real tool results (`verified_customer_id` set when `get_customer` returned a verified customer). The model saying "I verified" changes nothing.
+2. **Block before execution.** A blocked call never reaches the tool. Cleaning up a refund after it ran is a different, harder problem.
+3. **Return a structured `is_error` result.** Name the missing prerequisite and the next step, so the model can recover. See `tool_result` with `is_error` in [TS 1.1](../ts-1-1-agentic-loops/index.qmd) and [the Anthropic documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls).
+4. **Check ownership as well as existence.** In Example 2 a verified customer still cannot refund an order that belongs to someone else.
+
+In the workflow, the blocked result is `{"blocked": ..., "missing_prerequisites": [...], "next_step": "complete the prerequisites, then retry"}` with `is_error: true`. [TS 1.2](../ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) covers structured errors in general.
+
+## Gate design {#gate-design}
+
+::: {.callout-note}
+## Beyond the guide
+
+This checklist is a complementary design aid, not an exam requirement.
+:::
+
+| Question | Guidance |
+|---|---|
+| What does the gate key on? | A recorded verified ID and the owner of the order, not free text from the model |
+| Ordering or data? | Check ordering first (was the step done?), then data (does this order belong to this customer, is the amount within the order total and the 500 limit? The gate checks both) |
+| Is the guarded action idempotent? | A retry after a blocked or timed-out call must not refund twice; use an idempotency key or check for an existing refund |
+| What if the lookup is ambiguous? | Zero or multiple matches count as not verified. |
+| Are blocked calls logged? | Yes. A spike in blocked calls means the prompt and the code disagree |
+| Can the model always unblock? | Every block must say how. A gate that only says "denied" makes the model loop until the turn limit |
+| Where do thresholds live? | In code or configuration, not in the prompt text, so one change updates the rule everywhere |
+
+## Common misconceptions {#misconceptions}
+
+- **"A stronger prompt makes it deterministic."** Capital letters and repetition raise the odds; they do not change the failure rate to zero. Use a gate.
+- **"The model saying 'I verified' is enough."** A claim is not a record. Gate on the recorded tool result.
+- **"Block silently."** A silent block leaves the model guessing. Return the missing prerequisite and the next step.
+- **"Enforce everything in code."** Over-enforcement removes flexibility from judgement steps (tone, which options to mention). Enforce what must hold every time; guide the rest.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. What is the difference between guidance and enforcement?
+
+Guidance makes a behaviour likely; enforcement blocks the violating call in code because the application refuses to execute it. If the model ignores guidance the action proceeds; if it ignores enforcement it is blocked.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why return an `is_error` result instead of just refusing?
+
+The model needs the missing prerequisite and the next step to recover (verify the customer, then retry). A bare refusal leaves it to guess or loop.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. If the prompt already says "verify first", why add a gate?
+
+Because the prompt has a non-zero failure rate and the refund is a financial operation. The prompt reduces blocked calls and explains the rule; the gate guarantees it.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.4" data-section="enforcement"}
+:::

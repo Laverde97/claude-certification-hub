@@ -1,0 +1,81 @@
+---
+title: "TS 2.4 · Conectar servidores MCP"
+subtitle: "Dónde se configuran los servidores, cómo se mantienen los secretos fuera del archivo y qué puede ver y alcanzar el agente"
+description: "Unidad de aprendizaje del task statement 2.4 de CCAR-F: ámbitos de proyecto y de usuario, expansión de variables de entorno, descubrimiento de herramientas entre servidores, descripciones que superan a las herramientas integradas, recursos como catálogos de contenido, servidores de la comunidad frente a servidores propios, código, ejercicios y diez preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 2 · 18 %]{.cch-pill} [Guía v1.1, p. 11]{.cch-pill} [≈ 2,2 horas]{.cch-pill} [Se apoya en el TS 2.1, 2.2 y 2.3]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Un servidor MCP es la forma en que un agente llega a un sistema que no contiene: el rastreador de incidencias, la documentación, el estado de los despliegues. Conectar uno son unas pocas líneas de configuración, y esas líneas llevan tres decisiones fáciles de equivocar.
+
+- **Quién recibe el servidor.** Un servidor escrito en un archivo que se sube al repositorio llega a todos los compañeros; uno escrito en un archivo personal llega a una sola persona. Poner un experimento en el archivo compartido, o una herramienta del equipo en uno personal, es un error de configuración que nadie ve hasta que la sesión de un colega se comporta distinto.
+- **Dónde vive la credencial.** Ese mismo archivo suele subirse al repositorio, así que un token escrito en él es un token publicado. La configuración tiene una forma de referirse a un secreto sin contenerlo.
+- **Qué hará el agente con el servidor.** Una herramienta conectada y mal descrita pierde frente a una herramienta integrada que el agente ya conoce, y un servidor que solo ofrece herramientas obliga al agente a explorar, llamada por llamada, cosas que un catálogo le habría mostrado de una vez.
+
+Esta unidad trata de **configurar** servidores y de **exponer** lo que guardan. Cómo escribir una descripción para que la selección sea correcta es el [TS 2.1](../ts-2-1-tool-interfaces/index.qmd), y aquí lo aplicas a herramientas MCP. Cómo mantener pequeño el conjunto de herramientas de cada agente es el [TS 2.3](../ts-2-3-tool-distribution/index.qmd). Qué devuelve una herramienta MCP cuando falla es el [TS 2.2](../ts-2-2-structured-errors/index.qmd).
+
+::: {.callout-note}
+## Redacción de la guía y documentación actual
+
+La guía distingue dos lugares donde puede configurarse un servidor, **proyecto** (`.mcp.json`) y **usuario** (`~/.claude.json`), y afirma que las herramientas de todos los servidores configurados se descubren al establecer la conexión y quedan disponibles para el agente al mismo tiempo. Esta unidad enseña eso para el examen. **La documentación actual de Claude Code (consultada el 2026-11-28) agrega dos cosas:** un tercer ámbito llamado *local*, que es el predeterminado de `claude mcp add`, lo ves solo tú en el proyecto actual y se guarda en `~/.claude.json` bajo la ruta de ese proyecto, y la *MCP tool search* (búsqueda de herramientas MCP), que viene activada por defecto y aplaza las definiciones de las herramientas, de modo que al inicio de una sesión solo se cargan los nombres. Ambas están registradas como la discrepancia X-16 y se trabajan en la [página 1](01-scopes-and-configuration.qmd#scopes) y la [página 2](02-discovery-and-resources.qmd#discovery).
+
+El **resolvedor, la revisión de secretos, los servidores simulados y los conteos de llamadas** del código de esta unidad son modelos didácticos. El orden en que los ámbitos ganan un choque de nombres está documentado (la entrada completa del ganador, sin combinar campos); el manejo de una variable sin definir (más estricto que el de Claude Code, que avisa y carga el servidor sin expandir) y la «preferencia» entre una herramienta integrada y una MCP son **decisiones didácticas o supuestos ilustrativos**, rotulados donde aparecen.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-2.4"}
+1. Elegir entre el ámbito de proyecto y el de usuario para un servidor dado, y decir cuál es el archivo de cada ámbito y a quién alcanza.
+2. Escribir un `.mcp.json` compartido cuyas credenciales son referencias `${VAR}`, con un valor por defecto donde es seguro, y auditar un archivo en busca de secretos literales.
+3. Configurar un servidor personal o experimental en el ámbito de usuario sin afectar al equipo, y predecir qué ocurre cuando un nombre aparece en ambos ámbitos.
+4. Explicar qué se descubre al conectar, cómo se nombran las herramientas MCP y cómo un patrón de permiso cubre las herramientas de un servidor.
+5. Reescribir una descripción mínima de herramienta MCP para que el agente la elija en lugar de una herramienta integrada en las tareas para las que fue hecha, y no en las demás.
+6. Explicar qué es un recurso MCP, exponer un catálogo de contenido como recursos y mostrar cómo elimina llamadas exploratorias a herramientas.
+7. Decidir entre un servidor de la comunidad y uno propio para una integración dada.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Cómo las descripciones guían la selección de herramientas y qué efecto tiene el solapamiento | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Por qué un conjunto de herramientas más pequeño y acotado por rol selecciona mejor | [TS 2.3](../ts-2-3-tool-distribution/index.qmd) |
+| Errores estructurados, porque una lectura de recurso fallida debería devolver uno | [TS 2.2](../ts-2-2-structured-errors/index.qmd) |
+| Python 3.10+ y JSON básico | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 2.4 (guía p. 11), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Conocer los dos sitios donde se declara un servidor: `.mcp.json` en el repositorio, que comparte el equipo, y `~/.claude.json`, que se queda con una persona y sirve para ensayos | [Dónde se configura un servidor](01-scopes-and-configuration.qmd#scopes) | 1 | Básico 1 | 110, 113, 119 |
+| K2 | `.mcp.json` puede referirse a variables de entorno, de modo que una credencial se aporta en tiempo de ejecución y nunca se sube al repositorio | [Expansión de variables de entorno](01-scopes-and-configuration.qmd#env-expansion) | 1, 2 | Básico 2, Intermedio 1 | 111 |
+| K3 | Entender que las herramientas de todos los servidores conectados se descubren al conectar y se ofrecen juntas, así que nombres y descripciones compiten | [Descubrimiento al conectar](02-discovery-and-resources.qmd#discovery) | 3 | Intermedio 2 | 114 |
+| K4 | Un servidor MCP puede publicar recursos como un catálogo de lo que guarda (resúmenes de incidencias, un árbol de documentación, esquemas de bases de datos), lo que reduce las llamadas exploratorias a herramientas | [Recursos como catálogos de contenido](02-discovery-and-resources.qmd#resources) | 4 | Avanzado 1 | 116 |
+| S1 | Poner los servidores que comparte el equipo en el `.mcp.json` del proyecto, con las credenciales expandidas desde el entorno | [Compartir servidores con el equipo](01-scopes-and-configuration.qmd#project-config) | 1, 2 | Básico 1, Intermedio 1 | 110, 111, 119 |
+| S2 | Poner un servidor personal o experimental en la configuración propia del usuario | [Servidores personales y experimentales](01-scopes-and-configuration.qmd#user-config) | 1 | Básico 1 | 112, 119 |
+| S3 | Redactar descripciones de herramientas MCP que expliquen qué puede hacer la herramienta y qué devuelve, para que el agente no recurra a una herramienta integrada como Grep | [Descripciones que ganan la elección](02-discovery-and-resources.qmd#descriptions) | 3 | Intermedio 3 | 115 |
+| S4 | Para una integración estándar, preferir un servidor existente de la comunidad; construir uno propio solo para un flujo de trabajo particular del equipo | [Servidor de la comunidad o propio](02-discovery-and-resources.qmd#community-vs-custom) | 4 | Intermedio 4 | 117, 118 |
+| S5 | Exponer un catálogo de contenido como recursos, para que el agente vea qué datos existen sin explorar para encontrarlos | [Exponer un catálogo](02-discovery-and-resources.qmd#catalog) | 4 | Avanzado 1 | 116 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.4"}
+1. [Ámbitos y configuración](01-scopes-and-configuration.qmd)
+2. [Descubrimiento, descripciones y recursos](02-discovery-and-resources.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance proviene de la guía (*guide-backed*). Las ubicaciones de archivos, la expansión `${VAR}`, la aprobación de los servidores de proyecto, el nombrado de herramientas, la *tool search* y `mcp_servers` / `allowed_tools` provienen de la documentación actual de Claude Code y del Agent SDK, y los recursos provienen de la especificación MCP (*docs-backed*, con fechas en cada página). Todo lo que la documentación no afirma se marca como decisión didáctica o supuesto ilustrativo.

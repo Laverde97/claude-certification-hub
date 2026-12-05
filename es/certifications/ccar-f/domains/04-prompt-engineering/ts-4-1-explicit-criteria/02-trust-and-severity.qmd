@@ -1,0 +1,162 @@
+---
+title: "2 · Credibilidad, triaje y severidad"
+subtitle: "TS 4.1 · Qué le cuesta una categoría ruidosa a las precisas, desactivarla mientras se repara su prompt, niveles de severidad con un ejemplo de código cada uno, antipatrones y diagnóstico"
+description: "Cómo los falsos positivos de una categoría reducen la credibilidad del revisor ante las categorías precisas, cómo desactivar una categoría ruidosa de forma temporal y devolverla frente a un umbral mínimo de precisión, cómo un ejemplo de código concreto por nivel de severidad vuelve consistente la clasificación, con antipatrones, síntomas de fallo y diagnóstico."
+body-classes: cch-unit
+---
+
+## La credibilidad del revisor se comparte entre categorías {#trust}
+
+Los desarrolladores no mantienen una opinión separada de cada categoría de hallazgos. Se forman una sola opinión de «el revisor», y la forman con los comentarios que encuentran. El tercer elemento de conocimiento de la guía enuncia la consecuencia: una categoría con una **tasa alta de falsos positivos socava la credibilidad del revisor ante las categorías que son precisas** (K3, p. 16 de la guía).
+
+*Etiqueta: respaldado por la guía. El modelo que lo vuelve contable es una explicación original con decisiones didácticas, no una medición de ningún equipo.*
+
+El Ejemplo 2 mantiene fijo un hecho: los hallazgos de errores y de seguridad son todos correctos (10 por semana, precisión 1,00) en todos los escenarios. Un único nivel de **credibilidad del revisor** (*trust*) T por equipo empieza en 0,80 y cada semana se acerca a la mitad de la distancia hacia la precisión de lo que se publicó esa semana. La proporción de hallazgos reales que las personas atienden es T. Todas son decisiones didácticas.
+
+```text
+== A. bugs and security only (explicit prompt)
+  week  trust  bug/security findings acted on
+     1   0.80    8.0
+     6   0.99    9.9
+== B. the same, plus comments with the vague prompt
+  week  trust  bug/security findings acted on
+     1   0.80    8.0
+     6   0.61    6.1
+== C. the same as B with the comment category disabled
+     6   0.99    9.9
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Los 10 hallazgos precisos por semana son los mismos en A, B y C. En B la categoría de comentarios (20 informes más por semana, 8 de ellos reales) arrastra la precisión publicada a 0,60, la credibilidad se estabiliza cerca de 0,61, y solo unos 6 de los 10 hallazgos precisos se atienden, frente a 9,9 en A y C. Los errores no empeoraron; empeoró el revisor que los rodea.
+
+La fatiga de alertas (*alert fatigue*) es cómo se ve esto desde dentro: las personas leen por encima, luego dejan de leer y después descartan todo. Sus síntomas están en la tabla al final de la página.
+
+**El caso contrario.** Si la categoría ruidosa la lee un público distinto del de la categoría precisa (un equipo de documentación que lee los hallazgos de comentarios, un equipo de ingeniería que lee los de errores), la credibilidad del revisor no se comparte y el ruido cuesta menos. El punto de la guía se aplica cuando un mismo grupo lee todo en un *pull request*, que es el caso normal.
+
+## Apagar una categoría mientras se repara {#disable}
+
+Una vez que sabes qué categoría es ruidosa, la habilidad de la guía es **desactivarla de forma temporal** para restablecer la credibilidad del revisor, **mientras se mejora su *prompt*** (S2). Desactivar no es borrar. Es una pausa controlada con un responsable, una medición y una condición de salida.
+
+*Etiqueta: respaldado por la guía en cuanto a la desactivación temporal. Las reglas de abajo (una regla de desactivación, una prueba en sombra, un umbral mínimo de precisión para reactivar) son una explicación original, y sus números son decisiones didácticas.*
+
+1. **Encuentra la categoría.** Mide la precisión por categoría con casos etiquetados. Una categoría con precisión publicada por debajo de 0,60 se desactiva (una decisión didáctica).
+2. **Páusala, pero sigue ejecutándola.** Deja de publicar y sigue corriendo en modo **sombra** (*shadow*): su salida se compara con los casos etiquetados y no se le muestra a nadie.
+3. **Repara el *prompt* con las etiquetas.** Prueba un *prompt* nuevo en modo sombra y mídelo.
+4. **Reactiva con un umbral mínimo.** Devuelve la categoría cuando la precisión en sombra sea de al menos 0,80 (una decisión didáctica), y vigila las primeras semanas.
+
+El Ejemplo 3 ejecuta esto durante ocho semanas, y primero aplica S1 (informar errores y seguridad, omitir estilo y patrones locales):
+
+```text
+  week  posted  correct  precision  trust  real findings acted on  stage
+     1      40       18       0.45   0.80                    14.4  every category, vague prompt
+     3      30       18       0.60   0.54                     9.7  report bugs and security, skip style and patterns; comments still vague
+     5      10       10       1.00   0.58                     5.8  comments disabled; shadow trial of the confidence prompt
+     6      10       10       1.00   0.79                     7.9  comments disabled; shadow trial of the explicit prompt
+     7      18       17       0.94   0.90                    15.2  comments re-enabled with the explicit prompt
+== shadow trial, confidence prompt: precision 0.40; re-enable at 0.80? False
+== shadow trial, explicit prompt: precision 0.88; re-enable at 0.80? True
+```
+
+*Salida real del Ejemplo 3 (abreviada).* El *prompt* de confianza no supera el umbral mínimo en la prueba en sombra (0,40), el explícito sí (0,88), y la categoría vuelve en la semana 7 con una precisión de 0,94 en total. La credibilidad sube de 0,54 a 0,90 y lo que las personas atienden llega a 15,2 hallazgos, por encima de los 14,4 de la semana 1, con un hallazgo correcto publicado menos pero más credibilidad (0,90 frente a 0,80).
+
+**Lo que cuesta desactivar.** La semana 5 atiende 5,8 hallazgos reales, menos que los 10,2 de la semana 4: los 8 comentarios que de verdad contradicen el código no se publican mientras la categoría está apagada. Ese es el precio, y por eso la pausa debe ser corta y tener una condición de salida. A lo largo de las ocho semanas el modelo da 90,2 hallazgos reales atendidos con triaje y reparación, 77,4 si se deja el *prompt* vago en todo y 77,8 si se desactiva la categoría y nunca se repara. Desactivar sin reparar apenas es mejor que no hacer nada, y la diferencia entre ambos es la reparación.
+
+**Gana la opción contraria** en dos casos. Cuando la categoría lleva un riesgo real (una categoría de seguridad es mala candidata para apagarse), mantenla publicando con menor visibilidad (una línea de resumen y no un comentario en línea) mientras se repara. Y cuando el ruido viene de una sola regla dentro de una categoría, quita esa regla en lugar de la categoría.
+
+## Niveles de severidad con un ejemplo de código cada uno {#severity}
+
+Una vez publicados los hallazgos, su **severidad** decide qué se corrige primero y qué bloquea una fusión, así que tiene que significar lo mismo cada vez. La habilidad S3 responde a esto: **precisar qué significa cada nivel y mostrar código que pertenece a él**, para que la clasificación se mantenga consistente (p. 16 de la guía). Una definición como «crítico significa muy grave» es un adjetivo, y cada ejecución o revisor fija su propia línea entre «grave» y «muy grave».
+
+*Etiqueta: respaldado por la guía. El modelo de por qué ayudan los ejemplos es un **supuesto ilustrativo**; los hallazgos, las cifras de impacto y las líneas son decisiones didácticas.*
+
+El Ejemplo 4 tiene 12 hallazgos con un impacto percibido de 0 a 10 y dos clasificadores simulados, A (severo) y B (indulgente), que cada uno traza sus propias líneas entre cuatro niveles cuando solo se les dan adjetivos. Con un ejemplo de código concreto por nivel, ubican un hallazgo junto al ejemplo más cercano, así que comparten las líneas. Los cuatro ejemplos son:
+
+| Nivel | Ejemplo (el ancla) | Qué dice el ejemplo |
+|---|---|---|
+| crítico | `query = "SELECT * FROM users WHERE id = " + request.args["id"]` en un punto de acceso público | Una entrada externa llega a una consulta: pérdida o divulgación de datos, sin condición previa |
+| alto | `balance -= amount` sin comprobar que `amount <= balance` | Estado incorrecto con un uso válido, con un costo para el negocio |
+| medio | `except Exception: pass` alrededor de un reintento de pago | Fallo oculto, daño posible y no seguro |
+| bajo | una línea de registro que imprime la variable equivocada | Incorrecto pero inofensivo |
+
+```text
+== adjectives only ('critical = very serious')
+  agreement between A and B: 50%
+  agreement of A across three runs: 75%
+  agreement of A with the team's rubric: 58%
+== one concrete code example per level
+  agreement between A and B: 100%
+  agreement of A across three runs: 92%
+  agreement of A with the team's rubric: 100%
+```
+
+*Salida real del Ejemplo 4 (abreviada).* Solo con adjetivos, los dos clasificadores coinciden en 6 de 12 hallazgos, y un clasificador coincide con sus propias otras ejecuciones en el 75 %. Con un ejemplo por nivel coinciden en los 12, y entre ejecuciones en el 92 %: dos hallazgos quedan tan cerca de una línea que una pequeña deriva los cambia. El modelo no afirma que los ejemplos vuelvan perfecta la clasificación; muestra el mecanismo, y el residuo es la parte honesta.
+
+Tres hábitos hacen que los ejemplos funcionen.
+
+- **Enuncia el efecto en el nivel, no solo el código.** «Crítico: una entrada externa llega a una consulta» es algo que un revisor puede aplicar a código distinto del ejemplo. Un fragmento desnudo invita a comparar por rasgos superficiales.
+- **Elige ejemplos cerca de las líneas, no en los extremos.** Los casos que cambian entre ejecuciones son los límite, así que el ancla de «alto» debería parecerse a un caso límite típico y no al peor imaginable.
+- **No dejes en el *prompt* una regla que el código puede aplicar.** Si «alcanzable desde un punto de acceso público» decide lo crítico, un *script* (un programa corto que automatiza una tarea) puede comprobar la alcanzabilidad y fijar el nivel; el *prompt* solo necesita clasificar el resto ([guía y obligación, TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd#enforcement-vs-guidance)). Un campo de severidad con valores fijos ya está en el esquema de hallazgos del [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.qmd#structured).
+
+## Antipatrones y sus arreglos {#anti-patterns}
+
+| Antipatrón | Por qué daña | Arreglo | Comprobación |
+|---|---|---|---|
+| **«Comprueba que X sea exacto»** | Cada ejecución elige qué significa exacto | Una condición que nombra la contradicción o el patrón | Dos lectores coinciden en un caso nuevo |
+| **«Sé conservador» como arreglo de precisión** | Quita por igual hallazgos seguros e inseguros | Una lista categórica de qué informar y qué omitir | La precisión sube con casos etiquetados, no solo baja el volumen |
+| **Un umbral de confianza aplicado a ciegas** | Descarta hallazgos reales de los que el revisor está menos seguro | Medir si la confianza separa lo verdadero de lo falso | El *recall* se informa junto a la precisión |
+| **Sin lista de omisiones** | Se informan observaciones correctas pero no deseadas (estilo, patrones locales) | Nombrar qué se omite | Ninguna de las categorías omitidas aparece |
+| **Dejar encendida una categoría ruidosa mientras se repara** | Cada ejecución reduce la credibilidad del revisor ante las precisas | Desactivarla y medir el *prompt* nuevo en sombra | La credibilidad y los hallazgos atendidos se recuperan |
+| **Desactivar sin salida** | La categoría nunca vuelve y sus hallazgos reales se pierden | Un responsable, un umbral mínimo y una fecha | El umbral mínimo está escrito |
+| **Juzgar un *prompt* nuevo con pocos casos** | Una ejecución afortunada lo aprueba | Un conjunto fijo de casos etiquetados, repetido en cada cambio | El conjunto es el mismo antes y después |
+| **Severidad por adjetivo** | Dos ejecuciones dan dos respuestas | Un ejemplo concreto por nivel | La concordancia entre ejecuciones se mide |
+| **Ejemplos que son todos el peor caso** | Los hallazgos límite cambian | Ejemplos cerca de las líneas | El ancla de «alto» es típica |
+| **El *prompt* de auditoría en cada *pull request*** | Salida amplia y de baja precisión en un filtro de calidad diario | Reservar el *prompt* amplio para auditorías | La salida de la auditoría nunca se publica en un *pull request* |
+
+## Síntomas de fallo y diagnóstico {#diagnosis}
+
+| Síntoma | Primera comprobación | Causa probable | Arreglo |
+|---|---|---|---|
+| **Fatiga de alertas**: los comentarios se leen por encima y luego se ignoran | Comentarios resueltos frente a descartados, por categoría | Una categoría es sobre todo falsos positivos | Medir por categoría; desactivar la ruidosa; escribir la lista de omisiones |
+| **También se ignoran hallazgos precisos** | ¿La categoría ignorada es precisa por sí misma? | La credibilidad del revisor se comparte con una vecina ruidosa | Arreglar o pausar a la vecina |
+| **El revisor es «más cuidadoso» y sigue ruidoso** | ¿Subió la precisión o solo bajó el volumen? | Una instrucción de confianza o de conservadurismo | Sustituirla por criterios |
+| **Desaparecen hallazgos reales tras cambiar el *prompt*** | *Recall* con casos etiquetados | Un umbral o una lista de omisiones demasiado amplios | Volver a probar con casos; estrechar la lista de omisiones |
+| **Severidades inconsistentes** (el mismo problema es «alto» el lunes y «medio» el martes) | ¿Los niveles tienen ejemplos? | Solo adjetivos | Un ejemplo concreto por nivel |
+| **Dos revisores discrepan en la severidad** | ¿Ambos ven las mismas definiciones? | Cada uno usa sus propias líneas | Compartir los ejemplos y comparar la concordancia |
+| **Una categoría desactivada nunca vuelve** | ¿Hay un responsable y un umbral mínimo? | Pausa sin salida | Nombrar ambos y programar la prueba en sombra |
+| **El *prompt* explícito no detecta un tipo nuevo de defecto** | ¿Cuándo fue el último barrido amplio? | Los criterios solo encuentran lo que nombran | Auditar periódicamente y agregar la categoría |
+
+::: {.callout-tip}
+## Qué pregunta el examen
+
+En este *task statement* el examen pone a prueba tres ideas y tres prácticas (guía p. 16): un criterio que nombra una condición vence a una petición de revisar bien; pedir prudencia o certeza no sube la precisión, porque no dice qué tipo de hallazgo sobra; y el ruido de un tipo de hallazgo hace que se lean peor los demás. En la práctica: escribir qué tipos se publican y cuáles se callan, pausar el tipo ruidoso mientras se arregla su *prompt*, y anclar cada nivel de severidad con un fragmento de código. Cuando una pregunta describe a desarrolladores que ignoran a un revisor que suele acertar, busca la categoría ruidosa y una pausa. Cuando ofrece un umbral de confianza o «sé más cuidadoso» como arreglo de precisión, espera que sea un distractor. Cuando las severidades varían entre ejecuciones, la respuesta son ejemplos concretos por nivel.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Los hallazgos de seguridad de un bot de revisión casi siempre son correctos, pero los desarrolladores han empezado a ignorarlos. Sus comentarios sobre convenciones de archivos de prueba son casi siempre erróneos. ¿Qué haces primero y por qué?
+
+Mide la precisión por categoría, pausa la categoría de convenciones de pruebas y mantén publicando la de seguridad. La credibilidad del revisor se comparte: los comentarios erróneos sobre convenciones enseñan a los desarrolladores a leer todo por encima, así que los comentarios de seguridad precisos se atienden menos de lo que su propia precisión merece. Mientras la categoría está en pausa, ejecútala en sombra con casos etiquetados, mejora su *prompt* y fija un umbral mínimo de precisión para devolverla. No subas un umbral de confianza: también eliminaría hallazgos de seguridad de los que el bot estaba menos seguro.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un equipo desactiva su categoría ruidosa de comentarios en marzo y nadie vuelve a tocarla. En junio una *docstring* (el comentario de documentación de una función) que contradice el código causa un incidente. ¿Qué falló en el proceso?
+
+La pausa no tenía responsable, barra ni fecha. Desactivar restablece la credibilidad del revisor al precio de los hallazgos reales que la categoría habría publicado, así que solo tiene sentido como un paso corto antes de que vuelva un *prompt* reparado. El equipo debió ejecutar la categoría en sombra, mejorar su *prompt* con casos etiquetados y reactivarla cuando cumpliera un umbral mínimo de precisión escrito. Desactivar y olvidar apenas es mejor que dejar el ruido encendido.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un *prompt* define la severidad como «crítico = hay que corregirlo ya, alto = conviene corregirlo pronto, medio = podría corregirse, bajo = opcional», y el mismo hallazgo de entrada sin validar es crítico en una ejecución y alto en la siguiente. ¿Qué cambias?
+
+Las definiciones son adjetivos sobre urgencia, así que cada ejecución traza sus propias líneas. Dale a cada nivel un ejemplo de código concreto, con el efecto en palabras (para crítico, una entrada externa que llega a una consulta sin condición previa), elegido cerca de los límites. Mide la concordancia entre ejecuciones con un conjunto de hallazgos antes y después. Donde una regla pueda comprobarla el código (alcanzable desde un punto de acceso público), calcula el nivel y deja el *prompt* para el resto.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un revisor publica quince comentarios en cada *pull request*, y un gerente propone quedarse solo con los tres primeros por confianza. ¿Qué dices?
+
+Un tope recorta el volumen y no cambia la precisión: los tres comentarios más seguros pueden seguir siendo los erróneos seguros. Pregunta en qué categorías caen los quince comentarios y cuáles no vale la pena publicar, escribe las listas de qué informar y qué omitir, y limita la cantidad después si los *pull requests* siguen acumulando demasiados. Un tope sobre criterios explícitos es razonable. Un tope en lugar de ellos oculta el ruido y los hallazgos perdidos a la vez.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex2).
+
+::: {data-cch="section-status" data-unit="ts-4.1" data-section="trust-severity"}
+:::

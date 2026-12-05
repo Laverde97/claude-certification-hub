@@ -1,0 +1,82 @@
+---
+title: "TS 4.4 · Comprobar extracciones y reintentar"
+subtitle: "Reintento con los errores, límites del reintento, campos de autocorrección y análisis de descartes"
+description: "Unidad de aprendizaje del task statement 4.4 de CCAR-F: cómo devolver los errores de validación junto con el documento y la extracción fallida, cuándo otro intento no puede ayudar, en qué se diferencian los errores semánticos de los errores de sintaxis de esquema, cómo calculated_total, stated_total y conflict_detected exponen discrepancias, y cómo un campo detected_pattern permite analizar los hallazgos descartados. Incluye un extractor simulado, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 4 · 20 %]{.cch-pill} [Guía v1.1, p. 18]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en el TS 4.3]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+El [TS 4.3](../ts-4-3-structured-output/index.qmd) termina donde empieza esta unidad: la salida tiene la forma correcta y aun así puede estar mal. Una comprobación en el código lo advierte. La pregunta es qué pasa después. Enviar otra vez la misma petición no enseña nada. Enviarla una y otra vez hasta que la comprobación pase puede ser peor, porque una manera fácil de satisfacer una comprobación es cambiar los datos.
+
+Esta unidad enseña el bucle que rodea a la extracción. Una **petición de seguimiento** (*follow-up request*) lleva el documento, la extracción fallida y los errores específicos, para que el modelo pueda corregirse. Una **regla de parada** reconoce los fallos que ningún intento puede corregir, como un valor que no está en el documento. Los **campos de autocorrección** permiten que un registro muestre que sus propios números no concuerdan. Y un **bucle de retroalimentación** registra qué construcción de código disparó cada hallazgo de revisión, para que los descartes de los desarrolladores se conviertan en evidencia sobre el *prompt*.
+
+- **El reintento ciego.** La misma petición sale tres veces y vuelve el mismo formato de fecha.
+- **El reintento sin esperanza.** El valor vive en otro sistema, y cada intento gasta una llamada para no encontrar nada.
+- **El reintento obediente.** Cuando se le dice que las partidas deben sumar, el extractor ajusta una partida.
+- **La contradicción silenciosa.** El documento declara un total y sus líneas suman otro.
+- **Los descartes sin explicación.** Los desarrolladores rechazan hallazgos y nadie puede decir de qué clase.
+
+La unidad usa un simulador pequeño que se puede ejecutar sin conexión: ocho facturas, un validador, una regla que decide si se intenta de nuevo y una tabla de hallazgos de revisión con las decisiones que tomaron los desarrolladores.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Las técnicas y los nombres de campo `detected_pattern`, `calculated_total`, `stated_total` y `conflict_detected` están **respaldados por la guía**. La única condición de producto, que la garantía del esquema necesita una herramienta estricta, está *respaldada por la documentación* y tiene su propio recuadro. El seguimiento de esta unidad se escribe como **un mensaje de usuario nuevo y corriente**; la unidad no muestra ni afirma ningún formato de mensaje para continuar una conversación con uso de herramientas. **Todas las cifras son decisiones didácticas:** qué documentos fallan, cómo reacciona el simulador a cada clase de seguimiento, cada conteo de aciertos y cada tasa de descarte. Nada de ello es comportamiento de la API ni de un modelo.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando lo puedas hacer sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-4.4"}
+1. Armar una segunda petición que muestre a Claude el texto original, el resultado rechazado y qué falló exactamente en él.
+2. Decidir, ante un fallo de validación dado, si otro intento puede corregirlo, y enviar los demás a una persona o a otra fuente.
+3. Separar los errores de sintaxis de esquema, que el uso de herramientas con un esquema elimina, de los errores semánticos, que necesitan comprobaciones en el código.
+4. Diseñar campos de autocorrección: un total calculado junto al total declarado, y una marca de conflicto para datos de origen inconsistentes.
+5. Agregar un campo `detected_pattern` a los hallazgos estructurados y analizar los descartes por patrón, con los límites de esa evidencia.
+6. Diagnosticar un bucle de validación que gasta llamadas sin avanzar o que deja pasar registros que difieren de su fuente.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Errores de esquema frente a errores semánticos | [TS 4.3, válido no es correcto](../ts-4-3-structured-output/01-schema-contracts.qmd#semantic) |
+| El uso de herramientas con un esquema JSON y el bloque `tool_use` | [TS 4.3, definir la herramienta](../ts-4-3-structured-output/01-schema-contracts.qmd#tool-use) |
+| Campos que admiten nulos y valores inventados | [TS 4.3, valores ausentes](../ts-4-3-structured-output/01-schema-contracts.qmd#nullable) |
+| Falsos positivos y confianza de los desarrolladores | [TS 4.1, confianza](../ts-4-1-explicit-criteria/02-trust-and-severity.qmd#trust) |
+| Funciones y diccionarios en Python 3.10+ | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro puntos de conocimiento y cuatro habilidades para el TS 4.4 (guía p. 18), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un reintento mejora cuando lleva el diagnóstico del intento anterior, no solo otra oportunidad | [Reintento con los errores](01-retry-with-feedback.qmd#feedback-retry) | 1 | Básico 2 | 236 |
+| K2 | Antes de reintentar, preguntar si la respuesta está en lo que se envió; si no está, otro intento no puede aportarla y puede empujar al modelo a inventarla | [Dónde se detienen los reintentos](01-retry-with-feedback.qmd#limits) | 2 | Básico 1, Intermedio 2 | 238, 240 |
+| K3 | Etiquetar cada hallazgo con lo que lo provocó convierte los rechazos sueltos en datos que se pueden agrupar y contar | [Registrar el disparador](02-self-correction-and-feedback.qmd#detected-pattern) | 4 | Intermedio 3 | 243, 245 |
+| K4 | Una herramienta con esquema garantiza un objeto bien formado, pero no que sus números cuadren ni que cada dato esté donde corresponde | [Dos clases de error](01-retry-with-feedback.qmd#error-kinds) | 3 | Intermedio 1 | 241, 242 |
+| S1 | Escribir la segunda petición con el texto de origen, el resultado rechazado y los errores exactos | [La petición de seguimiento](01-retry-with-feedback.qmd#follow-up) | 1 | Básico 2, Integradora | 237 |
+| S2 | Distinguir los fallos que otro intento puede corregir de los que no, como datos guardados en un archivo que nadie entregó | [Clasificar antes de reintentar](01-retry-with-feedback.qmd#classify) | 2 | Básico 1, Avanzado 2 | 239 |
+| S3 | Agregar a cada hallazgo estructurado un campo con la construcción de código que lo disparó y usarlo para analizar qué construcciones llevan a hallazgos descartados | [Analizar los descartes](02-self-correction-and-feedback.qmd#dismissals) | 4 | Intermedio 3 | 244 |
+| S4 | Pedir al extractor que guarde por separado lo que el documento afirma y lo que él calcula, y que marque cuándo la fuente no es coherente consigo misma | [Registros que se comprueban solos](02-self-correction-and-feedback.qmd#self-correction) | 3 | Avanzado 1 | 246, 247 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.4"}
+1. [Reintento con retroalimentación: dos clases de error, la petición de seguimiento, dónde se detienen los reintentos y cómo clasificar los fallos](01-retry-with-feedback.qmd)
+2. [Autocorrección y retroalimentación: totales calculado y declarado, marcas de conflicto, detected_pattern, análisis de descartes, antipatrones y diagnóstico](02-self-correction-and-feedback.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*respaldado por la guía*). El recuadro «Redacción de la guía y documentación actual» está *respaldado por la documentación* (consultada 2026-12-04). El extractor simulado, las ocho facturas, la regla de reintento, los umbrales y los hallazgos de revisión son **decisiones didácticas**, etiquetadas donde aparecen. El juicio sobre presupuestos de reintento, derivación, antipatrones y diagnóstico es una **explicación original**.

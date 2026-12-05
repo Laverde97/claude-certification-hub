@@ -1,0 +1,141 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 3.1 · A memory loader over an in-memory file tree, @ import expansion, a loaded-files report with a diagnosis, and a monolith splitter, all offline"
+description: "Python teaching model of CLAUDE.md memory: the hierarchy loader with on-demand subdirectory files, @ import expansion with a hop limit and code-span skipping, a /memory-style report that diagnoses a rule missing for a teammate, and a splitter that turns a monolith into topic files with size, content and secret checks, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `fixtures.py` (synthetic file trees: a shared repository, two people's personal files, an import lab and a 227-line monolith), `memory.py` (the loader and the import expander), `report.py` (the loaded-files report, the missing-rule diagnosis and a conflict check), `splitter.py` (section splitter, content check, secret lint) |
+| Data | Strings held in memory; no file is read or written, and no shell, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts31_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_3_1.ex1_hierarchy_loading
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not Claude Code. The documented behaviours it reproduces are the ones named on the pages: files are concatenated and the ones closer to the launch directory are read later; subdirectory files load when a file in that subdirectory is touched; `@` imports resolve relative to the importing file, stop at four hops, are skipped in code spans and blocks, and an import outside the project waits for approval; rules files without `paths` load at launch. **Teaching choices that are not statements about the product:** the order of the managed and user files, the order of `CLAUDE.md` and `.claude/CLAUDE.md` inside one directory, the rule that a reference needs a `.` or a `/`, loading a twice-imported file once, cutting import cycles, the column layout of the report and the wording of the diagnosis. The conflict check compares directives with identical wording only. The splitter is a refactoring helper, not a product feature.
+
+The tests prove structure: the scope of each location; that a subdirectory file waits for a touch and is then loaded once; that files are concatenated; that a clone never contains `CLAUDE.local.md` (the model assumes it is listed in `.gitignore`, as the docs ask); that path-scoped rules are not loaded at launch; that imports resolve relative to the importing file and skip code and addresses; that the hop limit is four and an external import waits; that a cycle is cut; that each package loads only its own standards; that the missing-rule diagnosis finds the user-level file and the fix clears it; that a conflict is reported without a winner; and that the split loses no content line and leaves every file under 200 lines. They do **not** prove that real Claude Code orders or deduplicates files exactly this way.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: fixtures.py (synthetic file trees)
+
+{{< include /_generated/code/ccar_f/ts_3_1/fixtures.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: memory.py (the loader and the import expander)
+
+{{< include /_generated/code/ccar_f/ts_3_1/memory.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: report.py (the report, the diagnosis and the conflict check)
+
+{{< include /_generated/code/ccar_f/ts_3_1/report.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: splitter.py (the monolith splitter and its checks)
+
+{{< include /_generated/code/ccar_f/ts_3_1/splitter.md >}}
+:::
+
+## Example 1 — the hierarchy and on-demand loading {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex1_hierarchy_loading.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex1_hierarchy_loading.md >}}
+
+**What to notice:**
+
+- At the project root six files load: the managed policy, Alice's user file, the project file, the `README.md` it imports, the rules file `security.md` and Alice's `CLAUDE.local.md`. The two package files and the path-scoped rule `api-docs.md` are listed as waiting.
+- Editing `packages/api/src/orders.py` loads `packages/api/CLAUDE.md` and the two standards it imports. `packages/web/CLAUDE.md` is still waiting: touching one subtree does not load another.
+- The numbered list is the concatenation order. Nothing is replaced: all nine files are in the context together, and the model picks no winner among them.
+- Launched inside `packages/api`, the root file is loaded as a parent and the web package is not. Touching a web file adds the web package's file and its one standards import.
+- The last block repeats the sharing column: of the four levels only `project` reaches the team.
+
+## Example 2 — imports: relative paths, four hops, code and external files {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex2_imports.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex2_imports.md >}}
+
+**What to notice:**
+
+- Only three references in the lab's `CLAUDE.md` are imports. The inline-code reference, the fenced line and the address `support@example.org` are not.
+- `../../docs/standards/api-style.md` is resolved from the directory of the importing file, so it is the same file whichever directory you launch from.
+- The chain `one → two → three → four → five` loads four imported files (hops 1 to 4) and stops: `five.md` would be the fifth hop and is reported as skipped. The fix for a standards file that is too deep is to flatten the chain, not to raise a limit.
+- The missing file is reported with a reason. A silent miss is the failure; a named one is a typo you can fix.
+- The external import (`../shared/notes.md`, outside the project) is skipped until approved, and loads after approval. A skipped import is a decision for a person, which is why the report lists it.
+- The cycle `a → b → a` stops where it closes, with a reason.
+- The last block is the guide's per-package skill: each package loads only its own standards.
+
+## Example 3 — the report, the missing rule and the contradiction {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex3_memory_diagnosis.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex3_memory_diagnosis.md >}}
+
+**What to notice:**
+
+- The two reports differ in exactly two lines: Alice has a user file with four lines and a `CLAUDE.local.md`; Bob has a user file with three lines and no local file. Everything from the project is identical. That is the first thing to look for when two people see different behaviour.
+- Each row has a "who gets it" label, so a rule's reach is visible next to its file. A rule whose only source has scope `user` or `local` is the guide's diagnosis case.
+- The diagnosis runs on a copy of the repository without the rule in the standards file, to reproduce the problem: Alice's rule comes from `~/.claude/CLAUDE.md` and Bob gets nothing. The verdict names the file and the remedy. After the fix, both people get the rule from `docs/standards/api-style.md`, a project file; Alice also still has her own copy, which is now redundant and can be deleted.
+- The conflict block shows the project's "Always squash fixup commits..." and Bob's "Never squash fixup commits...": the report says which files disagree and does not choose. The message in the last line is the documented reason.
+
+## Example 4 — splitting a monolith {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_3_1/ex4_split_monolith.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_3_1/ex4_split_monolith.md >}}
+
+**What to notice:**
+
+- The monolith has 227 lines, over the target, and one secret-like assignment on line 226. The lint reports the **name** (`DEPLOY_TOKEN`), never the value.
+- The split is decided by a person: the call passes `keep` (the overview and the commands stay in the main file) and `personal` (the editor setup leaves the project). The credentials section is deleted before the split: the fix for a secret is removal, not relocation.
+- The four topic files are 65, 64, 41 and 31 lines, and the main file is 16: every file is far under 200.
+- Nothing is lost: the check compares the non-blank non-heading lines before and after and finds 0 missing. It also reports the one line the split adds (the pointer to the topic files), so additions are visible, not hidden.
+- A fresh load of the new tree shows that the same bullets are loaded at launch. This is the property to verify after any split.
+- The last line shows that a single 210-line topic is flagged by name. Splitting moves the problem if the topic itself is unfocused.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A teammate wants `Memory.touch` to load every subdirectory's file at launch "so nothing is missing". What changes, and would you accept it?
+
+In the model, the "waiting" list would vanish and the root launch would load both package files and their standards. That loses the point of directory-level files: instructions for the web package would load in sessions that only work on the API. The documentation says subdirectory files load when Claude reads, writes or edits a file there, and the model follows it. If an instruction must apply everywhere, it belongs at project level.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. The conflict check finds nothing in a configuration where the project file says "Use tabs for indentation" and a user file says "Indent with four spaces". Is the configuration safe?
+
+No. The check only compares directives written as the same "Always ..." and "Never ..." sentence, so these two, which contradict each other semantically, pass. It is a prompt for reading, not a proof. The `/memory` report lists the files to read side by side, and the fix is a decision: indentation is a team matter, so the project file decides and the user line goes.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. After splitting, the check reports 0 lost lines and one added line. A colleague asks whether the split could still have changed behaviour. What do you answer?
+
+Yes, in two ways the check does not cover. A rules file with a `paths` field would no longer load at launch, and an `@` import that moved with a section could point at the wrong place because paths resolve from the importing file. The content check proves the text is present; loading the result and comparing the report before and after proves the instructions arrive. The model's last step does that comparison.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.1" data-section="implementation"}
+:::

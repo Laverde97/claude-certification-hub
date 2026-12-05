@@ -1,0 +1,86 @@
+---
+title: "TS 1.1 · Bucles agénticos"
+subtitle: "El bucle del agente y cuándo termina"
+description: "Unidad de aprendizaje del task statement 1.1 de CCAR-F: el bucle agéntico, el control de flujo con stop_reason, los resultados de herramientas en el historial, las decisiones dirigidas por el modelo y las salvaguardas de producción."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 1 · 27 %]{.cch-pill} [Guía v1.1, p. 5]{.cch-pill} [≈ 4 horas]{.cch-pill} [De fundamentos a nivel avanzado]{.cch-pill} [Unidad piloto]{.cch-badge}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Todo agente construido sobre la Claude API se apoya en la misma pieza de código, ya sea de soporte, investigación, programación o extracción de datos. Esa pieza es un bucle que envía la conversación al modelo, lee por qué se detuvo, ejecuta las herramientas que pidió y le devuelve los resultados. Si ese bucle está mal, nada de lo que se construya encima es fiable. Los agentes se detienen a mitad de camino, repiten trabajo, fallan con el primer error de una herramienta o acumulan costos sin terminar la tarea.
+
+Esta unidad enseña el bucle desde los primeros principios hasta producción. Aprenderás lo que evalúa el examen: el control de flujo con `stop_reason`, los resultados de herramientas en el historial y las decisiones dirigidas por el modelo frente a las preconfiguradas. También desarrollarás el criterio de ingeniería necesario para operar un bucle con seguridad en sistemas reales.
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías ser capaz de hacer lo siguiente. Marca cada objetivo solo cuando puedas cumplirlo sin consultar apuntes; tu progreso se guarda localmente y se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-1.1"}
+1. Seguir turno a turno la transcripción de un bucle agéntico.
+2. Implementar un bucle controlado por `stop_reason`.
+3. Elegir entre control dirigido por el modelo y control preconfigurado.
+4. Reconocer y corregir los antipatrones de terminación.
+5. Diseñar salvaguardas operativas.
+6. Diagnosticar fallos del bucle a partir de registros.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías conocer | Por qué | Repaso rápido |
+|---|---|---|
+| Python 3.10+ (funciones, diccionarios, bucles `while`, excepciones) | Todos los ejemplos están en Python | Cualquier curso introductorio de Python |
+| Fundamentos de JSON y JSON Schema | Las herramientas se describen con JSON Schema; sus entradas son JSON | `type`, `properties`, `required` |
+| Cómo funcionan la solicitud y la respuesta de una API HTTP | La Messages API es un endpoint HTTP sin estado | Cuerpo de la solicitud → cuerpo de la respuesta |
+| La forma de una solicitud a la Messages API (`model`, `max_tokens`, `messages` con roles `user`/`assistant`) | El bucle construye estas solicitudes una y otra vez | En [Mecánica](02-loop-mechanics.qmd#on-the-wire) hay un ejemplo completo |
+
+No se necesita clave de API ni llamadas de pago. Todos los ejemplos se ejecutan sin conexión con un cliente simulado determinista.
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera tres requisitos de conocimiento y tres de habilidades para el TS 1.1 (guía, p. 5). La tabla los parafrasea e indica dónde se enseña y se practica cada uno en esta unidad.
+
+| ID | Requisito (parafraseado de la guía) | Se enseña en | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Seguir una vuelta del bucle: qué se envía, cómo `stop_reason` decide el paso siguiente, quién ejecuta la herramienta y cómo vuelve la salida | [Ciclo de vida](02-loop-mechanics.qmd#loop-lifecycle), [stop_reason](02-loop-mechanics.qmd#stop-reasons) | 1, 3 | Básico 1 | 3, 11, 10† |
+| K2 | Explicar por qué cada salida de herramienta debe quedar en el historial de mensajes: la siguiente decisión solo puede apoyarse en lo que Claude ve | [Historial](02-loop-mechanics.qmd#history) | 1, 2 | Básico 2 | 2, 13† |
+| K3 | Contrastar un flujo en el que Claude elige el siguiente paso según lo que ha averiguado con otro cuyas ramas y orden de llamadas fijó de antemano quien lo programó | [Fundamentos](01-foundations.qmd#model-driven-vs-workflow) | 2 | Intermedio 2 | 4, 5, 14 |
+| S1 | Seguir en el bucle mientras se pidan herramientas (`tool_use`); salir solo con la señal de término del propio modelo (`end_turn`) | [Ejemplo 1](03-implementation.qmd#ex1) | 1, 4 | Básico 1, Intermedio 1 | 1, 3 |
+| S2 | Devolver cada resultado antes de la siguiente petición, para que los datos nuevos puedan cambiar lo que ocurre después | [Ejemplo 2](03-implementation.qmd#ex2) | 2, 3 | Intermedio 1 | 2, 8†, 9, 12, 13† |
+| S3 | Quitar las condiciones de parada que adivinan: frases de la respuesta, un contador de turnos como salida principal o la mera presencia de texto | [Antipatrones](04-production.qmd#anti-patterns), [Ejemplo 5](03-implementation.qmd#ex5) | 5 | Avanzado 1 | 1, 6, 7 |
+{.cch-ks-table}
+
+† Las preguntas complementarias (10, 8 y 13) se apoyan en documentación vigente que va más allá del foco de la guía: `tool_use` truncado, la regla de un único mensaje para los resultados paralelos y el reenvío de bloques `thinking`. Se excluyen del simulador con formato oficial y siguen disponibles en el modo estudio.
+
+::: {.callout-note}
+## Alcance del examen frente a documentación actual del producto
+
+La guía es la autoridad sobre lo que evalúa el examen. Esta unidad también cubre puntos de la documentación oficial vigente, verificados el 2026-11-25 y señalados donde aparecen:
+
+- La API documenta siete valores de `stop_reason`. La guía se centra en dos.
+- El SDK de Python ofrece un *tool runner* en beta que gestiona el bucle por ti.
+
+Esas partes son complementarias. Te ayudan a construir sistemas reales y no cambian lo que exige el examen. Consulta [Guía frente a documentación vigente](../../../resources/index.qmd#discrepancies) (X-09, X-10).
+:::
+
+## Ruta de estudio {#roadmap}
+
+Recorre las cinco secciones en orden. Marca cada una como estudiada al final de su página; la unidad queda completa cuando están marcadas todas las secciones y todos los objetivos.
+
+::: {data-cch="unit-progress" data-unit="ts-1.1"}
+1. [Fundamentos](01-foundations.qmd)
+2. [Mecánica del bucle](02-loop-mechanics.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Ingeniería para producción](04-production.qmd)
+5. [Práctica y evaluación](05-practice.qmd)
+:::
+
+## Cómo estudiar esta unidad {#how-to-study}
+
+- **Lee de forma activa.** Cada sección termina con una breve autoevaluación. Respóndela antes de abrir la solución.
+- **Ejecuta el código.** Desde `shared/code`, ejecuta `python3 -m ccar_f.ts_1_1.ex1_basic_loop` y los demás ejemplos. Después cambia el escenario programado y predice la salida antes de ejecutarlo.
+- **Practica el criterio, no la memoria.** Las preguntas de práctica plantean situaciones realistas en las que varias respuestas parecen plausibles. Lee la explicación de cada opción, también de las que no elegiste.
+- **Usa el repaso espaciado.** Repasa las flashcards de la página de práctica durante los días siguientes.

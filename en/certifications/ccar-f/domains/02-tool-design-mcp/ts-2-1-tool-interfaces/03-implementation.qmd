@@ -1,0 +1,118 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 2.1 · A tool router, a description linter, contracts and a prompt audit, all offline"
+description: "Python teaching model of tool selection: misrouting with overlapping descriptions, renaming and splitting tools, a keyword-sensitive system-prompt rule and its audit, and a description linter, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `router.py` (router, linter, contract check, rule audit), `catalog.py` (three versions of one tool set, the retail pair, two system-prompt rules) |
+| Data | Synthetic tools and six synthetic requests; no network, no model |
+| Tests | `uv run pytest tests/unit/test_ts21_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_2_1.ex1_misrouting
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+`router.py` is a **teaching model**, not Claude and not the API. Claude's choice of tool is not a word count. The router scores the words a request shares with each tool's name and description, weights a word by how few tools contain it, and reports a tie (`ambiguous`) when the best two scores are within 20 % of each other. A keyword rule adds a bonus of 8.0 to its tool. These numbers are **teaching assumptions**. The tests prove structure: the near-identical pair yields six ambiguous results; renaming and splitting raise the number of correct routes; a keyword rule produces two wrong ones and the audit finds them; the linter reports the missing parts and accepts the rewrites; contracts reject invalid calls. They say nothing about how often a real model would err.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: router.py (the shared module)
+
+{{< include /_generated/code/ccar_f/ts_2_1/router.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: catalog.py (the tool sets and requests)
+
+{{< include /_generated/code/ccar_f/ts_2_1/catalog.md >}}
+:::
+
+## Example 1 — overlapping descriptions {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex1_misrouting.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex1_misrouting.md >}}
+
+**What to notice:**
+
+- All six requests are `ambiguous`: the scores are tied (`0.5` against `0.5`, or `0` against `0` when the request shares no word with either tool). The tool shown after `->` is only the first in alphabetical order, not a preference.
+- The two descriptions share `60%` of their words, and the linter finds four of the five parts missing in each: input format, example, edge cases and boundary.
+- With a real model the outcome would be less rigid, and that is the symptom: inconsistent selection across runs.
+
+## Example 2 — rename, then split {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex2_rename_and_split.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex2_rename_and_split.md >}}
+
+**What to notice:**
+
+- The counts go `0` correct, then `3`, then `6`. After the rename, the two web requests and the claim-check request are routed correctly; three requests that depend on the generic document tool stay ambiguous.
+- The generic `analyze_document` accepts a call with no `task`; the split tools reject calls that lack their required field (`claim`) or use a value outside the allowed set (`length`). A contract is checked at the interface.
+- The last block shows the shape sent to the API for one tool: `name`, `description` and `input_schema` (the description is truncated in the print).
+
+## Example 3 — a keyword rule overrides the descriptions {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex3_system_prompt.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex3_system_prompt.md >}}
+
+**What to notice:**
+
+- Without a rule, the split tool set routes `6` of `6` requests correctly. With the keyword rule, two requests that contain the word *report* are sent to `verify_claim_against_source` (`WRONG`).
+- `audit_rule` finds exactly those two requests: the rule fires on them although they belong to `extract_data_points` and `summarize_content`.
+- The intent-based rule fires only on the two verification requests; the audit is empty and all six are correct.
+- The audit is only as good as the requests you give it. Six requests prove the mechanism; a real review needs requests drawn from real traffic.
+
+## Example 4 — lint the descriptions {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_2_1/ex4_description_linter.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_2_1/ex4_description_linter.md >}}
+
+**What to notice:**
+
+- The one-line pair has `1` sentence each and lacks `inputs`, `example`, `edge_cases` and `boundary`. The rewrite has `5` sentences each and lacks nothing.
+- The overlap check is clean before and after: the retail pair does not share many words, so it was not the overlap that was the problem but the missing detail. The linter and the overlap check answer different questions.
+- Passing the linter is not evidence that the description is good. It shows that the five parts are present.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 2, why is the count `3` and not `6` after only the rename?
+
+The rename fixes the web tool. The generic `analyze_document` still has one description for three jobs, and it shares words with the web tool's description, so three requests tie.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. How would you test that no rule in a system prompt attracts unrelated requests?
+
+For each rule, run `audit_rule` over a set of realistic requests, including ones that only mention the trigger word, and assert that it returns an empty list, as Example 3 prints for the intent rule.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What do these examples not tell you?
+
+How a real model selects tools, how often it would err with these descriptions, and whether your own tool set has overlap. `router.py` is a teaching model and its thresholds are assumptions.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.1" data-section="implementation"}
+:::

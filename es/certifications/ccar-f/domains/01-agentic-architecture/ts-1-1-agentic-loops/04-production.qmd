@@ -1,0 +1,124 @@
+---
+title: "4 · Ingeniería para producción"
+subtitle: "TS 1.1 · Salvaguardas, trade-offs, antipatrones, errores frecuentes y depuración"
+description: "Operar bucles agénticos en producción: salvaguardas operativas que complementan a stop_reason, trade-offs, antipatrones, errores frecuentes, un procedimiento de depuración y aplicaciones reales."
+body-classes: cch-unit
+---
+
+*Nota de alcance: esta página trata de ingeniería para producción, complementaria al foco del examen. El examen evalúa la lógica de terminación y sus antipatrones (TS 1.1, S3). El dimensionamiento de salvaguardas, las métricas y la granularidad de herramientas son material complementario; los TS 2.1 y 2.3 tratan a fondo el diseño de herramientas.*
+
+## Salvaguardas operativas {#safeguards}
+
+Un bucle correcto termina cuando el modelo devuelve `end_turn`. Un bucle **de producción** necesita además protección para los casos en que eso nunca ocurre, o llega demasiado tarde: un modelo que vuelve a comprobar el mismo dato, una herramienta que se bloquea, una conversación que crece sin límite.
+
+| Salvaguarda | Protege contra | Diseño típico |
+|---|---|---|
+| Presupuesto de llamadas al modelo | Bucles desbocados; costo ilimitado | Tope muy por encima de la ejecución sana más larga (por ejemplo, 3–5 veces el p95 de iteraciones observadas) |
+| Presupuesto de tokens o de costo | Contextos largos, herramientas verbosas, picos de costo | Acumular `usage.output_tokens` (y los tokens de entrada) por ejecución |
+| Límite de tiempo | Latencia percibida por el usuario; ejecuciones atascadas | Por ejecución, dimensionado según la promesa de latencia del producto |
+| Tope de fallos por herramienta | Un modelo que reintenta sin fin una herramienta que falla | Escalar tras N resultados `is_error` consecutivos de la misma herramienta (la documentación aconseja limitar los reintentos) |
+| Timeout por herramienta | Dependencias bloqueadas | Un único plazo compartido por cada lote de llamadas paralelas; devolver `is_error` al vencer y no esperar a la llamada bloqueada |
+
+Hay un control relacionado que no es un límite, y por eso se trata aparte: el **control de aprobación** (*approval gate*) exige una confirmación, o un requisito previo verificado, antes de ejecutar herramientas concretas. Las acciones irreversibles o financieras lo necesitan. Es el tema de los [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates) y [1.5](../ts-1-5-agent-sdk-hooks/index.qmd).
+
+Cuando se activa una salvaguarda:
+
+1. **Deja de gastar.** Comprueba los presupuestos antes de cada nueva llamada.
+2. **Devuelve un estado explícito.** Por ejemplo `needs_human` o `budget_exhausted`, nunca «completado».
+3. **Conserva la transcripción y la traza** para que una persona u otro proceso continúe el trabajo.
+4. **Mídelo.** Si se activa con frecuencia, es una señal de diseño: herramientas poco claras, datos que faltan o una tarea demasiado amplia para un solo bucle.
+
+::: {.cch-key}
+**Idea clave.** Las salvaguardas y la terminación responden a preguntas distintas. `end_turn` responde «¿terminó la tarea?». Un presupuesto responde «¿debemos seguir pagando para averiguarlo?». Usar un presupuesto para responder la primera pregunta es el antipatrón que evalúa el examen. Tener presupuestos es, simplemente, buena ingeniería.
+:::
+
+## Trade-offs (compromisos de diseño) {#trade-offs}
+
+| Decisión | Opción A | Opción B | Orientación |
+|---|---|---|---|
+| Autonomía | Bucle dirigido por el modelo | Flujo fijo | Dirigido por el modelo cuando la ruta depende de los hallazgos; fijo cuando el orden debe garantizarse (ver [Fundamentos](01-foundations.qmd#model-driven-vs-workflow)) |
+| Quién escribe el bucle | Bucle manual | Tool runner del SDK (beta) | La documentación vigente recomienda el runner para la mayoría de las aplicaciones y el bucle manual cuando se necesita control personalizado (aprobaciones, registro personalizado, ejecución condicional); el examen evalúa la lógica del bucle manual |
+| Llamadas paralelas | Permitirlas (por defecto) | Restringirlas | Las llamadas paralelas reducen la latencia en consultas independientes; restringe solo si las herramientas tienen efectos secundarios dependientes del orden |
+| Granularidad de herramientas | Pocas herramientas amplias | Muchas herramientas específicas | Las herramientas específicas y bien descritas mejoran la selección (TS 2.1); demasiadas la degradan (TS 2.3) |
+| Manejo del historial | Reenviar todo | Recortar o resumir | Reenviar es lo más simple y fiel; recorta solo en límites de intercambio cuando el contexto o el costo lo exijan (TS 5.1) |
+| `max_tokens` | Generoso | Ajustado | Un límite generoso evita llamadas truncadas; controla el costo con presupuestos, no con truncamiento |
+| Topes de las salvaguardas | Estrictos | Holgados | Los estrictos provocan escalamientos falsos; los holgados desperdician dinero. Calíbralos con ejecuciones observadas |
+
+## Antipatrones {#anti-patterns}
+
+La guía nombra tres antipatrones de terminación (TS 1.1, habilidad S3). El Ejemplo 5 reproduce cada uno.
+
+1. **Buscar palabras clave en la respuesta** para decidir si parar (por ejemplo «done», «FINAL ANSWER» o una frase de despedida). Los modelos redactan con libertad y pueden usar esas palabras a mitad de la tarea.
+2. **Dejar que un contador de vueltas decida el final.** Cada tarea necesita un número distinto de pasos. Un límite corta las tareas largas y devuelve trabajo parcial como si estuviera completo.
+3. **Dar la tarea por terminada en cuanto la respuesta trae texto.** Las respuestas suelen incluir un preámbulo junto con un bloque `tool_use`.
+
+Otros antipatrones que se ven en sistemas reales:
+
+- Una **rama genérica** que trata cualquier parada distinta de `end_turn` como solicitud de herramienta, y acaba ejecutando llamadas truncadas tras `max_tokens`.
+- **Agregar solo el texto** del turno del asistente, perdiendo los bloques `tool_use` (y `thinking`).
+- **Enviar los resultados paralelos en mensajes separados**, o responder solo a algunos bloques `tool_use`.
+- **Silenciar los errores de las herramientas** como éxitos vacíos, lo que lleva al modelo a razonar sobre falsos «sin resultados».
+- **Reconstruir `messages` desde cero** en cada iteración, de modo que el modelo nunca ve los resultados y repite la misma llamada.
+- **Devolver texto parcial cuando se activa una salvaguarda**, en lugar de un estado explícito de fallo.
+
+::: {.callout-warning}
+## No sobrecorrijas
+
+La lección no es eliminar todos los límites. «Ningún límite» es tan incorrecto en producción como «un límite en lugar de `end_turn`». Mantén los presupuestos como salvaguardas con resultados explícitos.
+:::
+
+## Errores frecuentes {#common-errors}
+
+| Síntoma | Causa probable | Corrección |
+|---|---|---|
+| HTTP 400: ids de tool_use sin tool_result | No se respondió un `tool_use`, o se recortó el historial entre un `tool_use` y su resultado | Responder cada `tool_use`; recortar intercambios completos; validar antes de enviar |
+| HTTP 400: los bloques tool_result deben ir primero | Texto colocado antes de los resultados en el turno de usuario | Poner primero todos los bloques `tool_result` y después cualquier texto |
+| Menos llamadas paralelas de lo esperado | Resultados devueltos en varios mensajes de usuario separados (se aceptan, porque la API los combina, pero se desaconseja) | Devolver todos los resultados juntos en un único mensaje de usuario |
+| El agente repite la misma llamada | Los resultados nunca llegan al modelo: `messages` se reconstruye desde cero en cada iteración | Agregar en cada iteración el turno del asistente y los bloques `tool_result` |
+| Respuestas que terminan a mitad de tarea («Déjame comprobar…») | El bucle se detiene por texto o por frases | Detenerse solo con `end_turn` |
+| Se ejecutan entradas de herramienta mal formadas | Truncamiento por `max_tokens` tratado como `tool_use` | Gestionar `max_tokens` de forma explícita; nunca ejecutar llamadas truncadas |
+| La ejecución falla con el primer error de red | Las excepciones de las herramientas salen del bucle | Convertir las excepciones en resultados con `is_error` |
+| El modelo reintenta una y otra vez una herramienta que falla | No hay límite de reintentos; el mensaje de error no ofrece una salida | Limitar los fallos consecutivos por herramienta y escalar; hacer accionables los mensajes de error |
+| Picos de costo sin respuesta | Sin salvaguardas, o una salvaguarda que devuelve texto parcial en silencio | Presupuestos con estado explícito de escalamiento |
+
+## Diagnóstico y depuración {#diagnostics}
+
+1. **Registra un evento estructurado por iteración**: número de llamada, `stop_reason`, nombres de herramientas y `tool_use_id`, indicadores `is_error`, tokens de entrada y salida, y tiempo transcurrido. La `trace` del Ejemplo 4 es una versión mínima.
+2. **Valida el contrato antes de enviar.** Comprueba cada `tool_use` frente a su `tool_result`, el orden y que los resultados respondan solo a ids solicitados, como hace `validate_conversation` en el cliente simulado. Así los 400 de producción se convierten en fallos de pruebas.
+3. **Reproduce con un cliente programado.** Copia las decisiones de una traza fallida de producción en un guion del cliente simulado, y podrás repetir el fallo de forma determinista en una prueba unitaria.
+4. **Lee la transcripción en la iteración que falla.** Pregúntate: ¿qué vio el modelo y qué no vio? La mayoría de los problemas del tipo «el modelo está confundido» son contexto faltante o engañoso.
+5. **Clasifica la parada.** ¿La ejecución terminó por `end_turn`, una salvaguarda, `refusal`, `max_tokens` o una excepción? El estado del resultado debería responderlo sin leer texto.
+6. **Sigue métricas entre ejecuciones**: iteraciones por tarea, tasa de activación de salvaguardas, tasa de errores de herramientas y proporción de ejecuciones que terminan en `end_turn`. Las desviaciones en estas cifras suelen aparecer antes que las quejas de los usuarios.
+
+## Aplicaciones reales {#applications}
+
+| Escenario del examen | Dónde aparece el bucle | Qué prepara esta unidad |
+|---|---|---|
+| 1 · Customer Support Resolution Agent | Investigación en varios pasos sobre herramientas de clientes, pedidos y reembolsos | Ciclo de vida, recuperación con `is_error` y salvaguardas antes de acciones financieras |
+| 3 · Multi-Agent Research System | Cada subagente ejecuta su propio bucle sobre herramientas de búsqueda y análisis | Gestión del historial y resultados de error en lugar de fallos |
+| 4 · Developer Productivity with Claude | Exploración de bases de código con Read, Grep, Glob y Bash | Secuenciación dirigida por el modelo; cuándo conviene una secuencia fija |
+
+El mismo bucle es también la base del Claude Agent SDK y de Claude Code. Allí el *harness* (el entorno que ejecuta el bucle) lo gestiona por ti, y los conceptos de esta unidad explican lo que está haciendo.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Se activa el presupuesto de llamadas en una conversación de soporte. ¿Qué debe devolver el bucle y qué debe ocurrir después?
+
+Un estado explícito de no éxito (por ejemplo `needs_human`) con la transcripción y la traza, nunca el último texto del asistente como respuesta. El caso pasa después a una persona o a un proceso alternativo, y la activación se contabiliza en tus métricas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Cómo elegirías el valor del tope de llamadas al modelo?
+
+A partir de datos. Mide las iteraciones por tarea en ejecuciones sanas y fija el tope muy por encima de la cola larga (por ejemplo, 3–5 veces el p95). Casi nunca debería activarse en una ejecución correcta, pero debe detener a tiempo un bucle desbocado para acotar el costo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Una traza muestra la misma herramienta llamada diez veces con la misma entrada. ¿Qué compruebas primero?
+
+Si los resultados llegan al modelo. Revisa la solicitud registrada y comprueba que contiene el turno del asistente con el `tool_use` y el turno de usuario con el `tool_result` correspondiente. La causa más frecuente es que falten los resultados, por ejemplo porque el historial se reconstruye en cada iteración.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="production"}
+:::

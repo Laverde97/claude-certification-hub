@@ -1,0 +1,81 @@
+---
+title: "TS 2.4 · Connecting MCP servers"
+subtitle: "Where servers are configured, how secrets stay out of the file, and what the agent can see and reach"
+description: "Learning unit for CCAR-F task statement 2.4: project and user scopes, environment variable expansion, tool discovery across servers, descriptions that beat built-in tools, resources as content catalogues, community versus custom servers, code, exercises and ten practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 2 · 18 %]{.cch-pill} [Guide v1.1, p. 11]{.cch-pill} [≈ 2.2 hours]{.cch-pill} [Builds on TS 2.1, 2.2 and 2.3]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+An MCP server is how an agent reaches a system it does not contain: the issue tracker, the documentation, the deploy status. Connecting one is a few lines of configuration, and those lines carry three decisions that are easy to get wrong.
+
+- **Who gets the server.** A server written into a file that is committed reaches every teammate; a server written into a personal file reaches one person. Putting an experiment in the shared file, or a team tool in a personal one, is a configuration mistake that nobody sees until a colleague's session behaves differently.
+- **Where the credential lives.** The same file is often committed, so a token typed into it is a token published. The configuration has a way to refer to a secret without containing it.
+- **What the agent will actually do with the server.** A connected tool that is poorly described loses to a built-in tool the agent already knows, and a server that offers only tools makes the agent explore, call by call, for things a catalogue could have shown it at once.
+
+This unit is about **configuring** servers and **exposing** what they hold. How to write a description so that selection is correct is [TS 2.1](../ts-2-1-tool-interfaces/index.qmd), and here you apply it to MCP tools. How to keep each agent's tool set small is [TS 2.3](../ts-2-3-tool-distribution/index.qmd). What an MCP tool returns when it fails is [TS 2.2](../ts-2-2-structured-errors/index.qmd).
+
+::: {.callout-note}
+## Guide wording and current documentation
+
+The guide distinguishes two places a server can be configured, **project** (`.mcp.json`) and **user** (`~/.claude.json`), and states that the tools of all configured servers are discovered when the connection is made and are available to the agent at the same time. This unit teaches that for the exam. **Current Claude Code documentation (consulted 2026-11-28) adds two things:** a third scope named *local*, which is the default for `claude mcp add`, is visible only to you in the current project and is stored in `~/.claude.json` under that project's path, and *MCP tool search*, which is on by default and defers tool definitions so that at the start of a session only tool names are loaded. Both are logged as discrepancy X-16 and are worked through on [page 1](01-scopes-and-configuration.qmd#scopes) and [page 2](02-discovery-and-resources.qmd#discovery).
+
+The **resolver, the secret lint, the mock servers and the call counts** in this unit's code are teaching models. The order in which scopes win a name clash is documented (the whole entry of the winner, no field merging); the model's handling of an unset variable (stricter than Claude Code, which warns and loads the server unexpanded) and the "preference" between a built-in and an MCP tool are **teaching choices or illustrative assumptions**, labelled where they appear.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-2.4"}
+1. Choose between project and user scope for a given server, and say what each scope's file is and who it reaches.
+2. Write a shared `.mcp.json` whose credentials are `${VAR}` references, with a default where a default is safe, and audit a file for literal secrets.
+3. Configure a personal or experimental server at user scope without affecting teammates, and predict what happens when a name appears in both scopes.
+4. Explain what is discovered at connection time, how MCP tools are named, and how an allow pattern covers a server's tools.
+5. Rewrite a minimal MCP tool description so that the agent chooses it over a built-in tool for the tasks it is meant for, and not for the others.
+6. Explain what an MCP resource is, expose a content catalogue as resources and show how it removes exploratory tool calls.
+7. Decide between a community server and a custom one for a given integration.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| How descriptions drive tool selection and what overlap does | [TS 2.1](../ts-2-1-tool-interfaces/index.qmd) |
+| Why a smaller, role-scoped tool set selects better | [TS 2.3](../ts-2-3-tool-distribution/index.qmd) |
+| Structured errors, because a failed resource read should return one | [TS 2.2](../ts-2-2-structured-errors/index.qmd) |
+| Python 3.10+ and basic JSON | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and five skills for TS 2.4 (guide p. 11), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Know the two places a server can be declared: `.mcp.json` in the repository, which the team shares, and `~/.claude.json`, which stays with one person and suits trials | [Where a server is configured](01-scopes-and-configuration.qmd#scopes) | 1 | Basic 1 | 110, 113, 119 |
+| K2 | `.mcp.json` can refer to environment variables, so a credential is supplied at run time and never committed | [Environment variable expansion](01-scopes-and-configuration.qmd#env-expansion) | 1, 2 | Basic 2, Intermediate 1 | 111 |
+| K3 | Understand that the tools of all connected servers are discovered at connection time and offered together, so names and descriptions compete | [Discovery at connection time](02-discovery-and-resources.qmd#discovery) | 3 | Intermediate 2 | 114 |
+| K4 | An MCP server can publish resources as a catalogue of what it holds (issue summaries, a documentation tree, database schemas), which cuts down exploratory tool calls | [Resources as content catalogues](02-discovery-and-resources.qmd#resources) | 4 | Advanced 1 | 116 |
+| S1 | Put servers the team shares in the project's `.mcp.json`, with credentials expanded from the environment | [Sharing servers with the team](01-scopes-and-configuration.qmd#project-config) | 1, 2 | Basic 1, Intermediate 1 | 110, 111, 119 |
+| S2 | Put a personal or experimental server in the user's own configuration | [Personal and experimental servers](01-scopes-and-configuration.qmd#user-config) | 1 | Basic 1 | 112, 119 |
+| S3 | Write MCP tool descriptions that explain what the tool can do and what it returns, so the agent does not fall back on a built-in tool such as Grep | [Descriptions that win the choice](02-discovery-and-resources.qmd#descriptions) | 3 | Intermediate 3 | 115 |
+| S4 | For a standard integration prefer an existing community server; build a custom one only for a workflow particular to the team | [Community or custom server](02-discovery-and-resources.qmd#community-vs-custom) | 4 | Intermediate 4 | 117, 118 |
+| S5 | Expose a content catalogue as resources, so the agent sees what data exists without exploring for it | [Exposing a catalogue](02-discovery-and-resources.qmd#catalog) | 4 | Advanced 1 | 116 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-2.4"}
+1. [Scopes and configuration](01-scopes-and-configuration.qmd)
+2. [Discovery, descriptions and resources](02-discovery-and-resources.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). File locations, `${VAR}` expansion, the approval of project servers, tool naming, tool search and `mcp_servers` / `allowed_tools` come from the current Claude Code and Agent SDK documentation, and resources come from the MCP specification (*docs-backed*, with dates on each page). Anything the documentation does not state is marked as a teaching choice or an illustrative assumption.

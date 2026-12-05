@@ -1,0 +1,290 @@
+---
+title: "5 · Practice and assessment"
+subtitle: "TS 1.3 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, 11 original practice questions, flashcards, glossary, mastery checklist and references for TS 1.3."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Why can't the coordinator delegate? {#ex-basic-1}
+
+A coordinator is configured with `allowed_tools=["Read", "Grep", "WebSearch"]` and two `AgentDefinition`s (`web-researcher`, `synthesiser`) in `agents`. Every run, the coordinator searches and writes the report itself and never delegates. Diagnose it.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The spawning tool is missing from `allowed_tools`. Defining agents says who *could* be called; the coordinator also needs the tool that performs the call (`"Task"` in the guide). Fix:
+
+```python
+allowed_tools=["Read", "Grep", "WebSearch", "Task"]  # "Agent" in current docs
+```
+
+Current-product nuance (X-11): `allowed_tools` pre-approves tools and does not strictly restrict, so with a permissive `permission_mode` the call might still work. Current docs list `"Agent"`, and the guide's answer remains "add the spawning tool". Also check that the coordinator prompt tells it to delegate, and that each `description` is routable.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Rewrite a synthesis prompt {#ex-basic-2}
+
+The coordinator spawns the synthesiser with: `"Write the report using what the other agents found."` Rewrite it.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The synthesiser sees only its prompt string, not the other agents' results. Put the goal, audience, criteria, output contract and the complete structured findings in it:
+
+```text
+Goal: write a 300-word briefing on urban heat adaptation for a city council.
+Quality: use ONLY the findings below; cite every claim by document and page or URL;
+state conflicts between sources instead of choosing one; list gaps you notice.
+Output: JSON list of {"statement", "cited": [metadata...]}.
+FINDINGS_JSON:
+[{"claim": "...", "evidence": "...",
+  "metadata": {"document": "heat-action-plan.pdf", "page": 14, "url": null}}, ...]
+```
+
+Not a reference ("the findings above") and not a prose summary: both lose content or sources.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Write three agent definitions {#ex-int-1}
+
+Write `AgentDefinition`s for a `web-researcher`, a `doc-analyst` (PDFs in a local folder) and a `synthesiser`, each with description, prompt, tools and model. Justify each tool list.
+
+Then consider a fourth definition, `helper`, written with a description and a prompt but no `tools` field, in a setup where the spawning tool is available to subagents. What does `helper` get, what is the risk, and how do you fix it? Finally, say which `model` you would choose for each role and why.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```python
+agents = {
+    "web-researcher": AgentDefinition(
+        description="Searches the web for recent sources on one topic and returns "
+                    "claims with URL and retrieval date. Use for external evidence.",
+        prompt="You research one topic. Return JSON findings: claim, evidence, "
+               "metadata{url, retrieved}. Prefer primary sources; say when evidence is thin.",
+        tools=["WebSearch", "WebFetch"],
+        model="haiku",
+    ),
+    "doc-analyst": AgentDefinition(
+        description="Reads local PDFs and extracts claims with document name and page. "
+                    "Use for internal documents.",
+        prompt="You analyse documents. Return JSON findings with metadata{document, page}. "
+               "Quote the passage; never infer a page number.",
+        tools=["Read", "Grep", "Glob"],
+        model="sonnet",
+    ),
+    "synthesiser": AgentDefinition(
+        description="Combines supplied structured findings into a cited report. "
+                    "Needs findings in the prompt; has no search tools.",
+        prompt="Use ONLY the findings in the prompt. Cite every claim by its metadata, "
+               "flag conflicts and gaps.",
+        tools=[],   # in this teaching model: no tools
+        model="opus",
+    ),
+}
+```
+
+Tool justification (in this teaching model an empty list means no tools; check the behaviour of an empty `tools` list in the SDK version you use): the researcher needs the web and nothing that changes files; the analyst reads and searches local files but cannot write or run commands; the synthesiser works only on the prompt, so no tools means it cannot fetch unsourced material or spawn anything. None has the spawning tool, which keeps hub-and-spoke. Models are a cost choice: cheap for search volume, stronger for synthesis.
+
+**The `helper` definition.** With `tools` omitted, `helper` inherits every tool available to subagents: file-writing and shell tools and, in this setup, the spawning tool. The risk is nesting: `helper` can spawn its own subagents (up to three layers by default), which breaks the hub-and-spoke control the coordinator relies on and multiplies cost with context nobody sees. Fix it by listing `tools` explicitly (for example `tools=["Read", "Grep"]`) or, where your SDK version supports it, by keeping the inheritance and subtracting the spawning tool with `disallowedTools`. Explicit `tools` is the safer default because it states the role instead of the exception.
+
+**Choosing `model` per role.** Match the model to the work: a cheaper, faster model for the high-volume search role (`haiku`), a mid-tier one for reading and extracting from documents (`sonnet`), and the strongest for synthesis (`opus`), where weighing conflicting findings is the hard part. This is the "suitable model" of the objective, chosen per role rather than one model for the whole team.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Design a handoff format that preserves attribution {#ex-int-2}
+
+Design one JSON schema for findings from web results and from PDF pages, separating content from metadata. Show how the synthesiser cites.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{
+  "claim": "string, one statement",
+  "evidence": "string, the supporting passage",
+  "metadata": {
+    "source_type": "web | pdf",
+    "url": "string or null",
+    "document": "string or null",
+    "page": "integer or null",
+    "retrieved": "date"
+  }
+}
+```
+
+One schema serves both source types: web findings fill `url` and leave `document`/`page` null, PDF findings fill `document` and `page`. The synthesiser prompt requires each statement to carry the `metadata` of the finding(s) it uses, for example `"Shaded streets were 4-6 °C cooler [heat-action-plan.pdf, p. 14]"` and `"... [https://example.org/study, retrieved 2026-11-25]"`. A test can verify that every cited entry equals the metadata of a supplied finding, which also catches invented sources (TS 5.6 develops provenance).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Diagnose sequential spawning {#ex-int-3}
+
+A trace shows four coordinator turns. Each turn contains one spawning call: a search on topics A, B, C and D, which are independent. A fifth turn spawns the synthesiser. The searches take 40 s (crops), 25 s (livestock), 30 s (supply chain) and 35 s (farm labour), and the synthesis 10 s. A sixth turn gives the final answer. Diagnose, fix and quantify. Then write the coordinator turn (pseudo-JSON content blocks) that emits the four spawning calls in one response.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The coordinator spawned the independent searches one per turn. The fix is to emit all four spawning calls in the same response; in the guide's model the results return in one message in call order (with background subagents their arrival and order are not documented), and the synthesis follows in the next turn.
+
+Quantification from the stated durations: sequential waits 40 + 25 + 30 + 35 + 10 = 140 s over 6 coordinator calls (four searches, the synthesis, the final answer); parallel waits the slowest search plus the synthesis, 40 + 10 = 50 s, over 3 calls. This matches Example 3 (140 s against 50 s), where the wait is computed from the trace, not measured, and a `threading.Barrier` test shows the calls really overlap. The synthesis cannot join the parallel set because it depends on the search results. To prevent the regression, add to the coordinator prompt that independent subtasks are delegated together, and add a test that checks for several spawning calls in one assistant message.
+
+The corrected coordinator turn is one assistant message with four `tool_use` blocks, matched later by four `tool_result` blocks with the same ids:
+
+```json
+{
+  "role": "assistant",
+  "content": [
+    {"type": "text", "text": "The four topics are independent, so I will search them together."},
+    {"type": "tool_use", "id": "toolu_A", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Search topic A",
+               "prompt": "Goal: ... Topic: crops ..."}},
+    {"type": "tool_use", "id": "toolu_B", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Search topic B",
+               "prompt": "Goal: ... Topic: livestock ..."}},
+    {"type": "tool_use", "id": "toolu_C", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Search topic C",
+               "prompt": "Goal: ... Topic: supply chain ..."}},
+    {"type": "tool_use", "id": "toolu_D", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Search topic D",
+               "prompt": "Goal: ... Topic: farm labour ..."}}
+  ]
+}
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Rewrite a procedural coordinator prompt {#ex-adv-1}
+
+Rewrite this prompt as goals and quality criteria: "1. Search for EV subsidies. 2. Search for EV charging. 3. Read the three PDFs in /reports. 4. Make a table. 5. Write three paragraphs. 6. List sources." Explain what adaptability is gained and what must stay explicit.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```text
+Goal: brief a transport ministry on how subsidies and charging infrastructure
+together shape EV adoption in the target markets.
+Quality: cover both drivers and their interaction; use the supplied reports and
+current external sources; report conflicting figures with their sources;
+state what you could not establish.
+Scope: passenger vehicles, last five years.
+Output: JSON {"summary", "claims": [{"statement", "metadata"}], "gaps": []}.
+```
+
+**Gained:** if the reports already settle the subsidy question, subagents can skip a redundant search; if a source opens an angle (for example grid capacity), they may follow it; they choose how to meet the coverage bar. A step list would force every step regardless.
+
+**Must stay explicit:** the output contract (downstream code parses it), the scope, the requirement to cite by metadata and report gaps, and any hard limit. Tell the coordinator to delegate independent parts together.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Fork, fresh subagent or same session? {#ex-adv-2}
+
+For each scenario choose a fork, a fresh subagent or the same session, and justify it.
+
+(a) After a long shared analysis of a legacy module, compare two refactoring approaches.
+(b) A security review of a change that must not be biased by an earlier discussion of how it was implemented.
+(c) Continue tomorrow a single line of work you started today.
+
+Then write the `resume`/`fork_session` calls for scenario (a), one per branch.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Fork.** Both approaches need the same expensive analysis, and each must develop without seeing the other. Fork the analysed session twice (`resume` plus `fork_session=True`); the original session is not continued, so it remains available for a third attempt (with `/branch` the docs state it stays unchanged; X-12). One call per branch (Python SDK):
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, query
+
+# One call per branch: both resume the analysed session and fork it.
+branch_a = ClaudeAgentOptions(resume=analysis_session_id, fork_session=True)
+branch_b = ClaudeAgentOptions(resume=analysis_session_id, fork_session=True)
+
+async for msg in query(prompt="Refactor the module with approach A (strategy interface).", options=branch_a):
+    ...  # keep the new session id this branch reports, to continue it later
+async for msg in query(prompt="Refactor the module with approach B (event queue).", options=branch_b):
+    ...
+```
+
+(b) **Fresh subagent.** The point is independence from the implementation discussion, so it must not inherit the history. Give it the diff and the review criteria in its prompt, with a read-only tool list. A fork would carry the very bias to avoid: its value is the inherited baseline, and here the baseline is exactly what must be left out. An instruction to "ignore the earlier reasoning" does not remove it from the context, and the fresh subagent also starts with a small context, which costs less.
+
+(c) **Same session.** There is one line of work and nothing to compare, so resume the existing session. Forking would split the history for no benefit.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a research team {#integrative}
+
+Configure a research team for "How are cities adapting to extreme heat?": a coordinator and three `AgentDefinition`s (`web-researcher`, `doc-analyst`, `synthesiser`). Reuse `shared/code/ccar_f/ts_1_2/orchestration.py` and `shared/code/ccar_f/ts_1_3/subagents.py`.
+
+**Requirements**
+
+1. The coordinator's tools include the spawning tool; the subagents' do not. Each has a routable description, a focused prompt, minimal tools and a model. (criterion: Configuration)
+2. Every subagent prompt contains complete findings as structured data with content separate from metadata. (Context)
+3. Every claim in the final report carries its document, URL and page, and a test fails if one does not. (Attribution)
+4. The two searches and the document analysis are spawned in one coordinator response; a test checks that and the call order. (Parallelism)
+5. After the analysis, two report structures are drafted from forked sessions, and a test shows the baseline is not continued. (Forks)
+6. All tests run offline and deterministically.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-1.3"}
+:::
+
+## Practice questions {#practice-questions}
+
+Eleven original questions on TS 1.3 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-1.3"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.3"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.3" data-unit="ts-1.3"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 1.3 when you can, without notes:
+
+- explain what the spawning tool does, why the guide's coordinator needs it in `allowedTools`, and how current docs differ;
+- write an `AgentDefinition` with a routable description, a focused prompt, restricted tools and a model, and say why omitting `tools` is risky;
+- state exactly what a subagent receives and what returns to the parent;
+- pass complete findings as structured data that separates content from metadata, and explain why references and summaries fail;
+- write a goal-based coordinator prompt, and spawn independent subagents in one response, diagnosing sequential spawning from a trace;
+- choose between a fork, a fresh subagent and the same session, and justify it.
+
+## References {#references}
+
+Version: Claude Code ≥ 2.1.63 (Task→Agent rename); Agent SDK documentation as consulted on 2026-11-25.
+
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.3, p. 6 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-11-25 |
+| [Subagents in the Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Official documentation | `agents` option, AgentDefinition, context inheritance, `Agent`/`Task` naming | 2026-11-25 |
+| [Subagents (Claude Code)](https://code.claude.com/docs/en/sub-agents) | Official documentation | Filesystem agents, nesting depth, background and fork subagents | 2026-11-25 |
+| [Agent SDK reference: Python](https://code.claude.com/docs/en/agent-sdk/python) | Official documentation | `allowed_tools` semantics, `fork_session`, AgentDefinition fields | 2026-11-25 |
+| [Work with sessions](https://code.claude.com/docs/en/sessions) | Official documentation | `resume`, forking and `/branch` | 2026-11-25 |
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="practice"}
+:::

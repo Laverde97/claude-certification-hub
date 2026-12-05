@@ -1,0 +1,153 @@
+---
+title: "2 · Changing files: Read, Write, Edit and the fallback"
+subtitle: "TS 2.5 · Whole-file and targeted operations, why Edit needs a unique anchor, the read rule, the Read plus Write fallback and what goes wrong with it"
+description: "How Read, Write and Edit differ, why Edit refuses an anchor that occurs more than once, what the current documentation says about unique strings, replace_all and read-before-edit by model, how to apply the Read plus Write fallback safely, and a table of failure symptoms with their causes and fixes."
+body-classes: cch-unit
+---
+
+## Read, Write and Edit {#read-write-edit}
+
+Three tools handle file content, and they differ in **how much of the file they take as input and what they leave alone**.
+
+| Tool | Takes | Leaves alone | Use it when |
+|---|---|---|---|
+| **Read** | A path | Everything: it changes nothing | You need a file's content in context, whole or in part |
+| **Write** | A path and the **entire new content** | Nothing: the file is replaced by what you give | The file is new, or most of it changes, or you are applying the fallback |
+| **Edit** | A path, the **exact text to find** and its replacement | Every character outside the match | A small change at a place that text can pin down |
+
+*Label: guide-backed (guide §6, TS 2.5, p. 12). The unique-text rule and the behaviour of Write: docs-backed, [Claude Code tools reference](https://code.claude.com/docs/en/tools-reference), consulted 2026-11-28.*
+
+The trade-off is **cost and risk**. Edit sends only the changed text, so a one-line change in a two-thousand-line file costs a few lines of context and cannot alter anything else. Write must reproduce the whole file: a lot of context, and every line you reproduce is a line you could get wrong. Write is the right tool when the file is new, when most of it is changing anyway, or when no unique anchor exists. Question 125 asks you to state this.
+
+Example 2 starts with the easy case on a small settings file:
+
+```text
+Edit '[cache]' after a full Read       : {'ok': True, 'replaced': 1}
+```
+
+The heading `[cache]` occurs once, so it identifies one place and the change is applied.
+
+## Why Edit needs a unique anchor {#unique-anchor}
+
+Edit has to **know where** the change goes, and the only information it has is the text you give it. If that text appears twice, there are two candidate places and no way to choose one. Rather than guess, Edit refuses (the documentation: `old_string` must appear exactly once). The model reports the number of matches:
+
+```text
+Edit 'timeout = 30' -> 'timeout = 60'  : {'ok': False, 'error': 'not-unique', 'matches': 3, 'hint': 'add surrounding text to make it unique, or set replace_all'}
+```
+
+*Real output of Example 2. The file has three sections, each with `timeout = 30`; only the replica's must change.*
+
+Refusing is the safe behaviour: a tool that picked "the first match" would change the primary's timeout when you meant the replica's, and nothing would tell you. What you do next depends on what you want, and the unit's example runs all three options on the same goal:
+
+| Option | What it does | Result in Example 2 |
+|---|---|---|
+| **A longer unique string** | Anchor on neighbouring lines: `[replica]` plus `timeout = 30` | `['-timeout = 30', '+timeout = 60']`: one line changed |
+| **`replace_all`** | Replace every occurrence | `6 changed lines`: all three sections changed, which is wrong for this goal |
+| **Read + Write** | Read the whole file, change it in memory, write it all back | `['-timeout = 30', '+timeout = 60']`: one line changed |
+
+*Real output of Example 2. The first and second rows are documented Edit options; `replace_all` is correct when you do want every occurrence changed (renaming a variable throughout a file).*
+
+### Guide wording and current documentation: the read rule {#read-rule}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** when Edit fails because the text is not unique, **fall back to Read plus Write**. Answer in those terms.
+
+**In the current documentation (consulted 2026-11-28; discrepancy X-15):** Edit needs `old_string` to appear **exactly once**, **unless a longer unique string or `replace_all: true` is used**, so those two are documented ways to make a non-unique edit work without leaving Edit. **Reading before editing is always required for Claude Opus 4.6, Claude Haiku 4.5 and older models.** Newer models may edit a file they have not read when reading it would need no permission prompt and Read is available, and **a read cut short with a `PARTIAL view` notice does not count**: such files need the read on every model. The documentation says nothing about deliberate offset or limit reads. **Write overwrites the whole file** and follows the same read rule for an existing file.
+
+Nothing here contradicts the guide: the fallback stays valid on every model, and a longer anchor is often the smaller, safer change. The teaching model uses a **conservative setting** (`read_rule="always"`: a full Read is needed before Edit or Write on an existing file, and a read of lines 1 to 4 is treated as partial and refused for a Write). That last part is a **teaching assumption**, not a documented behaviour, and the whole setting matches the strictest documented models; it is not a statement about how a given model behaves. Question 129 is built on the always-required case.
+:::
+
+Example 2 shows the rule at work:
+
+```text
+Edit before any Read (strict model): {'ok': False, 'error': 'read-required', 'hint': 'Read config/service.ini in full before changing it'}
+Write after a partial read: {'ok': False, 'error': 'read-required', ...}
+Write to a NEW file       : {'ok': True, 'lines': 1}
+```
+
+*Abridged real output of Example 2. A new file has nothing to read first. The refusal after a read of lines 1 to 4 is a teaching assumption.*
+
+A search result is, by inference from the rule and not a quoted documentation statement, **not** a read. A Grep that returned a line of `routes.py` has shown part of the file in the result, but the file has not been read in the sense the rule needs. Read it (question 129).
+
+## The Read + Write fallback {#fallback}
+
+The guide's fallback for a non-unique anchor is: **load the whole file with Read, then Write the corrected whole file** (guide §6, TS 2.5, p. 12). It works on every model and needs no anchor at all. The steps:
+
+1. **Read the file in full.** Not the first screenful, not the lines around the match: all of it.
+2. **Make the change in memory**, touching only what must change. In the model's example the file is split into its sections, the replica section is edited and the pieces are joined again.
+3. **Write the complete result** back.
+4. **Check that only the intended lines changed.** Example 2 prints the changed lines (`['-timeout = 30', '+timeout = 60']`), which is the check: a *diff* (a line-by-line comparison of two versions), or `git diff` through Bash, shows one removed and one added line and nothing else.
+
+Its cost is the whole file in and the whole file out, which is why it is a **fallback**: for a small file it is cheap, for a large one a longer unique anchor is cheaper. A choice between them:
+
+| Situation | Better choice |
+|---|---|
+| Neighbouring lines make the text unique | Edit with the longer string (smaller, cannot touch anything else) |
+| You want every occurrence changed | Edit with `replace_all` |
+| The repeats are identical blocks and no neighbouring text differs, or the change spans several places | Read + Write |
+| The file is new, or mostly new | Write |
+
+### What goes wrong: a Write after a partial read {#partial-read}
+
+The fallback has one dangerous failure, and it is quiet. Write replaces the file with exactly what it is given. If the content came from a **partial read**, everything unread is deleted:
+
+```text
+file had 11 lines, now 4: 7 lines silently gone
+```
+
+*Real output of Example 2: the model read lines 1 to 4, changed one, and wrote those four lines back.*
+
+Nothing in the Write reports that seven lines vanished. The symptoms appear later: tests fail with missing functions, a configuration section is gone, a diff shows hundreds of deleted lines. That is why the read rule demands a full read and why step 4 above checks the diff. Question 126 asks you to diagnose exactly this.
+
+## Failure symptoms and diagnosis {#symptoms}
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Edit refused, "appears N times" | The anchor is not unique | Lengthen it with neighbouring lines, use `replace_all` if all N are meant, or fall back to Read + Write |
+| Edit refused, text not found | The text differs from the file (whitespace, a line already changed by an earlier edit) | Read the file again and copy the text exactly |
+| Edit or Write refused, read required | The model always requires a read first, and the file has not been read in full | Read the file, then repeat |
+| Several places changed when one was meant | `replace_all` or a shell substitution was used on repeated text | Restore, then use a longer anchor or Read + Write |
+| File is shorter after a Write | The content came from a partial read | Restore from version control, redo from a full Read |
+| Tests fail with missing functions after a Write | Same as above | Same as above |
+| A search returns nothing for a thing you can see in a file | Glob was asked a content question, or the text is built at run time | Grep for the text, or for a fragment of it |
+
+The table doubles as a debugging order: when a change goes wrong, ask first whether the tool was the right one for the question (page 1), then whether the anchor was unique, then whether the read was complete.
+
+## Common misconceptions {#misconceptions-changing}
+
+- **"A retried Edit will succeed."** The text is as ambiguous the second time. Change the anchor or the method.
+- **"Write is the safe way to edit, because I can see everything I write."** It is the way with the most room for silent mistakes, because every unchanged line has to be reproduced.
+- **"`replace_all` fixes a non-unique anchor."** It changes all matches. It fixes the refusal and breaks the goal when only one place was meant.
+- **"A Grep hit means the file has been read."** It has not, for the purpose of the read rule.
+- **"The fallback is the only fix."** The guide teaches it as the dependable one. A longer unique string is documented as well, and it is often smaller.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An agent must change `LOG_LEVEL = "info"` to `"debug"` in a settings module where the line occurs once. A colleague suggests Read + Write "to be safe". Do you agree?
+
+No. The anchor is unique, so Edit does the whole job with the smallest input and cannot alter any other line. Read + Write adds the whole file to the context and a chance to reproduce something wrongly. Keep the fallback for when no unique anchor exists. If the model in use always requires a read first, a Read of the file comes before the Edit; that is the read rule, not a reason to rewrite the file.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A session on an older model reports `read-required` when the agent calls Write to replace `schema.sql`, a file it only found with Grep. A teammate says to switch to Edit instead. Does that help?
+
+No. Edit follows the same read rule for an existing file, so the refusal would be the same. A Grep result is not a read of the file. Read the whole file first, then apply the change with whichever tool fits (Edit if there is a unique anchor, Write if most of the file changes).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. After a fallback, `git diff` shows 340 deleted lines and one changed line. What happened, and what is the first step?
+
+The Write was built from partial content, so the lines that were not read were removed. Restore the file from version control before doing anything else, then redo the change from a complete Read. Add the diff check to the routine so that the loss is seen at once.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. A file has twelve identical blocks and you must change the third. What are your options, and which would you try first?
+
+First look for a longer unique string: a heading, a comment or a neighbouring line that differs. If every block is truly identical with identical surroundings, no anchor exists, and Read + Write is the dependable route: read the whole file, change the third block in memory and write the result, then check the diff. `replace_all` would change all twelve.
+:::
+
+::: {data-cch="section-status" data-unit="ts-2.5" data-section="changing-files"}
+:::

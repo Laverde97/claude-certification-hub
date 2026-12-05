@@ -1,0 +1,191 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 3.5 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 3.5."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Terms used below: *input/output examples* are pairs that show an input and the exact output wanted, *test-driven iteration* is writing the suite first and revising on its failures, the *interview pattern* is having Claude ask questions before building, and *batching* is putting interacting issues in one message.
+
+### Basic 1 — How many readings survive? {#ex-basic-1}
+
+Example 1 holds twelve readings of "Rewrite each name in the form 'Surname, Given names'." With the four examples of the unit (a plain name, "Dr. Juan de la Cruz", "maría ortiz" and "Luis Alberto Gómez"), say how many readings are consistent with each set: (a) the plain name alone; (b) the plain name and the title-and-particle name; (c) the title-and-particle name and the lower-case name.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **12**: every reading handles a plain two-word name the same way. (b) **2**: the title and the particle settle two decisions, and only the case rule is left. (c) **1**: the title-and-particle name settles the title and the surname, and the lower-case name settles the case. The lesson is that the pair (c) leaves a single reading although it has no plain example, because both examples sit on open decisions.
+
+The unit's tests assert these three counts. The twelve readings are a teaching choice.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Choose the technique {#ex-basic-2}
+
+For each situation, name the technique that fits best (examples, tests first, interview, or one message for a cluster) and give one reason.
+
+1. A request to reformat log lines yields a different layout on each run.
+2. The nightly export is being rewritten, must finish within a time budget and must handle rows with missing values.
+3. A developer must build a rate limiter for the first time.
+4. Two bug reports, one about duplicate emails and one about missing emails, both come from the same retry setting; a third report is about a label typo.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Input/output examples.** The prose leaves decisions open, so give two or three real lines with the exact output wanted.
+2. **Tests first.** There are edge cases (missing values) and a performance requirement; write the suite from them, then iterate on its failures.
+3. **Interview.** An unfamiliar domain: the questions that decide the design (per client or global, shared across instances, what happens over the limit) have not been asked.
+4. **One message for the two email reports** (they share the retry setting and a fix for one may undo the other), and **its own message for the typo**, which is independent.
+
+The unit's tests check that issues sharing a setting form one cluster and issues that do not stay apart. Each answer is a judgement about the situation as described.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Pick the pair {#ex-int-1}
+
+You may give Claude only two of the four examples of the unit. Which pair leaves a single reading, and why do the others not? The pairs are: (1) plain and title-and-particle; (2) plain and lower-case; (3) plain and two-given-names; (4) title-and-particle and lower-case; (5) title-and-particle and two-given-names; (6) lower-case and two-given-names.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Only pair **(4)** leaves one reading. The numbers of readings that remain are 2, 6, 8, 1, 2 and 4 for the pairs (1) to (6). Pair (1) leaves the case rule open; (2) settles only the case; (3) settles little, because the particle rule gives the same output as "last word" on that name; (5) leaves the case open; (6) leaves the title and the particle decisions open.
+
+A pair works when **every open decision appears in at least one of the examples**. The unit's tests assert the six counts. All depend on the model's twelve readings.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Extend the suite {#ex-int-2}
+
+The migration script of Example 2 passes all eight tests. In production, a row arrives with the balance `"1,250.00"`. (a) What does the finished script do with it? (b) Write the test that would have caught it, as a specific case with an input and an expected output, and say what the first failing report would show. (c) What must you check after fixing it?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) It **raises a `ValueError`**: the conversion to a number does not accept the separator. (b) The test: given `balance: "1,250.00"`, expected `balance_cents: 125000`. The first report would read like the others: the test's name, the input, the expected value `125000`, and an actual that says it raises `ValueError`. (c) That the other **eight tests still pass**, since a fix that strips every comma could affect other inputs, and that the new case is now part of the suite so that it cannot come back.
+
+Notice that "handle odd balances" would have left open whether to reject, round or strip. The specific case settles it. The unit's tests assert the exception, the value `125000` for the plain balance `"1250.00"`, and that the eight tests pass on the finished configuration.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Is the interview worth it? {#ex-int-3}
+
+Use Example 3's model for a team with a 0.2 chance of not having thought of each point. (a) Which questions pass the filter "the expected saving must exceed 1.5"? (b) What are the expected saving and the cost of interviewing about those questions, with 2.0 for setup and 1.5 per question? (c) What do you do?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **Three**: failure mode (0.2 × 9 = 1.8), invalidation (0.2 × 8 = 1.6) and the key (0.2 × 8 = 1.6). (b) The saving is **5.0** and the cost **6.5**, so the formal interview does not pay. (c) Do not run it. Put the three decisions into the request yourself, as constraints ("a price change must be visible within seconds; show the last known price for ten minutes if the pricing service is down; one price per customer tier"), or ask yourself those three questions before starting. The point of the exercise is the shape: a smaller chance of having missed a point makes the interview shorter, then pointless.
+
+The unit's tests assert the three questions and the two figures. The chance, the costs and the setup cost are teaching choices.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — A third issue that contradicts the pair {#ex-adv-1}
+
+Add to Example 4 a sixth issue, F: "Payments above the limit must never be retried" (it touches only `retries`, and passes when `retries` is 0). (a) What are the clusters now? (b) What happens when A, B and F are solved together? (c) What happens when they are fixed one at a time? (d) What should the message to Claude say?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) **[A B F]**, **[C]**, **[D]** and **[E]**: F touches `retries`, so it joins the cluster. (b) **No assignment satisfies them**: B needs `retries` of at least 3 and F needs 0. The model reports the conflict instead of choosing. (c) Sequential fixing **does not finish**: the three issues pull `retries` in two directions and the loop never settles. (d) One message that lists A, B and F with their symptoms, says what they share, and **names the conflict as a decision for the developer**: for instance, retry only calls that are not payments, or make payments idempotent and allow retries. A and F alone are compatible (`retries` 0), and A and B alone are too (3 retries with idempotency on); the problem is the combination.
+
+The unit's tests assert the cluster, that the three-issue solve raises an error, that A and F alone give `retries` 0 and that the sequential run is not solved.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Repair a team's habits {#ex-adv-2}
+
+A team reports five symptoms: (1) a formatting request has been reworded six times, each time with more detail, and the output still varies; (2) a 40-test suite was written for a script that will be run once; (3) the five issues of a release are sent one per message, and two of them keep reappearing; (4) a set of twelve examples includes two copied from a legacy export that follow a different rule; (5) a fourth correction has been sent in a conversation where three have failed. Give the diagnosis, the order of the fixes and how you verify.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Diagnoses.** (1) Open decisions that words do not close: examples are missing. (2) Tests first where it does not pay: a throwaway script. (3) Interacting issues sent apart, which keeps reopening the same two. (4) Exceptions presented as the rule, which leave no consistent reading. (5) A fourth correction in a poor base.
+
+**Order.** Start with **(5)**, since it blocks everything else: `/clear` and write a better prompt that includes what the failures taught. Then **(3)**, which is costing the most rounds: describe the two issues that reappear in one message with what they share, and leave the other three apart. Then **(4)**: remove the exceptions or state them as exceptions, and keep the examples that sit on open decisions. Then **(1)**, using the examples from (4). Last, **(2)**: delete most of the suite and keep the one check that would show the script did its job.
+
+**Verification.** The reworded request gives the same output on repeated runs; the two reappearing issues stay fixed after a re-run of their checks; one rule explains every example; a throwaway script has one check and no maintenance.
+
+The unit's tests assert the claims that stand behind (3) and (4): the two interacting issues form one cluster and sequential fixing does not settle them, and an exception leaves zero consistent readings.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.5" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a refinement lab {#integrative}
+
+Build a small module, reusing the ideas of `spec.py`, `suite.py`, `testloop.py`, `interview.py` and `issues.py`:
+
+1. Write a **spec** for a transformation of your own with at least two open decisions, enumerate the readings, and show how many survive after each example. Include one example that removes nothing and one that contradicts the rest.
+2. Write a **migration or conversion function** with a configurable behaviour, and a **suite** with expected behaviour, edge cases (nulls) and a performance budget measured in operations, not seconds. Check that the first attempt fails the hard ones.
+3. Write a **test-first loop** and a **prose loop** over the same function, with a patch catalogue in which a patch needs the expected value or guesses. Compare the messages needed and say which parts of the result depend on your catalogue.
+4. Write an **interview generator** for a domain you do not know well, with the cost of finding each point late. Show a decision that changes because of an answer, and a team for which the interview is not worth running.
+5. Write a **batching simulation** with at least one interacting pair, one contradicting pair and some independent issues. Show the oscillation, the cluster message and the conflict.
+6. Write offline tests, including the claims your exercise solutions make. Write down which parts depend on the model being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-3.5"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 3.5 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-3.5"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.5"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.5" data-unit="ts-3.5"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 3.5 when you can, without notes:
+
+- explain why prose is read inconsistently and choose two or three input/output examples that sit on the open decisions, and say when more examples add nothing or mislead;
+- write a suite with expected behaviour, edge cases and a performance budget before implementing, and iterate by sharing the failing-test report;
+- turn an edge case (a null value in a migration) into a specific test with an input and an expected output;
+- use the interview pattern in an unfamiliar domain, and say when an interview is a waste of time;
+- put interacting issues in one detailed message, fix independent ones in sequence, and recognise a contradiction between issues;
+- say what is guide-backed and what the documentation adds (a pass-or-fail check and evidence, an interview that ends in a `SPEC.md`, `Esc`, `/rewind`, `/clear` after two failed corrections);
+- name the anti-patterns and the failure symptoms with the first check and the fix for each.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.5, p. 15 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-29 |
+| [Claude Code: best practices](https://code.claude.com/docs/en/best-practices) and [common workflows](https://code.claude.com/docs/en/common-workflows) | Official documentation | Specific prompts that say what "fixed" looks like; giving Claude a check that returns pass or fail and asking for evidence; an interview that ends in a `SPEC.md` and a fresh session; `Esc`, `/rewind` and `/clear` after two failed corrections; a failing-test-first prompt for a bug fix but no full test suite first as a general procedure, no batching rule and no examples as a general technique (D-25) | 2026-11-29 |
+| [TS 3.4, plan mode](../ts-3-4-plan-mode/01-choosing.qmd#plan-mode) | This hub | When to plan before acting | 2026-11-29 |
+| [TS 3.1, what belongs at each level](../ts-3-1-claude-md/01-hierarchy.qmd#belongs) | This hub | Where a rule that applies to every session belongs | 2026-11-29 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope: the four techniques, the "two or three" examples, tests for expected behaviour, edge cases and performance, the interview in unfamiliar domains and the single message for interacting issues. The pass-or-fail check and the request for evidence, the interview that ends in a `SPEC.md`, and the recovery tools are **docs-backed**; the absence of a documented full-suite-first procedure (the documentation shows only a failing-test-first prompt for a bug fix), batching rule and examples-as-a-technique is stated as a finding of the documentation consulted. Every reading, iteration count, probability, cost and setting in the code is a teaching model. The judgement on when each technique wins, the anti-patterns and the failure symptoms are an original explanation.
+
+::: {data-cch="section-status" data-unit="ts-3.5" data-section="practice"}
+:::

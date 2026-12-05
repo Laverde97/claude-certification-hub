@@ -1,0 +1,290 @@
+---
+title: "5 · Práctica y evaluación"
+subtitle: "TS 1.3 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, 11 preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.3."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — ¿Por qué no puede delegar el coordinador? {#ex-basic-1}
+
+Un coordinador se configura con `allowed_tools=["Read", "Grep", "WebSearch"]` y dos `AgentDefinition` (`web-researcher`, `synthesiser`) en `agents`. En cada ejecución, el coordinador busca y redacta el informe por sí mismo y nunca delega. Diagnostícalo.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Falta la herramienta de creación en `allowed_tools`. Definir agentes dice a quién *se podría* llamar; el coordinador también necesita la herramienta que realiza la llamada (`"Task"` en la guía). Corrección:
+
+```python
+allowed_tools=["Read", "Grep", "WebSearch", "Task"]  # "Agent" in current docs
+```
+
+Matiz del producto actual (X-11): `allowed_tools` preaprueba herramientas y no restringe de forma estricta, así que con un `permission_mode` permisivo la llamada aún podría funcionar. La documentación actual lista `"Agent"`, y la respuesta de la guía sigue siendo «agregar la herramienta de creación». Comprueba además que el prompt del coordinador le indique delegar y que cada `description` sea útil para el enrutamiento.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Reescribir un prompt de síntesis {#ex-basic-2}
+
+El coordinador crea el sintetizador con: `"Write the report using what the other agents found."` Reescríbelo.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El sintetizador ve solo su cadena de prompt, no los resultados de los otros agentes. Pon en ella el objetivo, la audiencia, los criterios, el contrato de salida y los hallazgos completos y estructurados:
+
+```text
+Goal: write a 300-word briefing on urban heat adaptation for a city council.
+Quality: use ONLY the findings below; cite every claim by document and page or URL;
+state conflicts between sources instead of choosing one; list gaps you notice.
+Output: JSON list of {"statement", "cited": [metadata...]}.
+FINDINGS_JSON:
+[{"claim": "...", "evidence": "...",
+  "metadata": {"document": "heat-action-plan.pdf", "page": 14, "url": null}}, ...]
+```
+
+Ni una referencia («los hallazgos anteriores») ni un resumen en prosa: ambos pierden contenido o fuentes.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Escribir tres definiciones de agentes {#ex-int-1}
+
+Escribe `AgentDefinition` para un `web-researcher`, un `doc-analyst` (PDF en una carpeta local) y un `synthesiser`, cada una con descripción, prompt, herramientas y modelo. Justifica cada lista de herramientas.
+
+Luego considera una cuarta definición, `helper`, escrita con descripción y prompt pero sin el campo `tools`, en una configuración donde la herramienta de creación está disponible para los subagentes. ¿Qué recibe `helper`, cuál es el riesgo y cómo se corrige? Por último, indica qué `model` elegirías para cada rol y por qué.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```python
+agents = {
+    "web-researcher": AgentDefinition(
+        description="Searches the web for recent sources on one topic and returns "
+                    "claims with URL and retrieval date. Use for external evidence.",
+        prompt="You research one topic. Return JSON findings: claim, evidence, "
+               "metadata{url, retrieved}. Prefer primary sources; say when evidence is thin.",
+        tools=["WebSearch", "WebFetch"],
+        model="haiku",
+    ),
+    "doc-analyst": AgentDefinition(
+        description="Reads local PDFs and extracts claims with document name and page. "
+                    "Use for internal documents.",
+        prompt="You analyse documents. Return JSON findings with metadata{document, page}. "
+               "Quote the passage; never infer a page number.",
+        tools=["Read", "Grep", "Glob"],
+        model="sonnet",
+    ),
+    "synthesiser": AgentDefinition(
+        description="Combines supplied structured findings into a cited report. "
+                    "Needs findings in the prompt; has no search tools.",
+        prompt="Use ONLY the findings in the prompt. Cite every claim by its metadata, "
+               "flag conflicts and gaps.",
+        tools=[],   # in this teaching model: no tools
+        model="opus",
+    ),
+}
+```
+
+Justificación de las herramientas (en este modelo didáctico una lista vacía significa sin herramientas; comprueba el comportamiento de una lista `tools` vacía en la versión del SDK que uses): el investigador necesita la web y nada que modifique archivos; el analista lee y busca en archivos locales pero no puede escribir ni ejecutar comandos; el sintetizador trabaja solo con el prompt, así que sin herramientas no puede obtener material sin fuente ni crear nada. Ninguno tiene la herramienta de creación, lo que conserva el hub-and-spoke. Los modelos son una decisión de costo: baratos para el volumen de búsqueda, uno más potente para la síntesis.
+
+**La definición `helper`.** Al omitir `tools`, `helper` hereda todas las herramientas disponibles para los subagentes: las de escritura de archivos y de shell y, en esta configuración, la herramienta de creación. El riesgo es el anidamiento: `helper` puede crear sus propios subagentes (hasta tres capas por defecto), lo que rompe el control hub-and-spoke del que depende el coordinador y multiplica el costo con contexto que nadie ve. Se corrige listando `tools` de forma explícita (por ejemplo `tools=["Read", "Grep"]`) o, si tu versión del SDK lo admite, conservando la herencia y restando la herramienta de creación con `disallowedTools`. `tools` explícito es el valor por defecto más seguro porque declara el rol en lugar de la excepción.
+
+**Elegir `model` por rol.** Ajusta el modelo al trabajo: uno más barato y rápido para el rol de búsqueda de alto volumen (`haiku`), uno intermedio para leer y extraer de documentos (`sonnet`) y el más potente para la síntesis (`opus`), donde lo difícil es sopesar hallazgos contradictorios. Este es el «modelo adecuado» del objetivo, elegido por rol y no un único modelo para todo el equipo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Diseñar un formato de traspaso que preserve la atribución {#ex-int-2}
+
+Diseña un único esquema JSON para hallazgos provenientes de resultados web y de páginas de PDF, que separe el contenido de los metadatos. Muestra cómo cita el sintetizador.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{
+  "claim": "string, one statement",
+  "evidence": "string, the supporting passage",
+  "metadata": {
+    "source_type": "web | pdf",
+    "url": "string or null",
+    "document": "string or null",
+    "page": "integer or null",
+    "retrieved": "date"
+  }
+}
+```
+
+Un solo esquema sirve para ambos tipos de fuente: los hallazgos web llenan `url` y dejan `document`/`page` en null; los hallazgos de PDF llenan `document` y `page`. El prompt del sintetizador exige que cada afirmación lleve los `metadata` del hallazgo o hallazgos que usa, por ejemplo `"Shaded streets were 4-6 °C cooler [heat-action-plan.pdf, p. 14]"` y `"... [https://example.org/study, retrieved 2026-11-25]"`. Una prueba puede verificar que cada entrada citada coincide con los metadatos de un hallazgo suministrado, lo que también detecta fuentes inventadas (el TS 5.6 desarrolla la procedencia).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Diagnosticar una creación secuencial {#ex-int-3}
+
+Una traza muestra cuatro turnos del coordinador. Cada turno contiene una llamada de creación: una búsqueda sobre los temas A, B, C y D, que son independientes. Un quinto turno crea el sintetizador. Las búsquedas toman 40 s (cultivos), 25 s (ganadería), 30 s (cadena de suministro) y 35 s (trabajo agrícola), y la síntesis 10 s. Un sexto turno da la respuesta final. Diagnostica, corrige y cuantifica. Luego escribe el turno del coordinador (bloques de contenido en pseudo-JSON) que emite las cuatro llamadas de creación en una sola respuesta.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El coordinador delegó las búsquedas independientes una por turno. La corrección es emitir las cuatro llamadas de creación en la misma respuesta; en el modelo de la guía los resultados vuelven en un solo mensaje, en el orden de las llamadas (con subagentes en segundo plano su llegada y su orden no están documentados), y la síntesis sigue en el turno siguiente.
+
+Cuantificación a partir de las duraciones indicadas: el modo secuencial espera 40 + 25 + 30 + 35 + 10 = 140 s en 6 llamadas del coordinador (cuatro búsquedas, la síntesis y la respuesta final); el paralelo espera la búsqueda más lenta más la síntesis, 40 + 10 = 50 s, en 3 llamadas. Esto coincide con el Ejemplo 3 (140 s frente a 50 s), donde la espera se calcula a partir de la traza, no se mide, y una prueba con `threading.Barrier` muestra que las llamadas realmente se solapan. La síntesis no puede sumarse al conjunto paralelo porque depende de los resultados de las búsquedas. Para evitar la regresión, agrega al prompt del coordinador que las subtareas independientes se delegan juntas, y agrega una prueba que verifique que hay varias llamadas de creación en un mismo mensaje del asistente.
+
+El turno corregido del coordinador es un único mensaje del asistente con cuatro bloques `tool_use`, que luego se corresponden con cuatro bloques `tool_result` con los mismos id:
+
+```json
+{
+  "role": "assistant",
+  "content": [
+    {"type": "text", "text": "Los cuatro temas son independientes, así que los buscaré juntos."},
+    {"type": "tool_use", "id": "toolu_A", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Buscar tema A",
+               "prompt": "Objetivo: ... Tema: cultivos ..."}},
+    {"type": "tool_use", "id": "toolu_B", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Buscar tema B",
+               "prompt": "Objetivo: ... Tema: ganadería ..."}},
+    {"type": "tool_use", "id": "toolu_C", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Buscar tema C",
+               "prompt": "Objetivo: ... Tema: cadena de suministro ..."}},
+    {"type": "tool_use", "id": "toolu_D", "name": "Task",
+     "input": {"subagent_type": "web-researcher", "description": "Buscar tema D",
+               "prompt": "Objetivo: ... Tema: trabajo agrícola ..."}}
+  ]
+}
+```
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Reescribir un prompt de coordinador procedimental {#ex-adv-1}
+
+Reescribe este prompt como objetivos y criterios de calidad: "1. Search for EV subsidies. 2. Search for EV charging. 3. Read the three PDFs in /reports. 4. Make a table. 5. Write three paragraphs. 6. List sources." Explica qué adaptabilidad se gana y qué debe seguir siendo explícito.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```text
+Goal: brief a transport ministry on how subsidies and charging infrastructure
+together shape EV adoption in the target markets.
+Quality: cover both drivers and their interaction; use the supplied reports and
+current external sources; report conflicting figures with their sources;
+state what you could not establish.
+Scope: passenger vehicles, last five years.
+Output: JSON {"summary", "claims": [{"statement", "metadata"}], "gaps": []}.
+```
+
+**Se gana:** si los informes ya resuelven la cuestión de los subsidios, los subagentes pueden omitir una búsqueda redundante; si una fuente abre un ángulo (por ejemplo, la capacidad de la red eléctrica), pueden seguirlo; eligen cómo alcanzar el nivel de cobertura. Una lista de pasos obligaría a cumplir cada paso de todos modos.
+
+**Debe seguir siendo explícito:** el contrato de salida (el código posterior lo analiza), el alcance, el requisito de citar mediante metadatos e informar de los vacíos, y cualquier límite estricto. Indica al coordinador que delegue juntas las partes independientes.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — ¿Bifurcación, subagente nuevo o misma sesión? {#ex-adv-2}
+
+Para cada escenario elige una bifurcación, un subagente nuevo o la misma sesión, y justifícalo.
+
+(a) Tras un largo análisis compartido de un módulo heredado, comparar dos enfoques de refactorización.
+(b) Una revisión de seguridad de un cambio que no debe estar sesgada por una discusión previa sobre cómo se implementó.
+(c) Continuar mañana una única línea de trabajo que empezaste hoy.
+
+Luego escribe las llamadas `resume`/`fork_session` para el escenario (a), una por rama.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) **Bifurcación.** Ambos enfoques necesitan el mismo análisis costoso, y cada uno debe desarrollarse sin ver al otro. Bifurca dos veces la sesión analizada (`resume` más `fork_session=True`); la sesión original no se continúa, así que sigue disponible para un tercer intento (con `/branch` la documentación indica que queda sin cambios; X-12). Una llamada por rama (SDK de Python):
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, query
+
+# One call per branch: both resume the analysed session and fork it.
+branch_a = ClaudeAgentOptions(resume=analysis_session_id, fork_session=True)
+branch_b = ClaudeAgentOptions(resume=analysis_session_id, fork_session=True)
+
+async for msg in query(prompt="Refactor the module with approach A (strategy interface).", options=branch_a):
+    ...  # keep the new session id this branch reports, to continue it later
+async for msg in query(prompt="Refactor the module with approach B (event queue).", options=branch_b):
+    ...
+```
+
+(b) **Subagente nuevo.** Lo importante es la independencia respecto de la discusión de implementación, así que no debe heredar el historial. Dale el diff y los criterios de revisión en su prompt, con una lista de herramientas de solo lectura. Una bifurcación arrastraría justo el sesgo que se quiere evitar: su valor es la base heredada, y aquí esa base es precisamente lo que debe quedar fuera. Una instrucción de «ignorar el razonamiento anterior» no lo elimina del contexto, y además el subagente nuevo empieza con un contexto pequeño, que cuesta menos.
+
+(c) **Misma sesión.** Hay una sola línea de trabajo y nada que comparar, así que reanuda la sesión existente. Bifurcar dividiría el historial sin ningún beneficio.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.3" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un equipo de investigación {#integrative}
+
+Configura un equipo de investigación para «¿Cómo se están adaptando las ciudades al calor extremo?»: un coordinador y tres `AgentDefinition` (`web-researcher`, `doc-analyst`, `synthesiser`). Reutiliza `shared/code/ccar_f/ts_1_2/orchestration.py` y `shared/code/ccar_f/ts_1_3/subagents.py`.
+
+**Requisitos**
+
+1. Las herramientas del coordinador incluyen la herramienta de creación; las de los subagentes no. Cada uno tiene una descripción útil para el enrutamiento, un prompt enfocado, herramientas mínimas y un modelo. (criterio: Configuración)
+2. Cada prompt de subagente contiene hallazgos completos como datos estructurados con el contenido separado de los metadatos. (Contexto)
+3. Cada afirmación del informe final lleva su documento, URL y página, y una prueba falla si alguna no los lleva. (Atribución)
+4. Las dos búsquedas y el análisis de documentos se crean en una sola respuesta del coordinador; una prueba verifica eso y el orden de las llamadas. (Paralelismo)
+5. Tras el análisis, se redactan dos estructuras de informe desde sesiones bifurcadas, y una prueba muestra que la base no se continúa. (Bifurcaciones)
+6. Todas las pruebas se ejecutan sin conexión y de forma determinista.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.3"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Once preguntas originales sobre el TS 1.3 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para practicar con la redacción del examen.
+
+::: {data-cch="practice-set" data-ts="ts-1.3"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.3"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.3" data-unit="ts-1.3"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.3 cuando puedes, sin consultar apuntes:
+
+- explicar qué hace la herramienta de creación, por qué el coordinador de la guía la necesita en `allowedTools` y en qué difiere la documentación actual;
+- escribir una `AgentDefinition` con una descripción útil para el enrutamiento, un prompt enfocado, herramientas restringidas y un modelo, y decir por qué omitir `tools` es arriesgado;
+- indicar con exactitud qué recibe un subagente y qué vuelve al padre;
+- pasar hallazgos completos como datos estructurados que separen el contenido de los metadatos, y explicar por qué fallan las referencias y los resúmenes;
+- escribir un prompt de coordinador basado en objetivos, y crear subagentes independientes en una sola respuesta, diagnosticando a partir de una traza la creación secuencial;
+- elegir entre una bifurcación, un subagente nuevo y la misma sesión, y justificarlo.
+
+## Referencias {#references}
+
+Versión: Claude Code ≥ 2.1.63 (cambio de nombre Task→Agent); documentación del Agent SDK según la consulta del 2026-11-25.
+
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.3, p. 6 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-11-25 |
+| [Subagents in the Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Documentación oficial | Opción `agents`, AgentDefinition, herencia de contexto, nombres `Agent`/`Task` | 2026-11-25 |
+| [Subagents (Claude Code)](https://code.claude.com/docs/en/sub-agents) | Documentación oficial | Agentes del sistema de archivos, profundidad de anidamiento, subagentes en segundo plano y fork | 2026-11-25 |
+| [Agent SDK reference: Python](https://code.claude.com/docs/en/agent-sdk/python) | Documentación oficial | Semántica de `allowed_tools`, `fork_session`, campos de AgentDefinition | 2026-11-25 |
+| [Work with sessions](https://code.claude.com/docs/en/sessions) | Documentación oficial | `resume`, bifurcaciones y `/branch` | 2026-11-25 |
+
+::: {data-cch="section-status" data-unit="ts-1.3" data-section="practice"}
+:::

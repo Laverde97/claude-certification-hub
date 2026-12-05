@@ -1,0 +1,170 @@
+---
+title: "2 · Loop mechanics"
+subtitle: "TS 1.1 · The lifecycle, stop_reason, the tool protocol and the conversation history"
+description: "How an agentic loop works on the wire: lifecycle, stop_reason values, tool_use and tool_result blocks, parallel calls, conversation history, and termination versus safeguards."
+body-classes: cch-unit
+---
+
+## The loop lifecycle {#loop-lifecycle}
+
+The lifecycle is the guide's first knowledge item (TS 1.1, K1). One iteration has four steps, and the loop repeats them until the model ends its turn.
+
+```{mermaid}
+%%| fig-cap: "The agentic loop. The model proposes; the application executes and decides how to react to each stop_reason."
+flowchart TD
+  A["User request"] --> B["Build the request: system, tools, messages"]
+  B --> C["Call the Messages API"]
+  C --> D{"stop_reason?"}
+  D -- "tool_use" --> E["Execute every requested tool in your code"]
+  E --> F["Append the assistant turn, then one user turn with all tool_result blocks"]
+  F --> C
+  D -- "end_turn" --> G["Return the final answer"]
+  D -- "anything else" --> H["Handle explicitly: retry, escalate or report"]
+```
+
+1. **Send** the conversation so far, the system prompt and the tool definitions.
+2. **Inspect** `stop_reason` in the response.
+3. If it is `"tool_use"`, **execute** each `tool_use` block in your code.
+4. **Return** the results by appending the assistant turn and a user turn with the `tool_result` blocks, then go back to step 1.
+
+When `stop_reason` is `"end_turn"`, the model has finished, and the loop returns its answer.
+
+## One iteration on the wire {#on-the-wire}
+
+The API keeps no state between requests. These are the actual shapes your loop sends and receives in the first two iterations of Example 1.
+
+**Request 1:** just the user question and the tool definitions.
+
+```json
+{
+  "model": "claude-opus-5-5",
+  "max_tokens": 16000,
+  "system": "You are the support assistant of Brisa Outdoor Co. Use tools to answer with real data.",
+  "tools": [{"name": "get_order_status", "description": "Look up one order by its order ID…",
+             "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}},
+                              "required": ["order_id"]}}],
+  "messages": [{"role": "user", "content": "Hi! Where is my order BR-1042?"}]
+}
+```
+
+**Response 1:** the model asks for a tool.
+
+```json
+{
+  "role": "assistant",
+  "stop_reason": "tool_use",
+  "content": [{"type": "tool_use", "id": "toolu_01", "name": "get_order_status",
+               "input": {"order_id": "BR-1042"}}]
+}
+```
+
+**Request 2:** the *whole* history, plus the result.
+
+```json
+"messages": [
+  {"role": "user", "content": "Hi! Where is my order BR-1042?"},
+  {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01", "name": "get_order_status",
+                                      "input": {"order_id": "BR-1042"}}]},
+  {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01",
+                                 "content": "{\"status\": \"shipped\", \"shipment_id\": \"SH-5501\", …}"}]}
+]
+```
+
+**Response 2:** `stop_reason: "end_turn"` with the final text. The loop is done.
+
+## stop_reason: the control signal {#stop-reasons}
+
+Every response states why the model stopped. The guide focuses on two values, which are the **exam core**. The current documentation lists seven ([Handling stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons), consulted 2026-11-25), and the installed SDK (`anthropic` 2.14.0) exposes the same set. Some apply only under specific conditions, which are noted in the table; the other five are complementary to the exam's focus.
+
+| `stop_reason` | Meaning | What the loop should do | Source |
+|---|---|---|---|
+| `tool_use` | The model is requesting one or more tool calls | Execute them, append the results, call again | Guide (exam core) |
+| `end_turn` | The model finished its response naturally | Return the answer: normal termination | Guide (exam core) |
+| `max_tokens` | Output reached your `max_tokens` limit | Do not execute a possibly truncated `tool_use`; retry with a higher limit or escalate | Docs |
+| `stop_sequence` | The model emitted one of your `stop_sequences` | Only relevant if you configured stop sequences | Docs |
+| `pause_turn` | A **server-side** tool loop reached its iteration limit (server tools only; client tools never produce it) | Re-send with the paused content appended and no new user message | Docs |
+| `refusal` | The model declined the request (returned with HTTP 200, not as an error, on models whose safety classifiers can intervene; see the [refusals documentation](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)) | Do not resend it unchanged. Surface it, or follow your fallback policy; the docs suggest reading `stop_details` and retrying on a fallback model | Docs |
+| `model_context_window_exceeded` | Generation reached the model's context-window limit (Claude 4.5 and later models; earlier models need a beta header) | The response is valid but truncated: treat it as incomplete, and reduce or summarise the context before continuing | Docs |
+
+::: {.cch-key}
+**Key idea.** `stop_reason` is a structured signal designed for control flow. Text in the response is for humans. A response can contain a sentence *and* a tool request at the same time ("Let me check that." plus `tool_use`), so the presence of text tells you nothing about whether the task is finished.
+:::
+
+## The tool protocol {#tool-protocol}
+
+A `tool_use` block has `type`, `id`, `name` and `input`. You answer it with a `tool_result` block that has `type`, `tool_use_id` (equal to the `id`), `content`, and optionally `is_error: true` when the tool failed. The documented rules ([Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls); [Parallel tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use)):
+
+1. Results go in a **`user`** message that **immediately follows** the assistant turn containing the `tool_use` blocks.
+2. **Every** `tool_use` needs a `tool_result`, including tools that failed.
+3. In that user message, the `tool_result` blocks come **first**. Any text must come after all of them.
+4. When the model makes **parallel calls** (several `tool_use` blocks in one response), return all results **together in one user message**, one per `tool_use_id`. The API would merge two consecutive user messages into one turn ([Messages API reference](https://platform.claude.com/docs/en/api/messages/create), consulted 2026-11-25), so splitting them is not rejected. However, the documentation warns that it teaches the model to avoid parallel calls.
+
+```{mermaid}
+%%| fig-cap: "Parallel tool calls: one assistant turn with two tool_use blocks, answered by one user turn with two tool_result blocks."
+sequenceDiagram
+  participant App as Your application
+  participant API as Messages API
+  participant T as Tools
+  App->>API: messages (history), tools
+  API-->>App: stop_reason=tool_use · tool_use toolu_12 list_orders · tool_use toolu_13 get_order_status
+  par Independent calls
+    App->>T: list_orders(CU-7731)
+    App->>T: get_order_status(BR-1043)
+  end
+  T-->>App: results
+  App->>API: history + assistant turn + ONE user turn with tool_result toolu_12 and toolu_13
+  API-->>App: next decision
+```
+
+Breaking rules 1–3 produces an HTTP 400 error from the API. The mock client in this unit enforces those rules, and it merges consecutive same-role turns as the API does. A loop that breaks the contract therefore fails in the examples with the same kind of error it would get in production.
+
+## Conversation history {#history}
+
+Knowledge item K2 concerns memory within the loop: each tool result is **added to the message history**, which is how Claude learns the result before deciding what to do next. The details matter:
+
+- **The API is stateless.** The `messages` list you send *is* the model's memory. If a result is not in it, the model has never seen it, and it will usually ask for the same tool again.
+- **Append the assistant turn exactly as returned.** Keep all blocks in order: text, `tool_use` and `thinking` blocks. On Claude Opus 5.5 (the model used here) and Haiku 5.5, adaptive thinking is on by default, and responses may contain `thinking` blocks (often with empty text, because their display is omitted by default). Other models may need thinking enabled explicitly ([thinking docs](https://platform.claude.com/docs/en/build-with-claude/thinking), consulted 2026-11-25). Pass them back complete and unmodified; the docs require this for the assistant turn that contains the `tool_use` blocks, and appending the whole response satisfies it automatically. Extracting only the text breaks the pairing of `tool_use` and `tool_result`, and it discards information the model relies on.
+- **Then append one user turn with the results.** This is what lets the model incorporate new information.
+- **The history grows with every iteration.** Each call resends everything, so input tokens and latency grow over long tasks. Trimming or summarising is possible, but it must keep each `tool_use` and its `tool_result` together. Managing long contexts is the subject of TS 5.1.
+
+```python
+messages.append({"role": "assistant", "content": response.content})  # all blocks, unchanged
+messages.append({"role": "user", "content": tool_results})            # one tool_result per tool_use
+```
+
+## Normal termination vs operational safeguards {#termination}
+
+Two different mechanisms end a loop, and they must not be confused:
+
+| | Normal termination | Operational safeguard |
+|---|---|---|
+| Trigger | `stop_reason == "end_turn"` | A budget is exhausted: model calls, tokens, wall-clock time, cost |
+| Who decides | The model, which judges that the task is done | Your infrastructure, which protects cost, latency and users |
+| Meaning | Success: the answer is ready | Something is off: the task did **not** finish normally |
+| What the loop returns | The final answer | An explicit non-success status (for example `needs_human`), with the transcript kept for handoff |
+| How often it should trigger | On every healthy run | Rarely; frequent trips indicate a design problem |
+
+The anti-pattern the exam targets is letting a **turn counter decide when the run ends** instead of `end_turn` (guide, TS 1.1, skills). That is different from having a safeguard. Production systems should have budgets and timeouts. What is wrong is to let a cap *replace* `end_turn`, or to present whatever text exists when the cap trips as if it were the answer. [Production engineering](04-production.qmd#safeguards) covers how to design safeguards well.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A response has a text block "Let me check that for you." and a tool_use block. What does the loop do?
+
+It looks at `stop_reason`, which is `"tool_use"`. It executes the tool, appends the assistant turn and the result, and calls the model again. The text is a normal preamble, not an answer.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. The model requested two tools in parallel. Can you send each result in its own user message?
+
+Return both results in the single user message that follows the assistant turn, one `tool_result` per `tool_use_id`, placed first. The API would merge two consecutive user messages, so this would not be an error. However, the documentation warns that splitting results teaches the model to stop making parallel calls, so one message is the documented pattern.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Why can't you append only the text of the assistant's response to the history?
+
+Because the next user message contains `tool_result` blocks that must refer to `tool_use` blocks in the preceding assistant turn. Without them the request is invalid, and the model also loses the record of its own actions. Current models may also return `thinking` blocks that must be passed back unchanged.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.1" data-section="mechanics"}
+:::

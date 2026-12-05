@@ -1,0 +1,220 @@
+---
+title: "1 · Comandos y skills: dónde viven y cómo se configuran"
+subtitle: "TS 3.2 · Archivos del proyecto y personales, qué nombre gana, el frontmatter de SKILL.md, lo que de verdad hace allowed-tools, y argument-hint con $ARGUMENTS"
+description: "Dónde viven los comandos slash personalizados y los skills y quién los recibe, la fusión de los comandos en los skills, qué nombre gana cuando dos comparten uno, el directorio de comandos de usuario, los campos del frontmatter, las lecturas de la guía y de la documentación de allowed-tools, y argument-hint con los marcadores $ARGUMENTS y $0."
+body-classes: cch-unit
+---
+
+## Dónde viven los comandos y los skills {#locations}
+
+Un **comando slash personalizado** (*custom slash command*) es un prompt guardado en un archivo y ejecutado como `/nombre`. Un **skill** es la forma más rica: un directorio con un archivo `SKILL.md` cuyo bloque de encabezado (el *frontmatter*) configura cómo se ejecuta. En ambos casos **dónde vive el archivo decide quién lo recibe**, la misma regla que para los archivos `CLAUDE.md` ([TS 3.1](../ts-3-1-claude-md/01-hierarchy.qmd#levels)).
+
+La guía nombra estos lugares (guía §6, TS 3.2, p. 13):
+
+| Qué | Ubicación | Quién lo recibe |
+|---|---|---|
+| **Comando del proyecto** | `.claude/commands/` en el repositorio | Todos los que clonan, porque el control de versiones lo distribuye |
+| **Comando de usuario** | `~/.claude/commands/` | Solo tú, en todos los proyectos; no está en ningún repositorio |
+| **Skill** | `.claude/skills/<nombre>/SKILL.md` | El equipo, cuando se confirma en el proyecto |
+
+*Rótulo: guide-backed (guía §6, TS 3.2, p. 13).*
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** enseña y responde con el cuadro de la guía de arriba: comandos del proyecto en `.claude/commands/`, comandos de usuario en `~/.claude/commands/`, skills en `.claude/skills/`.
+
+**En la documentación actual (consultada el 2026-11-29; discrepancia X-02):**
+
+- Los comandos personalizados **se fusionaron en los skills**. Un archivo Markdown en `.claude/commands/` **«es el formato más antiguo y sigue funcionando»**, con el mismo frontmatter salvo `name` y `paths`.
+- Los skills viven en una ubicación **empresarial** (*enterprise*), en **`~/.claude/skills/`** (personal), en **`.claude/skills/`** (proyecto) y en **plugins**, donde un skill de plugin lleva un espacio de nombres. También existen ubicaciones anidadas; esta unidad no las modela.
+- Un **skill gana a un archivo de comando del mismo nombre**.
+- **`~/.claude/commands/` no se menciona** en las páginas consultadas. Los skills personales se documentan en `~/.claude/skills/`. Si el directorio de comandos de usuario se sigue leyendo está **pendiente** de verificación.
+
+Nada de esto vuelve incorrectos tus archivos de comando existentes: siguen funcionando. Para un flujo personal nuevo, usa la **forma documentada**, un skill en `~/.claude/skills/`.
+:::
+
+El [Ejemplo 1](03-implementation.qmd#ex1) carga un mundo inventado con todos estos lugares e imprime, para cada nombre, qué archivo responde.
+
+## Comandos del proyecto para el equipo {#project-commands}
+
+La primera habilidad de la guía es poner un comando que todo el equipo necesita en el directorio de comandos del proyecto. El razonamiento es de nuevo la regla de compartir: **un archivo en el repositorio viaja con un clon, y un archivo en tu directorio personal no.**
+
+1. Escribe el prompt como un archivo Markdown, por ejemplo `.claude/commands/deploy-notes.md`. El nombre del archivo es el nombre del comando.
+2. Confírmalo y revísalo en un *pull request* como código. Un comando es un *prompt* que todo compañero ejecutará.
+3. Un compañero nuevo clona el repositorio y puede ejecutar `/deploy-notes` sin configuración.
+
+```text
+  /deploy-notes             -> project command, in the team repository: True
+  /review                   -> personal skill, in the team repository: False
+```
+
+*Salida real del Ejemplo 1 (abreviada).* La segunda línea es el síntoma que hay que vigilar: un comando o skill que responde desde una ubicación personal **no** está en el repositorio, piense lo que piense el equipo.
+
+::: {.callout-tip}
+## Cuándo gana la opción contraria
+
+Una ubicación personal es lo correcto cuando el flujo trata de **cómo te gusta trabajar**: tus propias notas de reunión diaria, un estilo de revisión que nadie le pidió adoptar al equipo. La prueba es la misma del TS 3.1: *¿lo necesitaría un compañero nuevo el primer día?* Si sí, pertenece al proyecto. Si es tuyo, déjalo personal y no lo confirmes solo porque el repositorio es cómodo.
+:::
+
+Un archivo de comando es la forma más ligera: un prompt. Cuando el flujo necesita un directorio propio, un `SKILL.md` con frontmatter o las opciones de las secciones siguientes, usa un skill. Nada obliga a migrar los archivos de comando que ya funcionan.
+
+## Qué nombre gana {#collisions}
+
+Dos archivos pueden responder al mismo nombre. Si no conoces la regla, el síntoma confunde: escribes `/review` y obtienes algo que tu compañero no obtiene.
+
+| Situación | Ganador | Rótulo |
+|---|---|---|
+| Skills del mismo nombre en varios niveles | **Empresa**, luego **personal**, luego **proyecto** | docs-backed (X-02) |
+| Un skill y un archivo de `.claude/commands/` del mismo nombre | El **skill** | docs-backed (X-02) |
+| Un skill de plugin | Nunca colisiona: lleva un **espacio de nombres** (el modelo escribe `acme-tools:lint`; la sintaxis exacta es una decisión didáctica) | docs-backed |
+| Un comando del proyecto y un comando de usuario del mismo nombre | **No documentado**: el modelo lo informa como ambiguo | decisión didáctica (X-02, pendiente) |
+
+El modelo resuelve los nombres del Ejemplo 1 así:
+
+```text
+  /fix-issue                -> project skill, in the team repository: True
+      shadowed: .claude/commands/fix-issue.md (project command file: a skill beats a command file of the same name)
+  /review                   -> personal skill, in the team repository: False
+      shadowed: .claude/skills/review/SKILL.md (project skill: personal skill wins)
+  /security-baseline        -> enterprise skill, in the team repository: False
+      shadowed: .claude/skills/security-baseline/SKILL.md (project skill: enterprise skill wins)
+  /standup                  -> AMBIGUOUS between ['.claude/commands/standup.md', '~/.claude/commands/standup.md']: no source says which wins; rename one
+```
+
+*Salida real del Ejemplo 1 (abreviada).*
+
+Lee con cuidado el segundo bloque: el `review` personal oculta (*shadowing*, es decir, tapa por tener el mismo nombre) al del equipo para esta persona. Eso es útil cuando lo buscas y una trampa cuando no, y es la razón por la que la [página 2](02-fork-and-judgement.qmd#personal-variants) enseña las variantes personales con un nombre distinto. El último bloque es el caso honesto: donde ninguna fuente enuncia una regla, el modelo nombra el choque y no elige ganador. **Un nombre que comparten dos archivos es un defecto que se corrige renombrando**, no un acertijo de precedencia en el que apoyarse.
+
+*Rótulo: el orden y la regla de skill sobre comando son docs-backed (consultado el 2026-11-29). El informe de ambigüedad entre dos comandos es una decisión didáctica.*
+
+## El directorio de comandos de usuario {#user-commands}
+
+El K1 de la guía contrapone los comandos del proyecto con los comandos de alcance de usuario en `~/.claude/commands/`. **Para el examen, responde con él**: un comando de alcance de usuario es personal, vive en tu directorio personal y no se comparte mediante el control de versiones.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+Las páginas consultadas (2026-11-29) no mencionan `~/.claude/commands/`; documentan los **skills personales en `~/.claude/skills/`**. Esa es la discrepancia X-02, **pendiente**. Consecuencia práctica: si un comando personal no te aparece, el nombre del directorio es lo primero que hay que comprobar, y pasar el flujo a un skill personal es la vía documentada. El Ejemplo 1 marca la entrada «guide only: not in the fetched docs» para que el modelo nunca la presente como documentada.
+:::
+
+## El frontmatter de SKILL.md {#frontmatter}
+
+El frontmatter es un bloque de líneas `clave: valor` entre dos líneas `---` al comienzo del archivo. Configura el skill sin cambiar lo que dice. La guía nombra tres campos; la documentación enumera más.
+
+| Campo | Qué hace | Rótulo |
+|---|---|---|
+| `description` | Permanece **en el contexto** para que se pueda encontrar el skill. El cuerpo se carga solo cuando se usa el skill | docs-backed |
+| `context: fork` | Ejecuta el skill como el prompt de un subagente nuevo que no recibe la conversación ([página 2](02-fork-and-judgement.qmd#fork)); con una bifurcación, `background` vale true por defecto | guide-backed y docs-backed |
+| `agent` | Elige el tipo de subagente para una bifurcación; el valor por defecto es general-purpose | docs-backed |
+| `allowed-tools` | Lista herramientas para la ejecución del skill; véase [más abajo](#allowed-tools) | guide-backed, difiere en los docs (X-17) |
+| `disallowed-tools` | Quita herramientas del conjunto mientras el skill está activo; la restricción se levanta con el mensaje siguiente | docs-backed (X-17) |
+| `argument-hint` | La pista sobre el argumento que espera el skill; véase [más abajo](#arguments) | guide-backed y docs-backed |
+
+La documentación también enumera `name` (para skills), `arguments`, `disable-model-invocation`, `user-invocable`, `background`, `model` y `paths` (no para comandos). Quedan **fuera del alcance de esta unidad**: el modelo los reconoce como nombres válidos y no les da comportamiento.
+
+Como la **descripción** es lo que permanece en el contexto, tiene un trabajo: decir qué hace el skill y cuándo usarlo, en una frase. Una descripción ausente o vaga dificulta encontrar el skill; una muy larga cuesta contexto en todas las sesiones.
+
+El validador del Ejemplo 2 es un pequeño *linter* (analizador estático que detecta errores) sobre estos campos. Su analizador lee valores simples y listas planas, lo cual **no es YAML**, y es una herramienta didáctica, no el analizador del producto. Detecta los errores típicos:
+
+```text
+  .claude/skills/typo/SKILL.md: problems
+      error   allowed_tools: not a recognised field (check the spelling: the field is `allowed-tools`, with a hyphen)
+  .claude/skills/orphan-agent/SKILL.md: problems
+      warning agent: picks the subagent type, which only matters with `context: fork`
+  .claude/skills/no-description/SKILL.md: problems
+      warning description: missing: the description is what stays in context so that the skill can be found
+```
+
+*Salida real del Ejemplo 2 (abreviada).* Un campo mal escrito no es un error que notes al ejecutar: el skill se carga igual, y el ajuste que querías simplemente no está. Las reglas del *lint* sobre `agent` sin bifurcación y sobre pistas sin marcadores son *lint* didáctico, no errores documentados.
+
+## allowed-tools: qué hace {#allowed-tools}
+
+La guía trata `allowed-tools` como la palanca para acotar qué herramientas tiene un skill mientras corre, con el fin de que no pueda hacer daño (guía §6, TS 3.2, p. 13).
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** `allowed-tools` limita las herramientas disponibles mientras se ejecuta el skill. Responde así (guía §6, TS 3.2, p. 13).
+
+**En la documentación actual** (consultada el 2026-11-29; discrepancia X-17): `allowed-tools` **preaprueba** las herramientas listadas para el turno que invoca, así que se ejecutan sin aviso de permiso. **No restringe las demás herramientas**: siguen gobernadas por los ajustes de permisos. **`disallowed-tools` y las reglas de permisos son lo que restringe.** `disallowed-tools` quita herramientas del conjunto mientras el skill está activo, y esa restricción se levanta con el mensaje siguiente.
+
+*Textual (consultado el 2026-11-29): el campo «concede permiso para las herramientas listadas durante el turno que invoca el skill» y «no restringe qué herramientas están disponibles».*
+
+El mismo patrón aparece en el Agent SDK, donde `allowed_tools` preaprueba y «no restringe a Claude a solo estas herramientas» (X-11): véase el recuadro en el [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.qmd#allowed-tools) y la tabla de palancas en el [TS 2.3](../../02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.qmd).
+:::
+
+El Ejemplo 2 pone ambas lecturas lado a lado para `fix-issue`, que lista `Read, Edit, Bash`, con una regla de permisos que deniega `Bash` y con el valor por defecto para las herramientas no listadas fijado en «preguntar»:
+
+```text
+  tool     the guide reads it as      what current documentation says
+  Edit     allowed                    allowed without a prompt
+  Write    blocked                    ask (the permission settings decide)
+  Bash     denied                     denied
+  with disallowed-tools: Write -> Write is denied
+```
+
+*Salida real del Ejemplo 2.* De ahí salen tres lecciones.
+
+1. **`Edit`** está listada, y ambas lecturas coinciden en que se ejecuta. En la lectura documentada se ejecuta **sin aviso**: la preaprobación es una comodidad para las herramientas que el skill necesita.
+2. **`Write`** no está listada. La lectura de la guía la bloquea. La lectura documentada la deja a los ajustes de permisos, así que aún puede ejecutarse si esos ajustes lo permiten. Si un skill nunca debe escribir, **«no figura en la lista» no basta**: agrega `disallowed-tools: Write` o una regla de permisos.
+3. **`Bash`** está listada y denegada por una regla. Una regla de permisos sigue ganando; la preaprobación no anula una denegación.
+
+La orientación práctica es usar `allowed-tools` para quitar avisos de las herramientas que un skill obviamente necesita, y usar `disallowed-tools` o reglas de permisos para toda herramienta que **no** deba ejecutarse. Para el examen, di que `allowed-tools` limita las herramientas durante la ejecución del skill.
+
+Dos notas prácticas. La documentación acepta entradas separadas por comas o por espacios, como `Bash(git add *) Bash(git commit *)`; el analizador del modelo separa por ambos. Y como el `allowed-tools` de un skill de proyecto confirmado preaprueba esas herramientas para **todos** los que lo ejecutan, revisa esa línea como código.
+
+## argument-hint y $ARGUMENTS {#arguments}
+
+Los skills suelen necesitar un parámetro: un número de incidencia, una ruta de paquete, una versión. Dos piezas trabajan juntas.
+
+- **`argument-hint`** muestra lo que el skill espera, como `[issue-number]`. La guía lo presenta como una forma de pedir el dato obligatorio que falta cuando alguien ejecuta el skill sin escribir nada después de su nombre. La documentación lo describe como una **pista de autocompletado**: texto que se muestra mientras escribes el comando.
+- **`$ARGUMENTS`** en el cuerpo se reemplaza por todo lo escrito después del nombre del comando, y **`$0`**, **`$1`** y siguientes son argumentos posicionales numerados desde 0 (docs-backed). **Si ningún marcador recibe la entrada, Claude Code agrega `ARGUMENTS: <value>`**, así que lo que escribió el desarrollador nunca se descarta. Separar la entrada en palabras por espacios en blanco es una **decisión didáctica**.
+
+```text
+  /fix-issue -> not run: arguments needed, hint shown: [issue-number]
+  /fix-issue 4821 -> 'Fix issue 4821. Read the issue, locate the code, make the change and run the tests.'
+  /audit-codebase packages/api extra -> 'Audit packages/api. Read the package, list dead code and risky patterns, and return one short report.'
+  /hint-without-use src/api -> 'Check the whole repository.\nARGUMENTS: src/api'
+```
+
+*Salida real del Ejemplo 2 (abreviada).* La primera línea muestra el comportamiento de la guía: invocado sin nada, el skill le dice al desarrollador qué debe dar. **Aquí es una decisión didáctica si el producto real se niega a ejecutar o solo muestra una pista**: la documentación describe una pista de autocompletado. No dependas de la pista para detener una invocación; si un argumento faltante sería dañino, dilo en el cuerpo (por ejemplo, «si no se dio un número de incidencia, pídelo»).
+
+Dos patrones de fallo merecen una regla de *lint*, y ambos están en el Ejemplo 2: una pista sin marcador en el cuerpo (al desarrollador se le pide un valor, y la entrada se agrega al final en lugar de caer donde el cuerpo la espera) y un cuerpo que usa `$ARGUMENTS` sin pista (nadie sabe qué escribir).
+
+## Concepciones erróneas frecuentes {#misconceptions-commands}
+
+- **«Los comandos desaparecieron.»** El formato antiguo está documentado como vigente. Los archivos de comando siguen funcionando; el trabajo nuevo está mejor en skills.
+- **«`~/.claude/commands/` está documentado.»** No en las páginas consultadas (X-02). La guía lo nombra, así que conócelo para el examen.
+- **«Mi copia personal de un skill del equipo es un borrador que solo veo yo.»** Si tiene el mismo nombre, **reemplaza** al del equipo para ti. Los compañeros no se ven afectados, y tú dejas de recibir la versión del equipo.
+- **«Listar una herramienta en `allowed-tools` bloquea las demás.»** En la documentación actual preaprueba las herramientas listadas y no bloquea el resto (X-17).
+- **«`argument-hint` obliga al desarrollador a escribir el argumento.»** La documentación lo describe como una pista de autocompletado.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un comando que viene en el repositorio se comporta de forma distinta para una persona del equipo que para las demás. Enumera dos cosas que compruebas, en orden.
+
+Primero, **si un archivo del mismo nombre lo oculta**: un skill personal o empresarial con ese nombre respondería en lugar del archivo del proyecto para quien lo tenga. Segundo, **si el clon de esa persona está al día**: una copia antigua lleva una versión antigua del archivo. El registro del Ejemplo 1 imprime el ganador y lo que oculta.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El frontmatter de un skill dice `allowed-tools: Read, Grep` y necesitas garantizar que nunca edite un archivo. ¿Basta?
+
+Para el examen, la redacción de la guía es que el campo limita las herramientas durante la ejecución. En la documentación actual **preaprueba** `Read` y `Grep` y no bloquea `Edit`, que sigue bajo los ajustes de permisos. Para garantizar que la edición nunca ocurra, agrega `disallowed-tools: Edit` o una regla de permisos que la deniegue. La redacción de la documentación está confirmada textualmente (X-17). Recuerda que `disallowed-tools` vale solo para el turno: se levanta con el mensaje siguiente, así que una restricción que deba mantenerse en todos los turnos es una regla de permisos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un skill usa `$ARGUMENTS` pero no tiene `argument-hint`. Los desarrolladores escriben el comando sin nada y obtienen un resultado confuso. ¿Qué cambias?
+
+Agrega `argument-hint` con el valor esperado, como `[package-path]`, para que el comando muestre qué escribir. Como la documentación describe la pista como una ayuda de autocompletado y no como una puerta, haz también que el cuerpo maneje un argumento vacío: pídelo o detente con un mensaje claro.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Un repositorio tiene `.claude/commands/standup.md` y una ingeniera tiene `~/.claude/commands/standup.md`. ¿Cuál se ejecuta cuando escribe `/standup`?
+
+Ninguna fuente consultada lo dice. La guía nombra ambas ubicaciones, la documentación consultada no menciona el directorio de comandos de usuario, y la precedencia que enuncia es entre skills y archivos de comando. No dependas de un ganador: renombra uno de los dos. El Ejemplo 1 informa el par como ambiguo por esta razón.
+:::
+
+::: {data-cch="section-status" data-unit="ts-3.2" data-section="commands"}
+:::

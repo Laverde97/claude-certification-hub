@@ -1,0 +1,228 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 2.4 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative build activity, ten original practice questions, flashcards, glossary, mastery checklist and references for TS 2.4."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+### Basic 1 — Choose the scope {#ex-basic-1}
+
+For each server, say whether it belongs at project or user scope, and why.
+
+1. The company's issue tracker, which every contributor to the repository uses.
+2. A server that queries a local database snapshot you keep for debugging.
+3. A documentation-search server the team agreed to adopt after a two-week trial in which one developer used it alone.
+4. A server for a vendor product you are reading about and may drop tomorrow.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Project.** Every contributor needs it and it should arrive with the repository; credentials through `${VAR}`.
+2. **User.** The snapshot is on your machine and nobody else can use it; a project entry would break for everyone else.
+3. **Project, after promotion.** It was user scope during the trial. Now that the team adopted it, move it to `.mcp.json` through a pull request, replacing any personal credential with a reference.
+4. **User.** An experiment nobody else agreed to; if it fails or is dropped, only you are affected.
+
+The common test: who should have this server, and should it travel with the repository?
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Replace literals with references {#ex-basic-2}
+
+This fragment was proposed for `.mcp.json`. Rewrite it so it can be committed, and say which values get a default.
+
+```json
+{ "mcpServers": { "reports": {
+    "command": "reports-server",
+    "args": ["--region", "eu-west", "--token=abc-not-real"],
+    "env": { "REPORTS_PASSWORD": "pw-not-real", "CACHE_DIR": "/tmp/reports" } } } }
+```
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+```json
+{ "mcpServers": { "reports": {
+    "command": "reports-server",
+    "args": ["--region", "${REPORTS_REGION:-eu-west}", "--token=${REPORTS_TOKEN}"],
+    "env": { "REPORTS_PASSWORD": "${REPORTS_PASSWORD}", "CACHE_DIR": "${REPORTS_CACHE:-./.cache/reports}" } } } }
+```
+
+- **No default** for the token and the password: a default would hide a missing credential.
+- **Defaults** for the region and the cache directory: harmless values that are right for most machines. The cache path becomes relative so that it works on a fresh clone.
+- Both literal credentials, now exposed in the draft, must be **treated as compromised** if the draft was ever committed or pasted somewhere shared: replace them with new ones.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Review a pull request {#ex-int-1}
+
+A pull request changes `.mcp.json` as follows: adds a `metrics` server with `"url": "https://metrics.example.org/mcp"` and `"headers": { "X-Auth": "${METRICS_TOKEN}" }`; changes the existing `issues` server's URL to a host the description does not explain; and adds `"env": { "DEBUG_KEY": "k-not-real" }` to `docs`. List the review comments, and say which can be automated.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+- **`metrics`:** fine on credentials. Ask who needs it (project scope is for shared tooling) and what its tools are; a new server is a new capability for everyone.
+- **`issues` URL:** the highest-risk change. A different host means the team's tracker traffic and token go somewhere else. Ask for an explanation and verify the host before approving.
+- **`DEBUG_KEY` literal:** a **secret-looking field with a literal value**. Ask to replace it with `${DEBUG_KEY}`; if the value was real, revoke it.
+- Because project servers load without a prompt in non-interactive runs, this review is the only gate.
+
+**Automatable:** the literal in a secret-looking field (the lint, in CI or pre-commit). **Not automatable:** whether the server is needed and whether the new host is the right one; those are judgements for a reviewer.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Predict discovery {#ex-int-2}
+
+Using the fixtures of Example 3, with the environment that has `ISSUES_TOKEN` but no `DOCS_API_KEY`, list the tools the agent discovers, then the tools allowed by `["mcp__issues__get_issue", "mcp__scratch-db__*"]`. Then say what changes if `DOCS_API_KEY` is set.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Discovered (the `docs` server is unavailable): `mcp__deploys__deploy_status`, `mcp__issues__search_issues`, `mcp__issues__get_issue`, `mcp__issues__list_issue_ids`, `mcp__scratch-db__query`.
+
+Allowed by the patterns: `mcp__issues__get_issue` and `mcp__scratch-db__query`. The pattern with `*` covers the whole scratch server; the exact name covers one tracker tool and leaves the other two tracker tools out.
+
+With `DOCS_API_KEY` set, `mcp__docs__find_page` joins the discovered list; the allowed set does not change, because the patterns do not name the `docs` server.
+
+Observation: allowing by server pattern is convenient, and it also allows tools added to that server later. Prefer exact names where a server's tool list may grow.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Rewrite a description {#ex-int-3}
+
+An MCP server for the deploy system exposes `deploy_status` with the description "Deploy status". Developers report that the agent reads the deploy configuration file instead of calling it. Rewrite the description, and say how you would check the rewrite helped.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+*Report the state of the most recent deploy of one service: result (succeeded, failed or running), start and finish time, and the failing step if any. Takes a service name. Use it for questions about what happened or is happening in a deploy; it reflects actual runs, not configuration. Do not use it to read deploy settings, which are in the repository's configuration files.*
+
+It states the data, the input, the output shape and the boundary with the file the agent was reading. To check: replay the same set of questions before and after, count which tool each run used, and include configuration questions to confirm the agent still reads files for them. If the agent now calls the tool for configuration questions, the boundary sentence is not working.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-3"}
+:::
+
+### Intermediate 4 — Source the servers {#ex-int-4}
+
+For each need, choose community or custom, and name one check.
+
+1. Read and comment on pull requests in a widely used code host.
+2. Enforce your company's rule that a change touching billing needs a named approver from a list kept in an internal system.
+3. Query a mainstream relational database for analysts.
+4. Search your company's public documentation site, for which you found no server.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+1. **Community**: a standard integration. Check: read its tools and the permissions it asks for before enabling it, and pass the token through `${VAR}`.
+2. **Custom**: the approver list and the rule are specific to the company. Check: keep the tool narrow (check one change, return the approver) and describe it precisely.
+3. **Community**, with a **read-only** configuration where it is offered. Check: that it can be limited to reads, since analysts do not need writes.
+4. **Custom, after a second search.** Standard-looking needs deserve a second look, but a docs site with no server is a small build. Check: record why nothing fit, and consider whether a resource catalogue (the site's page tree) serves better than a search tool.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-int-4"}
+:::
+
+### Advanced 1 — Design a catalogue {#ex-adv-1}
+
+A documentation server serves 400 pages in a tree of sections. Agents currently call `search_docs` repeatedly with guessed terms to find the right page, taking six to ten calls per question. Design a resource catalogue: what the listing contains, the URI scheme, what stays behind `resources/read`, how you handle size and freshness, and what you would measure. Say what your design makes worse.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+**Listing:** the **section tree**, not the pages: each section with a URI such as `docs://billing/` and a one-line purpose, and for each page under it a title only (or the page list read per section). A single flat listing of 400 pages with summaries would be too large.
+
+**URIs and templates:** `docs://{section}/{page}`, advertised through `resources/templates/list`, so that a page can be read directly once the agent has chosen it.
+
+**Behind `resources/read`:** the page content, with its last-modified date.
+
+**Size:** two levels. The top-level listing is the section tree (a few dozen lines); the page list for a section is read on demand. Keep `search_docs` for the questions the tree does not resolve.
+
+**Freshness:** put a generated-at time in the top-level listing and keep the tree cheap to rebuild; a stale tree sends the agent to a page that no longer exists, and a read of a missing URI should return a structured error with a hint to re-list.
+
+**Measure:** on a fixed set of questions, calls per answered question and the rate of wrong pages, before and after; and the context taken by the listing.
+
+**What gets worse:** the listing now costs context on every session that loads it, and it needs maintenance when the structure changes. If most questions are answered by one targeted search, the catalogue adds cost without removing calls.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.4" data-exercise="ex-adv-1"}
+:::
+
+## Integrative activity: a safe, discoverable MCP setup {#integrative}
+
+Build a small module, reusing the ideas of `config.py`, `discovery.py` and `resources.py`:
+
+1. Choose a **team scenario** (a tracker, a docs site and one personal experiment). Write a project file and a user file as dictionaries in a fixtures module; use `${VAR}` references only, and a fake environment with placeholder values.
+2. Write a **resolver** that merges the scopes, expands `${VAR}` and `${VAR:-default}` in the documented fields, reports a server with an unset variable as unavailable and reports shadowed names. **State which scope wins and that the order is documented, with no field merging; label your treatment of an unset variable as your own choice.**
+3. Write a **secret lint** that reports fields and shapes and never prints the value. Show it passes your file and fails a deliberately leaky one.
+4. List the **discovered tools** as `mcp__<server>__<tool>`, with an allow-pattern helper and a test that an empty list allows nothing.
+5. Write **two descriptions** for one MCP tool, a minimal and a detailed, and a scorer you label as an **illustrative assumption**. Show that the detailed one changes the preference for the tasks it targets and not for a source-code task.
+6. Give one mock server **tools and a resource catalogue** and count the calls for the same question both ways. Include a bad-URI structured error.
+7. Add a **community-or-custom helper** with three cases.
+8. Write offline tests. Write down which parts depend on the mock being a teaching model.
+
+**Competence self-assessment.** Tick each criterion only when your own implementation meets it:
+
+::: {data-cch="competence" data-unit="ts-2.4"}
+:::
+
+## Practice questions {#practice-questions}
+
+Ten original questions on TS 2.4 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-2.4"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.4"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.4" data-unit="ts-2.4"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 2.4 when you can, without notes:
+
+- choose project or user scope for a server and say who each file reaches;
+- write a shared `.mcp.json` with `${VAR}` and `${VAR:-default}`, knowing which values may have a default and which may not;
+- explain why a committed secret needs revoking and not just deleting, and name the controls that catch one;
+- predict which entry wins a name clash in your own tooling and avoid depending on it;
+- explain what is discovered at connection time, name tools as `mcp__<server>__<tool>`, and write an allow pattern;
+- state the exam answer on discovery and the documented tool-search deferral of discrepancy X-16;
+- rewrite a minimal MCP tool description so that it states data, input, output and a boundary with the built-in tool;
+- explain what a resource is, design a catalogue listing that is enough to choose and not enough to answer, and count the calls it saves;
+- choose between a community server and a custom one, and name the checks that go with each.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.4, p. 11 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-11-28 |
+| [Claude Code: MCP](https://code.claude.com/docs/en/mcp) | Official documentation | Scopes and files, `--scope`, `${VAR}` expansion, approval of project servers, `mcp__<server>__<tool>`, tool search, `@server:` resource mentions (X-16) | 2026-11-28 |
+| [MCP specification: Resources](https://modelcontextprotocol.io/specification/latest/server/resources) | Protocol specification (2026-07-28) | Resources, URIs, `resources/list`, `resources/read`, `resources/templates/list` | 2026-11-28 |
+| [Agent SDK: MCP](https://code.claude.com/docs/en/agent-sdk/mcp) | Official documentation | `mcp_servers`, `allowed_tools` with `mcp__server__*` | 2026-11-28 |
+| [TS 2.1 unit](../ts-2-1-tool-interfaces/index.qmd) | This hub | Descriptions and overlap | 2026-11-28 |
+| [TS 2.3 unit](../ts-2-3-tool-distribution/index.qmd) | This hub | Scoping tools by role | 2026-11-28 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope. The local scope and tool search are **docs-backed** and are labelled as a difference from the guide's wording. The scope order is documented; the unset-variable treatment, the lint rules and the preference scorer in the code are teaching choices or illustrative assumptions.
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="practice"}
+:::

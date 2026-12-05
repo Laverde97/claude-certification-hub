@@ -1,0 +1,173 @@
+---
+title: "1 · Cómo interceptan los hooks las llamadas a herramientas"
+subtitle: "TS 1.5 · Código que se ejecuta antes de que una herramienta se ejecute y después de que devuelva su resultado, fuera del control del modelo"
+description: "El modelo de hooks en el Agent SDK: registro, decisiones de PreToolUse, reescritura de resultados con PostToolUse, matchers y nombres de herramientas MCP, e ideas equivocadas frecuentes."
+body-classes: cch-unit
+---
+
+## El modelo de hooks {#hooks-model}
+
+Un **hook** es una función de devolución de llamada (callback) que tu aplicación registra para un evento del bucle del agente. Cuando el evento se dispara y el matcher (patrón de coincidencia) del hook corresponde a la herramienta, el SDK ejecuta tu código. Los hooks no consultan al modelo; el modelo ni los escribe ni los ve, solo ve sus efectos.
+
+Dos eventos importan para esta task statement:
+
+- **PreToolUse** se dispara después de que el modelo ha solicitado una llamada a herramienta y **antes de que la herramienta se ejecute**. El hook puede permitir, denegar, preguntar o diferir la llamada, o reescribir su entrada.
+- **PostToolUse** se dispara **después de que la herramienta se ha ejecutado** y **antes de que el resultado llegue al modelo**. El hook puede reemplazar lo que el modelo ve o agregar contexto.
+
+```{mermaid}
+%%| fig-cap: "El bucle con hooks. PreToolUse queda entre la solicitud del modelo y la ejecución; PostToolUse queda entre la ejecución y el siguiente turno del modelo."
+flowchart LR
+  M["Model: tool_use"] --> PRE{"PreToolUse hook"}
+  PRE -- "deny + reason" --> ERR["Tool result with the reason"]
+  PRE -- "allow, or no decision" --> EX["Tool executes"]
+  EX --> POST["PostToolUse hook"]
+  POST --> RES["tool_result the model sees"]
+  ERR --> RES
+  RES --> M
+```
+
+Es el mismo bucle del [TS 1.1](../ts-1-1-agentic-loops/index.qmd); los hooks agregan dos puntos de interceptación y no cambian sus condiciones de parada. La compuerta de prerrequisitos del [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates) era código en tu propio ejecutor de herramientas. Un hook PreToolUse es el mismo tipo de regla, expresada mediante el punto de extensión del SDK en lugar de dentro del ejecutor.
+
+::: {.callout-note}
+## El código de esta unidad es un modelo didáctico
+
+`hooks.py` es un pequeño modelo sin conexión cuyas **formas reflejan las del SDK**; no es el SDK. Los turnos del modelo están guionados, así que los ejemplos muestran estructura (qué puede cambiar un hook) y no dicen nada sobre la frecuencia con que un modelo real hace una solicitud determinada.
+:::
+
+El código ejecutable de los Ejemplos 1 a 4 está en [Implementación en Python](03-implementation.qmd).
+
+## Registrar hooks {#registration}
+
+En el SDK de Python, los hooks se pasan en las opciones del agente como un diccionario que va del nombre del evento a una lista de matchers. Cada `HookMatcher` empareja un `matcher` con los callbacks que se ejecutarán.
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+
+options = ClaudeAgentOptions(
+    hooks={
+        "PreToolUse": [HookMatcher(matcher="mcp__payments__process_refund", hooks=[block_large_refunds])],
+        "PostToolUse": [HookMatcher(matcher="^mcp__", hooks=[normalise_mcp_output])],
+    }
+)
+```
+
+En TypeScript el mismo registro es `options.hooks`, con literales de objeto `{ matcher, hooks }`. Un callback recibe los datos del evento, el identificador del uso de herramienta y un objeto de contexto: `(input_data, tool_use_id, context)` en Python y `(input, toolUseID, { signal })` en TypeScript. Devuelve un diccionario; uno vacío significa **sin decisión**, de modo que el procesamiento normal continúa.
+
+Tres propiedades de este diseño importan más adelante:
+
+1. **Por evento y por matcher.** Un hook solo se ejecuta para las herramientas a las que corresponde su matcher (véase [Matchers](#matchers)).
+2. **Varios hooks pueden coincidir con una misma llamada.** Sus decisiones se combinan y gana la más estricta: **deny > defer > ask > allow**. En el SDK los hooks que coinciden se ejecutan en paralelo; el modelo didáctico los ejecuta en orden y se detiene en el primer deny, una simplificación con el mismo ganador.
+3. **Los hooks son código ordinario.** Pueden tener errores, lanzar excepciones y ser lentos, por lo que [Modos de fallo](02-applications.qmd#failure-modes) forma parte de esta unidad.
+
+## PreToolUse: decidir antes de la ejecución {#pre-tool-use}
+
+Un callback de PreToolUse devuelve un `hookSpecificOutput` con el nombre del evento y, opcionalmente, una decisión.
+
+| Campo | Significado |
+|---|---|
+| `hookEventName` | `"PreToolUse"` |
+| `permissionDecision` | `"allow"`, `"deny"`, `"ask"` o `"defer"` |
+| `permissionDecisionReason` | Texto que explica la decisión; en `deny` **se muestra a Claude** |
+| `updatedInput` | Una nueva entrada para la herramienta; **reemplaza toda la entrada**, así que copia cada campo que quieras conservar |
+
+El patrón para el cumplimiento es **denegar con un motivo que nombre la alternativa**. Este es el hook del Ejemplo 2:
+
+```python
+import math
+
+def deny(reason):
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                   "permissionDecision": "deny", "permissionDecisionReason": reason}}
+
+def block_large_refunds(input_data, tool_use_id, context):
+    amount = input_data["tool_input"].get("amount")
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount) or amount <= 0:
+        return deny("Refund request has no valid positive amount; ask for the amount or escalate_to_human.")
+    if amount > 500:
+        return deny("Refunds above 500 need a human. Call escalate_to_human "
+                    "with customer, order, amount and reason.")
+    return {}   # no decision: the normal flow applies
+```
+
+La llamada denegada **nunca se ejecuta**. El modelo recibe el motivo en el resultado de la herramienta, así que puede seguir la redirección en lugar de reintentar a ciegas, un diseño de recuperación como el del resultado `is_error` del [TS 1.4](../ts-1-4-enforcement-handoffs/01-enforcement.qmd#prerequisite-gates). Un simple `"denied"` lo dejaría adivinando. El hook anterior **falla de forma cerrada**: un monto ausente, renombrado, no numérico o no positivo (incluidos booleanos, NaN e infinitos) se deniega con un motivo y nunca se trata como 0, que es lo que pide Avanzado 1.
+
+Un hook también puede reescribir la entrada con `updatedInput`, que **reemplaza toda la entrada**. Supón que la herramienta recibe `{"order_id": " A-1042 ", "amount": 180.0}` y el hook solo quiere recortar los espacios del identificador (se omiten los campos de decisión por brevedad):
+
+```python
+# Wrong: returns only the changed field; amount is dropped from the call
+{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                        "updatedInput": {"order_id": "A-1042"}}}
+
+# Right: copy the full input and change one field
+{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                        "updatedInput": {**input_data["tool_input"], "order_id": "A-1042"}}}
+```
+
+La primera versión envía `{"order_id": "A-1042"}` y la herramienta nunca recibe el monto; la segunda envía `{"order_id": "A-1042", "amount": 180.0}`.
+
+Devolver `{}` para las llamadas dentro del límite es importante: un hook que solo deniega debe callar en los demás casos, en lugar de aprobarlo todo y anular otras reglas.
+
+## PostToolUse: reescribir después de la ejecución {#post-tool-use}
+
+Un callback de PostToolUse recibe `tool_input` y `tool_response`. Puede devolver, en `hookSpecificOutput`:
+
+| Campo | Significado |
+|---|---|
+| `updatedToolOutput` | Reemplaza lo que el modelo ve; funciona con herramientas integradas y MCP (el antiguo `updatedMCPToolOutput` es solo para MCP) |
+| `additionalContext` | Texto que se agrega a la salida que ve el modelo |
+
+Dos hechos definen este hook:
+
+- **La herramienta ya se ejecutó.** Un hook PostToolUse no puede impedir un efecto secundario; solo da forma a lo que el modelo aprende sobre él. Todo lo que deba detenerse corresponde a PreToolUse.
+- **La herramienta no cambia.** Solo cambia la vista del modelo. La respuesta original sigue existiendo, y tus registros pueden conservarla.
+
+El uso principal es la **normalización**. Cuando dos servidores MCP describen el mismo pedido con convenciones distintas, un solo hook PostToolUse le da al modelo una única forma, de modo que nunca tiene que decidir si `3` significa enviado o si `1774003200` está en segundos o en milisegundos. [Normalización](02-applications.qmd#normalisation) la construye.
+
+## Matchers y nombres de herramientas MCP {#matchers}
+
+El `matcher` (patrón de coincidencia) es una cadena que se compara con el nombre de la herramienta.
+
+- Un **nombre exacto** coincide con esa herramienta: `"mcp__payments__process_refund"`.
+- Una **lista** separada por `|` o `,` coincide con cualquiera de sus nombres.
+- **`"*"`, una cadena vacía o un matcher omitido coinciden con todas las herramientas.**
+- **Todo lo demás es una expresión regular sin anclar.** La regla: un matcher formado solo por letras, dígitos, `_`, `-`, espacios, `,` y `|` es un nombre exacto (o una lista de nombres exactos); cualquier otro carácter lo convierte en una expresión regular. Así, `"^mcp__"` coincide con todas las herramientas MCP; `"process_refund"` coincide solo con una herramienta llamada exactamente `process_refund`, no con `mcp__payments__process_refund`; y `"process_refund$"` (termina en) o `".*refund"` (contiene) son expresiones regulares.
+
+Las herramientas MCP se nombran `mcp__<server>__<action>`, así que la herramienta de reembolsos de un servidor llamado `payments` es `mcp__payments__process_refund` (la integración con MCP se enseña en los TS 2.x).
+
+::: {.callout-warning}
+## Un matcher no es un prefijo
+
+`"mcp__payments"` contiene solo letras, dígitos y guiones bajos, así que se interpreta como un **nombre exacto**, y ninguna herramienta se llama así. El hook nunca se dispara y nada lo informa. Para cubrir todas las herramientas del servidor escribe la expresión regular `"^mcp__payments__"`. El Ejemplo 4 ejecuta este caso.
+:::
+
+## Ideas equivocadas frecuentes {#misconceptions}
+
+- **«Un hook PostToolUse puede detener una llamada dañina.»** Se ejecuta cuando la herramienta ya corrió. Usa PreToolUse para prevenir.
+- **"`updatedInput` agrega un campo."** Reemplaza toda la entrada; un hook que devuelve solo el campo que cambió pierde el resto.
+- **«Un matcher con el nombre de un servidor cubre el servidor.»** Los nombres simples son exactos. Usa una expresión regular para los prefijos.
+- **«El modelo ve mi hook.»** Ve los efectos: el motivo de denegación en el resultado de la herramienta, un resultado reescrito como el resultado normal.
+- **"Un hook que devuelve `{}` bloquea la llamada."** `{}` significa sin decisión; la llamada continúa a menos que otra regla decida lo contrario.
+- **"Los hooks y `tool_result` son lo mismo."** Un `tool_result` es el mensaje que se envía al modelo; un hook PostToolUse es el código que decide qué contiene.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. ¿Qué hook puede impedir un reembolso y cuál solo puede cambiar lo que el modelo lee sobre él?
+
+PreToolUse puede impedirlo, porque se ejecuta antes de la ejecución y una denegación significa que la herramienta nunca se ejecuta. PostToolUse se ejecuta cuando el reembolso ya ocurrió y solo puede cambiar lo que el modelo ve.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un hook se registra con el matcher `"mcp__orders"`. ¿Se ejecuta para `mcp__orders__get_order`?
+
+No. Una cadena simple es un nombre exacto, así que solo coincide con una herramienta llamada `mcp__orders`. Usa `"^mcp__orders__"` para coincidir con las herramientas del servidor.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Por qué debería una denegación llevar un motivo?
+
+Al denegar, el motivo se muestra a Claude. Un motivo que nombra la alternativa ("llama a `escalate_to_human` con ...") permite que el modelo se recupere; una negativa a secas no.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="hooks"}
+:::

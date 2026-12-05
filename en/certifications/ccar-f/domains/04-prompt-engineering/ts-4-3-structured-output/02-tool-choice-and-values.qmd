@@ -1,0 +1,102 @@
+---
+title: "2 · Tool choice and values"
+subtitle: "TS 4.3 · auto, any and forced selection, multiple schemas, normalisation, anti-patterns and diagnosis"
+description: "What tool_choice auto, any and forced selection guarantee on the same twelve documents, when several extraction schemas exist and the document type is unknown, when forcing one tool is right, how normalisation rules stop inconsistent source values, and the anti-patterns and failure symptoms of a structured-output pipeline."
+body-classes: cch-unit
+---
+
+## The three settings {#tool-choice}
+
+`tool_choice` decides how much freedom the model has to answer in text.
+
+| Setting | What it guarantees | What it leaves open |
+|---|---|---|
+| `"auto"` | nothing | the model may return a text answer instead of calling a tool |
+| `"any"` | a tool call | which tool it calls |
+| `{"type": "tool", "name": "extract_metadata"}` | that this named tool is called | whether the document actually fits that tool |
+
+Example 2 runs the same twelve documents (six invoices, four receipts, two notes) under all three settings.
+
+{{< include /_generated/outputs/ccar_f/ts_4_3/ex2_choice.md >}}
+
+Read the columns together. `auto` returns three text answers, so nine of twelve documents produce a tool call; of those nine, eight choose the right tool. `any` produces twelve tool calls and ten right tools: it guarantees structure, not judgement. The forced invoice tool produces twelve calls and six right tools, because every receipt and note is forced into a contract that does not fit. The point of the table is that a guarantee about **calling** is not a guarantee about **choosing**: forcing fixes the name in advance, so it is right only for the documents that the name fits.
+
+## Guide wording and current documentation {#current-docs}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** `any` guarantees a tool call and a forced selection guarantees the named tool. Answer that way.
+
+**In the current documentation** (consulted 2026-12-04; discrepancy X-08), `any` and forced selection return **HTTP 400 on Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1**, and they return an error with manual extended thinking on any model. `auto` and `none` work on all of them. Adaptive thinking does not block a forced choice on models that accept it, but a forced call skips thinking. Check your model before relying on either setting. Also, neither setting by itself makes the arguments conform to the schema: that needs `strict: true` on the tool (X-21, on the [previous page](01-schema-contracts.qmd#current-docs)).
+:::
+
+## When a tool call must happen {#any}
+
+Use `any` when the pipeline cannot accept text and several extraction schemas exist. The document type may be unknown, so the model must choose among them; `any` removes the "here is a summary instead" failure and leaves the choice to the model. Two things follow:
+
+- **Validate the choice.** `any` does not promise the right schema. Keep the document-type check and route mismatches to review, as Example 2's ten-of-twelve result shows.
+- **Describe the tools so the choice can be made.** A tool name and description that say what the tool is for do more for the choice than a longer prompt. If two tools are indistinguishable, `any` still picks one, and nothing in the request says which was right.
+
+`any` is also the setting for an extraction job with one schema: it guarantees a call and there is nothing to choose. The guide's distinction still matters, because the failure mode is different: with one tool, `any` removes text answers; with several, it removes text answers but adds a choice.
+
+## When one tool must run {#forced}
+
+Force a named tool when the order is part of the contract. The guide's example is metadata extraction before enrichment: force `extract_metadata` so that the metadata exists before a later step reads it, then run the enrichment in follow-up turns with the choice changed. Forcing fixes **which** tool is called, which is what a pipeline stage needs; it does not make the values deterministic or correct.
+
+Forcing is wrong when the document type is not known in advance. In Example 2, forcing the invoice tool on a mixed corpus is schema-valid twelve times and right six times: the receipt forced into the invoice contract does not fail loudly, it produces a well-formed wrong answer. The lesson is to force only when the tool is known to fit every document that reaches that stage, and to use `any` plus validation otherwise.
+
+::: {.callout-note}
+## A forced call is a routing decision
+
+Forcing a tool is not a stronger version of `any`; it is a claim that this document belongs to this schema. If the claim is false, the schema cannot save you, because the wrong contract is still a valid contract. Make the claim in code only where it is true.
+:::
+
+## Normalising the values {#normalise}
+
+A strict schema fixes the shape and says nothing about the spelling of a date, an amount or a currency. In Example 4 twelve dates arrive in four formats: ISO, `4 March 2026`, `03/04/2026` and `2026/03/11`. Only three of the twelve are already ISO. A rule that names the accepted input formats and the wanted output format turns all twelve into ISO. The example applies the rule as code, a stand-in for the instruction in the prompt, and reads `03/04/2026` as day first (3 April): that reading is a decision the rule has to state. The schema accepts a string either way; the prompt is what makes the string mean the same thing.
+
+Normalisation belongs in the prompt **next to** the schema, not instead of it. Say which input forms occur, how to interpret an ambiguous form, and what the output must look like. Then add a semantic check that parses the result, because a normalisation rule is a convention and conventions drift. The same pattern applies to amounts (`$1,234.50` against `1234.50`), currencies (a code, not a symbol) and identifiers (trimmed, upper-case, no spaces).
+
+## Anti-patterns {#anti-patterns}
+
+| Anti-pattern | What goes wrong | Fix |
+|---|---|---|
+| "Return JSON" with no schema | Four syntax failures in twelve documents, and no field-level check | Define a tool with a JSON schema and read `tool_use.input` |
+| Everything required | Absent values become plausible inventions (18 of 18) | Mark genuinely absent fields optional and nullable |
+| Fixed enum for a growing category | New values are forced into a wrong known member (3 of 3) | Add `other` plus a detail string, or `unclear` |
+| `auto` in an automated pipeline | The model answers in prose and the parser receives nothing | Use `any`, or force the named tool |
+| Forcing a tool for an unknown document type | Schema-valid output with the wrong contract (6 of 12 right) | Use `any` and validate the choice |
+| Treating schema validity as correctness | Three semantic errors pass a 100 % schema-valid report | Add a second pass that sums, parses and cross-checks |
+
+## Diagnosis {#diagnose}
+
+| Symptom | Likely cause | First check |
+|---|---|---|
+| The parser throws on some runs | free-text JSON, not a tool call | Is the response a `tool_use` block or text? |
+| The model answers with a summary | `auto` let it choose text | Switch to `any` or force a tool |
+| A field is null although the document states the value | recall failure | Check the field description and the normalisation rule |
+| A value is present but formatted inconsistently | no normalisation rule | Add a rule and a parse check |
+| A required field is invented | the field is required but absent from the source | Make it nullable or derive it explicitly |
+| A new category becomes an old one | fixed enum with no escape hatch | Add `other` plus detail |
+| The totals do not match the line items | schema only checked the shape | Add a semantic sum check |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A nightly job extracts invoices and receipts from an inbox. The document type is in the subject line, but the subject is sometimes missing. Which `tool_choice` do you use, and what do you check afterwards?
+Use `any` with both schemas, so a missing subject still produces a tool call. Then validate the chosen tool against the document and route a mismatch to review; `any` guarantees a call, not the right one. If the subject is present, force the matching tool for that document instead.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A pipeline forces `extract_metadata`, whose schema requires `author`, on every document before enrichment. Unsigned scanned forms start to arrive. What happens, and what do you change?
+The forced call still asks for an author, so the field is likely to be filled with an invention that is schema-valid and wrong. Forcing is not the fault: the order is still right. The required field is. Make `author` optional and nullable, and let enrichment handle its absence.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Amounts are declared as numbers. Some documents write `1.250,50` and others `1,250.50`, and a few extracted totals are a thousand times too small. Where do you fix it?
+In the prompt, with a normalisation rule that says which character separates decimals for each kind of source and that the output has no thousands separator. Then compare the total with the sum of the line items: the schema accepts either number, so only a rule and a check can tell them apart. A document misread throughout still sums correctly, so also check against an independent value, such as a declared locale or a plausible range.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.3" data-section="choice"}
+:::

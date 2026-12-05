@@ -1,0 +1,125 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 1.2 · A hub-and-spoke runtime and five examples, all runnable offline"
+description: "Python implementation of coordinator-subagent orchestration with mock clients: hub-and-spoke delegation, dynamic selection, iterative refinement, structured errors and observability, and anti-patterns versus the correct design."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; mock mode uses only the standard library |
+| Builds on | `ccar_f.ts_1_1.mock_client` (the contract-enforcing mock from TS 1.1) |
+| Data | Synthetic research corpus with fictional sources S1–S5 (`ts_1_2/data/corpus.json`) |
+| Tests | `uv run pytest tests/unit/test_ts12_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_2.ex1_hub_and_spoke
+```
+
+Every model decision is scripted (mock), while the orchestration code around it is real. The expected outputs below come from actual runs during the build.
+
+::: {.callout-note}
+## Mapping to the Claude Agent SDK
+
+The runtime re-creates the pattern with the Messages-API loop so each step is visible. In the Claude Agent SDK, subagents are declared as agent definitions (description, prompt, tools) and spawned through the **Agent** tool. The exam guide calls it the **Task** tool (renamed in Claude Code 2.1.63; see X-01). The concepts are the same: isolated context, explicit task content, and results returned to the coordinator.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: orchestration.py (the runtime)
+
+{{< include /_generated/code/ccar_f/ts_1_2/orchestration.md >}}
+:::
+
+## Example 1 — hub-and-spoke delegation {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex1_hub_and_spoke.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex1_hub_and_spoke.md >}}
+
+**What to notice:**
+
+- One coordinator response contains four `delegate_*` calls, one per distinct subtopic.
+- Each search subagent's first request contains one message, its task; the tests check this on the requests the mock records. Its whole context ends at 4 messages (task, tool call, result, answer).
+- The synthesis task is built from the `tool_result`s the coordinator **received** (aggregation through the hub), and it carries the findings **inside the task**, as structured data with source ids. A test shows that a hub that drops the results makes the synthesis report missing findings.
+
+## Example 2 — dynamic selection {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex2_dynamic_selection.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex2_dynamic_selection.md >}}
+
+For the narrow question, dynamic selection uses **1** subagent run instead of 5. For the broad question both strategies need the full set, because selection follows the query and does not minimise for its own sake.
+
+## Example 3 — iterative refinement {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex3_iterative_refinement.md >}}
+
+::: {.callout-tip}
+## Predict before you read on
+
+How many synthesis runs will there be, and how many gaps will each one report?
+:::
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex3_iterative_refinement.md >}}
+
+## Example 4 — structured errors and observability {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex4_errors_observability.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex4_errors_observability.md >}}
+
+The failed farm-labour search comes back to the coordinator as an `is_error` result carrying `failure`, `attempted`, `partial_results` and `suggestion` (`partial_results` is empty here, because the simulated timeout happens before any result). The run continues, and the answer states the gap. The trace shows exactly which agent failed and why.
+
+## Example 5 — anti-patterns vs the correct design {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_1_2/ex5_antipatterns.md >}}
+
+::: {.callout-tip}
+## Predict before you read on
+
+Design A has no failing subagent. How can it still be wrong? What will design B's synthesis report?
+:::
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_2/ex5_antipatterns.md >}}
+
+| Design | What went wrong | Correct practice |
+|---|---|---|
+| A — narrow decomposition | Every subagent succeeded, but only crops was searched: 3 synthesis gaps | Decompose to cover the whole scope, then check the plan's breadth |
+| B — assumed inheritance | "Synthesise the findings above": the synthesis subagent cannot see the coordinator's history and reports it has no findings | Put the findings in the task as structured data |
+| C — correct | 4 distinct subtopics, findings passed explicitly, 0 gaps | — |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In `Subagent.run`, which line enforces context isolation?
+
+`messages = [{"role": "user", "content": task}]`. Every run starts from a list containing only the task. Nothing from the coordinator's conversation is copied in.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why does `Coordinator._delegate` catch `SubagentError` instead of letting it propagate?
+
+So that a failure becomes structured information the coordinator's model can reason about (an `is_error` result with failure, attempt and partial results), instead of crashing the whole run or being hidden.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. What would you need to change to run the four searches concurrently?
+
+Execute the `tool_use` blocks of one coordinator response in a thread pool, as TS 1.1 Example 4 does for tools. Keep the results in call order and return them in one user message. TS 1.3 develops parallel subagent spawning.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="implementation"}
+:::

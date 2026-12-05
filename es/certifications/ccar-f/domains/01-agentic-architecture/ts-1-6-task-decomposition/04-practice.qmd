@@ -1,0 +1,169 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 1.6 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, flashcards, glosario, lista de comprobación de dominio y referencias del TS 1.6."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — ¿Encadenar o adaptar? {#ex-basic-1}
+
+Clasifica cada flujo de trabajo como cadena de prompts o plan adaptativo, con una razón de una línea:
+
+1. Revisar un pull request en cuanto a seguridad, estilo y cobertura de pruebas.
+2. Averiguar por qué un trabajo nocturno falla solo algunos días.
+3. Generar una nota de versión semanal con las secciones Funcionalidades, Correcciones y Problemas conocidos.
+4. Reducir la inestabilidad de un conjunto de pruebas desconocido.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Cadena.** Los tres aspectos se conocen y son independientes de lo que encuentre cualquiera de ellos.
+2. **Adaptativo.** Cada hallazgo (una línea de registro, un tiempo, una dependencia) decide dónde mirar a continuación.
+3. **Cadena.** Las secciones son fijas, así que los pasos también lo son.
+4. **Adaptativo.** Las causas de la inestabilidad se desconocen hasta que se ejecutan y examinan las pruebas, y cada causa sugiere el siguiente paso.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.6" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Diseñar una cadena de revisión {#ex-basic-2}
+
+Diseña una cadena que revise un cambio en cuanto a seguridad, rendimiento y documentación. Los análisis son independientes: seguridad y rendimiento no reciben los hallazgos del otro. Agrega un paso final que combine los resultados en un solo informe. Para cada paso indica la entrada, la salida y una compuerta.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+| Paso | Entrada | Salida | Compuerta |
+|---|---|---|---|
+| 1. Seguridad | El diff y la lista de comprobación de seguridad | `[{"file", "line", "issue", "severity"}]` | Se interpreta como JSON; cada `file` está en el diff |
+| 2. Rendimiento | El diff y la lista de comprobación de rendimiento (no los hallazgos del paso 1) | La misma estructura de problemas | Se interpreta como JSON; cada `file` está en el diff |
+| 3. Documentación | El diff y la lista de comprobación de documentación | Una lista de carencias de documentación | Se interpreta sin errores; cada carencia nombra un archivo del diff |
+| 4. Combinar e informar | Las tres salidas | Un informe agrupado por aspecto, sin duplicados entre aspectos | Completitud: cada problema de los pasos 1 a 3 está en el informe o marcado como duplicado de uno que sí está |
+
+Los análisis no ven los hallazgos de los demás, así que cada prompt sigue siendo acotado y los tres pueden probarse por separado. La deduplicación corresponde al paso final, porque solo ahí están disponibles todos los resultados. La compuerta comprueba la completitud, no la deduplicación: confirma que no se perdió nada, y el paso de combinación decide qué cuenta como duplicado.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.6" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Dividir la revisión de un pull request de 40 archivos {#ex-int-1}
+
+Un pull request modifica 40 archivos. Diseña las pasadas por archivo y la pasada de integración, indica qué recibe la pasada de integración y explica cómo paralelizar. Indica un defecto que cada pasada no puede encontrar y por qué.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+- **Pasadas por archivo:** 40 pasadas, cada una con un archivo (y el fragmento del diff) y la misma lista de comprobación local. Cada una devuelve problemas estructurados, un breve resumen y un listado de interfaces (exportaciones e importaciones con su aridad; sin código y sin problemas).
+- **Pasada de integración:** una sola pasada que recibe **solo** los 40 listados de interfaces (firmas de llamadas, contratos de datos, claves de configuración compartidas), no los archivos completos, los problemas ni los resúmenes; los resúmenes van al informe final. Comprueba que cada importación coincide con una exportación, que las formas de los datos concuerdan y que la configuración es coherente.
+- **Paralelización:** las 40 pasadas por archivo son independientes, así que se ejecutan de forma concurrente ([TS 1.3](../ts-1-3-subagent-invocation/03-parallel-and-forks.qmd#parallel-spawning)). La pasada de integración espera a todas. Una pasada por archivo fallida debe informarse y reintentarse, no omitirse en silencio; de lo contrario, la pasada de integración se ejecutaría con una entrada incompleta.
+- **Qué no puede encontrar cada pasada:** una pasada por archivo no puede encontrar una llamada que no concuerda con una definición en otro archivo, porque nunca ve ambas. La pasada de integración no puede encontrar un error de lógica dentro del cuerpo de una función, porque solo ve listados de interfaces.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.6" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Planificar pruebas para un código heredado {#ex-int-2}
+
+Planifica las pruebas de este código base e indica cómo cambia el plan si probar `billing` revela un módulo sin pruebas `flags`. El impacto es `(churn / 10 + incidents * 2) * (1 - coverage)`.
+
+| module | churn | incidents | coverage | depends_on |
+|---|---|---|---|---|
+| billing | 40 | 5 | 0.10 | tax |
+| tax | 8 | 1 | 0.00 | — |
+| search | 25 | 1 | 0.50 | — |
+| export | 10 | 0 | 0.20 | — |
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Puntuaciones de impacto: billing = (4 + 10) × 0,9 = 12,6; tax = (0,8 + 2) × 1 = 2,8; search = (2,5 + 2) × 0,5 = 2,25; export = 1 × 0,8 = 0,8.
+
+El orden por impacto es billing, tax, search, export. `billing` depende de `tax`, así que el plan coloca `tax` primero: **tax, billing, search, export**.
+
+Si probar `billing` revela `flags`, agrégalo al mapa, puntúalo y replanifica: `flags` va **antes** de `billing` porque ahora billing depende de él, y el registro anota el motivo. Las pruebas ya terminadas (`tax`) siguen hechas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.6" data-exercise="ex-int-2"}
+:::
+
+### Avanzado 1 — Diagnosticar el patrón equivocado {#ex-adv-1}
+
+Dos trazas:
+
+**(a)** Una cadena fija de tres pasos investiga un incidente: recopilar los registros de errores, resumirlos y redactar un informe. Los registros mencionan reiteradamente el componente `scheduler`, pero el informe nunca lo examina.
+
+**(b)** Un planificador adaptativo construye el informe semanal de cumplimiento. Cada semana produce secciones distintas y los auditores no pueden comparar los informes.
+
+Diagnostica y corrige ambos casos.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**(a)** Patrón equivocado: una cadena fija en una investigación abierta. Los pasos no pueden seguir la evidencia hasta `scheduler`. Corrección: hacer adaptativa la investigación. Tras el resumen, un paso de planificación propone la siguiente subtarea a partir de los hallazgos (examinar `scheduler`), con un presupuesto de pasos y un registro de cada decisión. Mantén fijo el paso final del informe.
+
+**(b)** Patrón equivocado: un planificador adaptativo en una tarea predecible. Las secciones son obligatorias y se conocen, así que el plan agrega variabilidad y ningún valor. Corrección: una cadena de prompts con secciones fijas, un paso por sección y una compuerta que compruebe que están todas las secciones requeridas. Si una parte realmente necesita investigación, haz adaptativo solo ese paso (híbrido).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-1.6" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: flujos de revisión y de planificación de pruebas {#integrative}
+
+Construye dos flujos de trabajo sobre el código base sintético, reutilizando `decomposition.py`:
+
+1. Un **flujo de revisión**: una cadena de prompts con pasadas por archivo y una pasada de integración independiente, con entradas y salidas de cada paso definidas y una compuerta entre pasos.
+2. Un **flujo adaptativo de planificación de pruebas**: mapear, ordenar por impacto, ordenar por dependencias y replanificar cuando aparece un descubrimiento.
+
+Escribe pruebas sin conexión que muestren un problema local encontrado por una pasada por archivo, un problema de interfaz encontrado solo por la pasada de integración y un plan que cambia cuando se descubre una dependencia. Anota qué patrón usa cada flujo de trabajo y por qué.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-1.6"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 1.6 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para practicar con la redacción del examen.
+
+::: {data-cch="practice-set" data-ts="ts-1.6"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-1.6"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-1.6" data-unit="ts-1.6"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Dominas el TS 1.6 cuando puedes, sin consultar apuntes:
+
+- enunciar el criterio que separa una cadena fija de la descomposición adaptativa y aplicarlo a un flujo de trabajo nuevo;
+- diseñar una cadena de prompts con la entrada, la salida y la compuerta de cada paso;
+- dividir una revisión grande en pasadas por archivo y una pasada de integración, e indicar qué puede y qué no puede encontrar cada una;
+- explicar qué recibe la pasada de integración y por qué;
+- planificar una tarea abierta mapeando, ordenando por impacto, ordenando por dependencia y replanificando ante un descubrimiento;
+- diagnosticar un fallo causado por el patrón equivocado a partir de una traza, y diseñar una corrección híbrida;
+- explicar que el presupuesto de atención de los ejemplos es un supuesto, no una medición.
+
+## Referencias {#references}
+
+| Fuente | Tipo | Qué respalda | Consulta |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 1.6, p. 8 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3 | 2026-11-25 |
+| [Chain complex prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/chain-prompts) | Documentación oficial | Referencia general sobre el encadenamiento de prompts | 2026-11-25 |
+| Unidades [TS 1.1](../ts-1-1-agentic-loops/index.qmd), [TS 1.2](../ts-1-2-coordinator-subagent/index.qmd) y [TS 1.3](../ts-1-3-subagent-invocation/index.qmd) | Este hub | Bucles y flujos de trabajo, descomposición en sistemas multiagente, creación en paralelo | 2026-11-25 |
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance.
+
+::: {data-cch="section-status" data-unit="ts-1.6" data-section="practice"}
+:::

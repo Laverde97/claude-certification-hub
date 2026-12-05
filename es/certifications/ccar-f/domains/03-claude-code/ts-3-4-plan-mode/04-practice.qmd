@@ -1,0 +1,188 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 3.4 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, doce preguntas de práctica originales, tarjetas, glosario, lista de dominio y referencias del TS 3.4."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Términos que se usan a continuación: el *plan mode* o modo de planificación es el modo de permisos en el que Claude explora y escribe un plan sin editar el código fuente, la *direct execution* o ejecución directa es hacer el cambio sin un paso de planificación, y el *Explore subagent* o subagente Explore es el subagente integrado de solo lectura que devuelve un resumen.
+
+### Básico 1 — Clasificar las peticiones {#ex-basic-1}
+
+Elige modo de planificación o ejecución directa para cada petición, y da la razón en una frase.
+
+1. «Corrige la división por cero en `report.py`; el *stack trace* (traza de pila de una excepción) termina en la línea 52».
+2. «Sustituye la biblioteca de cliente HTTP en 52 archivos; hay dos bibliotecas candidatas».
+3. «Agrega una comprobación de longitud máxima a un campo de formulario».
+4. «Decide entre eventos enviados por el servidor y sondeo para las notificaciones; cambiarían cinco archivos».
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Ejecución directa.** Un archivo, una causa y un lugar conocidos, una corrección clara.
+2. **Modo de planificación.** Muchos archivos y dos diseños candidatos: las primeras ediciones comprometerían una elección que nadie ha comparado.
+3. **Ejecución directa.** Una comprobación en un lugar: el ejemplo mismo de la guía de un cambio simple.
+4. **Modo de planificación.** Dos enfoques con necesidades de infraestructura distintas, una decisión de arquitectura. La cuenta de cinco archivos no es el criterio.
+
+Las pruebas de la unidad construyen cada petición con las señales anteriores y afirman la recomendación del clasificador. El umbral del puntuador es una decisión didáctica; las razones son las de la guía.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Qué puede hacer Claude en modo de planificación? {#ex-basic-2}
+
+Antes de aprobar el plan, di cuáles de estas acciones están permitidas: (a) leer un archivo fuente; (b) ejecutar `grep -rn "old_logger"` sobre el repositorio (una búsqueda de solo lectura); (c) editar un archivo fuente; (d) escribir el plan.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a), (b) y (d) están permitidas; (c) no. El modo de planificación lee, ejecuta comandos de *shell* (intérprete de comandos) para explorar y escribe un plan, y no edita el código fuente hasta que se apruebe el plan (D-24). La «exploración segura» de la guía significa que nada del código fuente cambia, no que no se ejecute ningún comando. Los comandos de *shell* se siguen comprobando: un clasificador los revisa cuando el modo automático está disponible y, si no, los comandos fuera del conjunto integrado de solo lectura piden aprobación (X-19, D-24). Un `grep` de solo lectura es el caso fácil.
+
+Las pruebas de la unidad pasan estas cuatro acciones por el sustituto de la sesión de modo de planificación.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — ¿Compensa el plan su sobrecosto? {#ex-int-1}
+
+Usa el modelo de costo del Ejemplo 2 para una migración de 30 archivos con dos diseños. (a) ¿Cuánto cuesta la ejecución directa si la probabilidad de un primer enfoque equivocado es 0,5? (b) ¿Cuánto cuesta planificar y ejecutar? (c) ¿Cuál es la probabilidad de equilibrio? (d) ¿Qué pasa con 0,7 y qué concluyes sobre la decisión?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Un enfoque equivocado se detecta tras 10 archivos (la tercera parte de 30), así que un primer enfoque equivocado desperdicia 10 y revierte 10.
+
+- (a) Directa: 30 + 0,5 × 2 × 10 = **40**.
+- (b) Plan: 30 + 4 unidades de revisión + 0,2 × 30 de lectura = **40**.
+- (c) Equilibrio: (4 + 6) ÷ 20 = **0,5**.
+- (d) Con 0,7, la directa cuesta 30 + 0,7 × 20 = **44**, frente a 40 del plan, así que planificar gana.
+
+Con 0,5 los dos costos son iguales, de modo que el modelo por sí solo no decide. La decisión depende de la probabilidad, que juzgas a partir de las señales: dos diseños y ninguna comparación la empujan por encima de 0,5, un patrón bien conocido la baja. Las pruebas de la unidad afirman estas cuatro cifras. Todos los números son decisiones didácticas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — ¿Alcanzará el contexto? {#ex-int-2}
+
+Una tarea tiene 6.000 tokens de contexto inicial, 60.000 de descubrimiento, 10.000 de diseño y 25.000 de implementación, en una ventana de 100.000 tokens. Un buen resumen de Explore cuesta 2.500 tokens y su *prompt* (texto de instrucciones que se da al modelo) de delegación 500. ¿Cabe la tarea cuando el descubrimiento se hace en línea? ¿Y cuando se delega? ¿Dónde se detiene la ejecución en línea?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+En línea: 6.000 + 60.000 = 66.000 tras el descubrimiento; 76.000 tras el diseño; 101.000 tras la implementación, que supera 100.000. **Se detiene en la implementación**, pasándose de la ventana por solo 1.000 tokens. Delegado: 6.000 + 3.000 = 9.000; 19.000 tras el diseño; **44.000** tras la implementación. Cabe con 56.000 de margen.
+
+Fíjate en lo pequeño del exceso: un descubrimiento algo más corto habría dejado terminar la ejecución en línea, y por eso el síntoma es difícil de anticipar. Las pruebas de la unidad ejecutan el simulador con estas fases. La ventana y los tamaños son decisiones didácticas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Diseñar el flujo de trabajo {#ex-int-3}
+
+Para cada tarea, di cuáles de Explore, el modo de planificación y la ejecución directa usarías, en qué orden y por qué.
+
+1. Sustituir un SDK obsoleto en 80 archivos; hay dos diseños de sustitución posibles.
+2. Corregir una referencia nula con un *stack trace* que nombra la función.
+3. La compilación nocturna se volvió lenta y nadie sabe qué módulo es el responsable.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Explore, luego modo de planificación, luego ejecución directa de pasos pequeños.** Explore mapea los 80 archivos y devuelve un resumen; el modo de planificación compara los dos diseños y divide el trabajo; cada paso es entonces un cambio pequeño y bien delimitado.
+2. **Ejecución directa.** El lugar y la causa se conocen. El *stack trace* fija el «dónde».
+3. **Primero Explore.** El problema es de descubrimiento, con una ubicación desconocida y una salida voluminosa. Lo que encuentre decide el resto: si un módulo es el culpable y la corrección es clara, ejecución directa; si la corrección es una decisión de diseño con varias opciones, modo de planificación.
+
+Las pruebas de la unidad clasifican las peticiones 1 y 2 con las señales anteriores (80 archivos y dos enfoques: modo de planificación; un archivo con un *trace*: ejecución directa).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Reparar los hábitos de un equipo {#ex-adv-1}
+
+Un equipo informa de cinco síntomas: (1) todo tiquete, incluso la corrección de una errata, empieza en modo de planificación; (2) en las migraciones empiezan a editar y, unos veinte archivos después, cambian de enfoque y revierten; (3) el descubrimiento se ejecuta en la conversación principal y el contexto está casi lleno cuando empieza la implementación; (4) el plan hecho a partir de un resumen de Explore propone editar archivos que `CLAUDE.md` prohíbe; (5) una política dice «usa el modo de planificación cuando cambien más de diez archivos». Da el diagnóstico, el orden de los arreglos y cómo verificas.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnósticos.** (1) El modo de planificación como costumbre: agrega un paso donde no queda nada por descubrir. (2) Ejecución directa en una tarea con varios enfoques: el retrabajo contra el que advierte la guía. (3) Contexto saturado por el descubrimiento en línea. (4) Explore empieza sin `CLAUDE.md` y no se le indicó la restricción. (5) Un umbral que la documentación no da: falla en ambos sentidos.
+
+**Orden.** Empieza por el **(2)**, que es el más costoso: planifica las migraciones y divide el trabajo en pasos de pocos archivos. Luego el **(3)**, que causa los fallos tardíos: delega el descubrimiento en Explore y planifica desde su resumen. Luego el **(4)**: pon las restricciones en el *prompt* de delegación y comprueba cada plan contra las reglas escritas. Luego el **(5)**: reemplaza el número por los criterios y sus preguntas. Al final el **(1)**: usa la ejecución directa para los cambios cuya causa, lugar y corrección se conocen.
+
+**Verificación.** Las migraciones tienen un plan aprobado antes de la primera edición; el contexto principal tras el descubrimiento es pequeño; el plan no toca los archivos prohibidos; las decisiones declaran una razón; la corrección de una errata se ejecuta sin plan. Comprueba un caso de cada tipo con el clasificador del Ejemplo 1.
+
+Las pruebas de la unidad afirman que la corrección de una errata en un archivo es ejecución directa y que un cambio de cuatro archivos con una elección de infraestructura es modo de planificación, que es el caso que rompe la política de diez archivos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-3.4" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: un asistente de triaje de tareas {#integrative}
+
+Construye un módulo pequeño, reutilizando las ideas de `classify.py`, `cost.py`, `context.py` y `workflow.py`:
+
+1. Escribe un **clasificador** que puntúe una petición de cambio con las señales de la guía (archivos, enfoques, impacto de arquitectura, claridad del alcance, *stack trace*) e imprima las razones. Anota qué partes vienen de la guía y cuáles son decisiones tuyas (los pesos, el umbral).
+2. Escribe un **modelo de costo** del retrabajo de una tarea, con una probabilidad de equilibrio. Prueba los casos en que planificar nunca compensa y aquellos en que gana.
+3. Escribe un **simulador de contexto** para una tarea de varias fases con descubrimiento en línea y delegado, incluida una delegación cuyo resumen es demasiado grande.
+4. Escribe una **sesión de modo de planificación** que permita leer, explorar y escribir un plan y deniegue las ediciones hasta la aprobación, y un **sustituto de Explore** que compruebe el nivel de exhaustividad.
+5. Escribe un **flujo de trabajo** que convierta un resumen de Explore en un plan de pasos pequeños y clasifique cada paso. Comprueba que la tarea completa es modo de planificación y que cada paso es ejecución directa.
+6. Escribe pruebas sin conexión, incluidas las afirmaciones que hacen las soluciones de tus ejercicios. Anota qué partes dependen de que el modelo sea un modelo didáctico.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-3.4"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 3.4 en escenarios realistas. Cada una explica por qué son correctas las opciones correctas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-3.4"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas de estudio {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-3.4"}
+Las tarjetas de estudio requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-3.4" data-unit="ts-3.4"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 3.4 cuando puedes, sin apuntes:
+
+- decir qué hace y qué no hace el modo de planificación antes de la aprobación, y cómo entra una sesión en él;
+- aplicar los criterios de la guía (cambio a gran escala, varios enfoques, decisiones de arquitectura, muchos archivos) y decir por qué ningún número de archivos es un umbral documentado;
+- elegir la ejecución directa para un error en un archivo con un *stack trace* claro y para un único condicional de validación, y decir cuándo el modo de planificación sería excesivo;
+- explicar cómo planificar evita un retrabajo costoso y cuándo no vale la pena pagar su sobrecosto;
+- usar el subagente Explore para el descubrimiento voluminoso, decir que es de solo lectura, que empieza sin `CLAUDE.md` y que devuelve solo un resumen, y decir qué deja fuera un resumen;
+- combinar Explore, el modo de planificación y la ejecución directa de pasos pequeños;
+- nombrar los antipatrones y los síntomas de fallo con la primera comprobación y el arreglo de cada uno.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 3.4, p. 14 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S3 | 2026-11-29 |
+| [Claude Code: permission modes](https://code.claude.com/docs/en/permission-modes), [common workflows](https://code.claude.com/docs/en/common-workflows) y [subagents](https://code.claude.com/docs/en/sub-agents) | Documentación oficial | El modo de planificación lee, ejecuta comandos de *shell* para explorar y escribe un plan sin editar el código fuente hasta la aprobación; entrar con `Shift+Tab`, `/plan` o `--permission-mode plan`; las opciones de aprobación; el subagente integrado Explore (solo lectura, quick, medium o very thorough, empieza sin `CLAUDE.md`) y el subagente Plan; un subagente trabaja en su propio contexto y devuelve solo su resumen; ningún umbral de archivos ni de complejidad (D-24) | 2026-11-29 |
+| [TS 1.2, aislamiento de contexto](../../01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.qmd#context-isolation) | Este *hub* | Aislamiento del contexto del subagente; el resumen es todo lo que conoce quien lo invoca | 2026-11-29 |
+| [TS 1.3, contexto explícito](../../01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.qmd#explicit-context) | Este *hub* | Qué debe llevar un *prompt* de delegación | 2026-11-29 |
+| [TS 3.2, `context: fork`](../ts-3-2-commands-skills/02-fork-and-judgement.qmd#fork) | Este *hub* | Ejecutar un *skill* en un contexto bifurcado | 2026-11-29 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance y los criterios. Lo que el modo de planificación hace y no hace, cómo se entra y se aprueba, que Explore es de solo lectura, los niveles de exhaustividad y el inicio sin `CLAUDE.md`, el subagente Plan y que solo vuelve el resumen están **respaldados por la documentación**; la ausencia de un umbral documentado de archivos se enuncia como un hallazgo de la documentación consultada. Toda puntuación, peso, umbral, costo y cifra de tokens del código es un modelo didáctico. El criterio sobre cuándo gana cada enfoque, los antipatrones y los síntomas de fallo son una explicación original.
+
+::: {data-cch="section-status" data-unit="ts-3.4" data-section="practice"}
+:::

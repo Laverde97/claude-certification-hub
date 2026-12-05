@@ -1,0 +1,116 @@
+---
+title: "2 · Descomposición, delegación y refinamiento"
+subtitle: "TS 1.2 · Selección dinámica, reparto del alcance, descomposición estrecha y refinamiento iterativo"
+description: "Cómo un coordinador descompone una pregunta, selecciona subagentes de forma dinámica, reparte el alcance sin duplicación, evita la descomposición estrecha y refina los resultados de forma iterativa."
+body-classes: cch-unit
+---
+
+## Selección dinámica {#dynamic-selection}
+
+Un coordinador debe **analizar lo que requiere la consulta** e invocar solo los subagentes que necesita. No debe hacer pasar cada solicitud por todo el pipeline.
+
+| Consulta | Todo el pipeline siempre | Selección dinámica |
+|---|---|---|
+| «¿Qué fuente trata la IA para programar cuadrillas de cosecha?» | 4 búsquedas + síntesis (5 ejecuciones de subagentes) | 1 búsqueda dirigida (1 ejecución) |
+| «¿Cómo está cambiando la IA la agricultura?» | 4 búsquedas + síntesis | 4 búsquedas + síntesis: la pregunta realmente las necesita |
+
+El [Ejemplo 2](03-implementation.qmd#ex2) lo mide. Ejecutar todos los subagentes para una pregunta acotada multiplica el costo y la latencia, y agrega material que la respuesta no necesita.
+
+La selección dinámica depende de **descripciones claras de los subagentes**. El coordinador elige a partir de lo que cada descripción dice que el subagente hace y devuelve, igual que un agente elige herramientas a partir de sus descripciones (TS 2.1).
+
+## Reparto del alcance {#partitioning}
+
+Cuando varios subagentes trabajan en paralelo, da a cada uno una **porción distinta** para que su trabajo no se solape. Puedes repartir por subtema (cultivos, ganadería, cadena de suministro, trabajo agrícola), por tipo de fuente (académica, informes sectoriales, prensa) o por periodo.
+
+- **Escribe los límites en la tarea.** Por ejemplo: «solo ganadería; no cubras la logística de entrega de alimento para animales, de eso se encarga otro agente».
+- **Comprueba la cobertura además del solapamiento.** Las porciones juntas deben cubrir toda la pregunta.
+- **El trabajo duplicado es un síntoma.** Si dos subagentes devuelven casi las mismas fuentes, el reparto es ambiguo.
+
+## Riesgo: una descomposición demasiado estrecha {#narrow-decomposition}
+
+El error de descomposición más dañino no se ve en los registros, porque todos los subagentes tienen éxito. El coordinador divide un tema amplio en subtareas que cubren solo **una parte**. «La IA en la agricultura» se convierte en predicción del rendimiento de las cosechas, imágenes con drones y sensores de suelo, todo dentro de los cultivos. La ganadería, la cadena de suministro y el trabajo agrícola nunca se asignan.
+
+```{mermaid}
+%%| fig-cap: "Todos los subagentes tienen éxito y aun así la respuesta queda incompleta: el vacío se creó en la descomposición."
+flowchart LR
+  Q["Pregunta amplia: IA en la agricultura"] --> D{"Descomposición"}
+  D --> A["predicción de rendimiento"]
+  D --> B["imágenes con drones"]
+  D --> C["sensores de suelo"]
+  D -.-x M["ganadería: nunca asignada"]
+  D -.-x W["cadena de suministro: nunca asignada"]
+  D -.-x F["trabajo agrícola: nunca asignado"]
+```
+
+**Diagnóstico.** Si faltan áreas enteras y ningún subagente informa errores, el defecto casi nunca está en la ejecución: compara la lista de subtareas del coordinador con las dimensiones de la pregunta. Una búsqueda que nadie encargó no puede aparecer en el informe.
+
+**Prevención:**
+
+- indica la amplitud esperada en el prompt del coordinador («cubre todos los sectores principales»);
+- contrasta el plan con esa amplitud antes de delegar;
+- haz que la síntesis informe **vacíos de cobertura** de forma explícita, lo que alimenta el refinamiento iterativo.
+
+## Refinamiento iterativo {#iterative-refinement}
+
+El coordinador no acepta a ciegas la primera síntesis. Ejecuta un bucle:
+
+1. Delegar las búsquedas y el análisis iniciales.
+2. Pedir al subagente de síntesis un informe **más los vacíos de cobertura explícitos**.
+3. Si hay vacíos, **volver a delegar consultas dirigidas** exactamente a esos vacíos.
+4. Volver a invocar la síntesis con los hallazgos ampliados.
+5. Detenerse cuando la cobertura sea suficiente. Un límite de rondas sigue siendo una **salvaguarda**: si se alcanza, la respuesta indica los vacíos restantes o se escala; nunca finge estar completa.
+
+```{mermaid}
+%%| fig-cap: "Refinamiento iterativo guiado por los vacíos de cobertura informados."
+flowchart TD
+  P["Planificar y delegar"] --> S["Síntesis con vacíos de cobertura"]
+  S --> G{"¿Vacíos?"}
+  G -- "sí" --> R["Nueva delegación dirigida a los vacíos"]
+  R --> S
+  G -- "no" --> A["Respuesta"]
+  G -- "límite de rondas alcanzado" --> E["Respuesta con vacíos indicados / escalar"]
+```
+
+El [Ejemplo 3](03-implementation.qmd#ex3) ejecuta este bucle; las decisiones programadas del coordinador se calculan a partir de los vacíos que recibe. La primera ronda omite la cadena de suministro y el trabajo agrícola, y la síntesis informa 2 vacíos. El coordinador vuelve a delegar exactamente esos dos temas, y la segunda síntesis informa 0 vacíos.
+
+## Errores y observabilidad a través del centro {#errors-observability}
+
+Como todos los resultados pasan por el coordinador, los fallos de los subagentes siguen una política coherente:
+
+- Un subagente resuelve **localmente** los fallos transitorios cuando puede. Solo informa los fallos que no puede resolver, con **contexto estructurado**: el tipo de fallo, lo que intentó, los resultados parciales y las posibles alternativas.
+- El coordinador decide qué hacer a continuación. Puede reintentar, probar una alternativa, o continuar con resultados parciales e **indicar el vacío de cobertura** en la respuesta.
+- Hay dos antipatrones opuestos: ocultar un fallo como un éxito vacío y abortar toda la ejecución porque falló un subagente. El TS 5.3 desarrolla a fondo la propagación de errores.
+- Una **traza** de cada plan y cada delegación (agente, estado, número de hallazgos y de vacíos) hace depurables las ejecuciones ([Ejemplo 4](03-implementation.qmd#ex4)).
+
+## Trade-offs (compromisos de diseño) {#trade-offs}
+
+| Decisión | Opción A | Opción B | Orientación |
+|---|---|---|---|
+| Topología | Hub-and-spoke | Malla entre pares | Hub-and-spoke por la observabilidad, el manejo de errores y el control del flujo; una malla oculta el flujo de datos |
+| Delegación | Selección dinámica | Pipeline completo fijo | Dinámica para consultas variadas; fija solo si cada consulta necesita realmente cada paso |
+| Granularidad | Pocos subagentes amplios | Muchos subagentes acotados | Los acotados se especializan mejor pero cuestan más coordinación; comprueba que las porciones cubran todo el alcance |
+| Formato del traspaso | Datos estructurados | Prosa libre | Los hallazgos estructurados conservan fuentes y fechas, y permiten al coordinador detectar vacíos |
+| Refinamiento | Iterar sobre los vacíos | Una sola pasada | Itera cuando la cobertura importa; acota las rondas con una salvaguarda |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Todos los subagentes tienen éxito, pero el informe omite la mitad del tema. ¿Dónde miras primero?
+
+En el plan del coordinador: compara las subtareas creadas con las dimensiones de la pregunta. Lo que no se encargó no puede aparecer, por bien que funcione cada búsqueda.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Dos subagentes de búsqueda devuelven una y otra vez las mismas fuentes. ¿Qué cambias?
+
+El reparto. Da a cada subagente un límite explícito y distinto (un subtema o un tipo de fuente), e indica lo que cubren los demás.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Por qué la síntesis debe informar los vacíos de cobertura de forma explícita?
+
+Porque el bucle de refinamiento del coordinador necesita una señal concreta de lo que falta. Sin ella, el coordinador acepta una respuesta incompleta o repite todo a ciegas.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.2" data-section="orchestration"}
+:::

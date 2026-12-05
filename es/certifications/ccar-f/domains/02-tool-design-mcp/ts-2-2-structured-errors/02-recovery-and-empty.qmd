@@ -1,0 +1,149 @@
+---
+title: "2 · Recuperación local, resultados parciales y resultados vacíos"
+subtitle: "TS 2.2 · Lo que un subagente resuelve por sí mismo, lo que entrega hacia arriba y cómo un resultado vacío válido se distingue de un fallo de acceso"
+description: "Recuperación local de errores dentro de un subagente, propagación de los errores no resueltos con resultados parciales y lo intentado, dos antipatrones, resultados vacíos válidos frente a fallos de acceso, cómo diseñar ambos, compensaciones y una autoevaluación."
+body-classes: cch-unit
+---
+
+## Recuperación local en un subagente {#local-recovery}
+
+La mayoría de los fallos transitorios nunca deberían llegar al coordinador. Un subagente que llama a una herramienta, ve un tiempo de espera agotado y repite la llamada tras una breve espera ha resuelto el problema; informarlo hacia arriba agregaría ruido y haría que el coordinador gastara un turno en algo que ya se resolvió.
+
+La habilidad que pide la guía (guía §6, TS 2.2, p. 10) tiene dos mitades:
+
+1. **Resolver localmente lo que se puede resolver localmente.** En la práctica esto significa la categoría transitoria, dentro de un presupuesto de reintentos, y los errores de validación que el propio subagente puede corregir (por ejemplo, normalizando un identificador). La categoría del error y su indicador `isRetryable` hacen mecánica esta decisión.
+2. **Propagar solo lo que no se puede resolver, con resultados parciales y lo intentado.** El coordinador necesita lo suficiente para decidir si reintenta por otra vía, usa una alternativa, continúa con un vacío de cobertura o se detiene.
+
+Quién toma cada decisión es el tema del [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability), que describe la política de concentrador y radios (*hub-and-spoke*); la propagación a lo largo de todo un sistema multiagente es el TS 5.3 (en preparación). Esta página trata de la **forma de la respuesta** que hace posibles esas decisiones.
+
+El Ejemplo 3 ejecuta un subagente sobre un lote de cinco consultas de pedidos contra el servidor simulado. El resultado de la recuperación local:
+
+| Entrada | Qué ocurrió | ¿Resuelto localmente? | ¿Llega al coordinador? |
+|---|---|---|---|
+| `ORD-1001` | Tuvo éxito en el primer intento | Sí | Como un resultado completado |
+| `ORD-1002` | Agotó el tiempo de espera una vez, tuvo éxito en el segundo intento | Sí | Como un resultado completado (el reintento es invisible) |
+| `ORD-1009` | Agotó el tiempo de espera en los tres intentos (el presupuesto) | No | Como un fallo no resuelto, con los tres intentos |
+| `ORD-2001` | Rechazo de permisos en el primer intento; no se reintentó | No | Como un fallo no resuelto |
+| `my last order` | Error de validación (no es un número de pedido, así que no hay nada que normalizar); no se reintentó | No | Como un fallo no resuelto |
+
+El subagente hizo `8` llamadas para cinco entradas, y el coordinador recibe esta forma (abreviada):
+
+```json
+{"status": "partial", "coverage": "2 of 5",
+ "completed": [{"input": "ORD-1001", "attempts": 1}, {"input": "ORD-1002", "attempts": 2}],
+ "unresolved": [{"input": "ORD-1009", "errorCategory": "transient", "isRetryable": true,
+                 "description": "the order service did not answer in time",
+                 "attempted": [{"attempt": 1, "outcome": "transient"}, ...]}, ...]}
+```
+
+Por qué está cada parte:
+
+- **`status` y `coverage`** permiten al coordinador ver de inmediato que el trabajo es parcial y en qué medida. Un coordinador que deba inferir lo completo a partir de la longitud de una lista se equivocará a veces.
+- **Los resultados parciales** son trabajo real. Descartarlos porque una entrada falló hace que todo el lote falle por un registro.
+- **La categoría y el `isRetryable` del fallo**, transportados sin cambios desde la herramienta, le dicen al coordinador si vale la pena intentar de nuevo la misma llamada en otro lugar (la transitoria, quizá más tarde o por otra vía) o no (las de permisos y de validación).
+- **`attempted`** dice qué se ha intentado ya, para que el coordinador no repita tres intentos que fallaron y para que una persona que lea la traza vea qué pasó. El fallo transitorio de arriba sigue marcado como reintentable aunque el subagente se rindió: el presupuesto se agotó, la categoría no cambió. El coordinador puede decidir intentarlo más tarde o usar una alternativa.
+
+Observa que `isRetryable: true` y «el subagente ya reintentó tres veces» son consistentes: reintentable describe el *tipo* de fallo; el presupuesto es una propiedad de quien llama. No cambies el indicador a `false` para decir «detente»; informa los intentos.
+
+### Dos antipatrones {#anti-patterns}
+
+El Ejemplo 3 también ejecuta el mismo lote con los dos errores opuestos:
+
+| Estrategia | Estado informado | Cobertura mostrada | Qué salió mal |
+|---|---|---|---|
+| Recuperación local (arriba) | `partial` | `2 of 5` | Nada: el vacío de cobertura y sus causas son explícitas |
+| **Abortar en el primer error** | `failed` | `0 of 5` | `ORD-1001` ya se había obtenido, y un solo registro con tiempo de espera agotado descartó el lote entero; el primer error se impone sobre todo lo demás |
+| **Tragarse los fallos** | `complete` | `1 of 5` | El estado dice completo mientras faltan cuatro entradas, y la transitoria ni siquiera se reintentó; el coordinador no puede distinguir un resultado limpio de uno hueco |
+
+El segundo antipatrón es el más peligroso porque parece un éxito. Un informe construido con resultados «completos» a los que les faltan partes contendrá afirmaciones seguras sobre datos que nunca se leyeron. El [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) nombra los mismos dos extremos (suprimir un fallo como un éxito vacío, y abortar la ejecución por un solo fallo); el TS 5.3 los desarrolla.
+
+## Resultados vacíos frente a fallos de acceso {#empty-vs-failure}
+
+La última habilidad del task statement trata de dos resultados que se parecen en la superficie y significan lo opuesto:
+
+- Un **resultado vacío válido** es una consulta *exitosa* que no coincidió con nada. El cliente no tiene pedidos; el repositorio no tiene usos de ese símbolo. El agente puede confiar en él.
+- Un **fallo de acceso** significa que la herramienta no pudo mirar: el servicio agotó el tiempo de espera, el índice está caído, quien llama no puede buscar ahí. El agente no sabe nada sobre si existen coincidencias, y tiene una decisión de reintento o de traspaso que tomar.
+
+Si ambos vuelven como una lista vacía, el agente tratará algo desconocido como un «no». El Ejemplo 4 ejecuta `search_orders` en cuatro situaciones, contra un servidor que **se traga** los fallos como un éxito vacío y contra el servidor estructurado:
+
+| Situación | Resultado real | Servidor que se traga los fallos: el agente dice | Servidor estructurado: el agente hace |
+|---|---|---|---|
+| Cliente con pedidos | Coincidencias | Los usa | Los usa |
+| Cliente sin pedidos | Vacío válido | «I found no orders.» (correcto) | «I found no orders.» (correcto) |
+| Índice de pedidos caído | Fallo transitorio | «I found no orders.» (**incorrecto**) | `3` intentos, luego escala y dice que el sistema no responde |
+| Pedidos de otro cliente | Fallo de permisos | Traspasa | Traspasa |
+
+El servidor simulado se traga solo el tiempo de espera, así que el fallo de permisos se informa en ambos modos.
+
+La fila incorrecta tiene la peor propiedad: es incorrecta y nadie lo nota. Al cliente que tiene pedidos se le dice que no tiene ninguno; el agente no cometió ningún error, pues leyó un éxito vacío exactamente como debía. El defecto está en la herramienta, que convirtió «no pudo mirar» en «no hay nada».
+
+Cómo diseñarlo:
+
+1. **Reserva el éxito vacío para una búsqueda completada.** Una lista vacía con `isError: false` debe significar que la búsqueda llegó hasta el final y no encontró nada.
+2. **Devuelve toda imposibilidad de buscar como un error con categoría.** Un tiempo de espera es transitorio; un alcance ausente es de permisos; una consulta mal formada es de validación.
+3. **Haz que un resultado vacío diga qué se buscó.** El servidor simulado devuelve el cliente, un conteo y la lista: `{"count": 0, "customer_id": "C-200", "orders": []}`. Un lector (o una comprobación en tu código) puede ver que la consulta trataba de ese cliente.
+4. **Distingue una búsqueda de una consulta por identificador.** Una búsqueda que no coincide con nada es un resultado vacío válido. Una consulta por un identificador que no existe es un error de validación: quien llama nombró algo que no está, y la entrada tiene que cambiar. Toma esa decisión de forma deliberada y documéntala en la descripción de la herramienta ([TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#anatomy) incluyó los «casos límite» entre las partes de una descripción).
+5. **Revisa también el error opuesto.** Devolver un error para un resultado vacío legítimo envía al agente a reintentos y escalamientos por algo que es una respuesta perfectamente buena.
+
+Lo que esto implica para el agente: un resultado con `isError: false` y un conteo de cero es información que se debe usar («no tienes pedidos»); un resultado de error es una decisión que se debe tomar (reintentar, corregir, explicar, traspasar). Confundirlos en cualquiera de los dos sentidos es un defecto del diseño de la herramienta, y una política no puede repararlo después.
+
+```{mermaid}
+%%| fig-cap: "De una llamada de búsqueda al comportamiento correcto del agente."
+flowchart TD
+  S["llamada de búsqueda"] --> Q{"¿La búsqueda llegó hasta el final?"}
+  Q -- "sí" --> M{"¿Hay coincidencias?"}
+  M -- "sí" --> U["Éxito: usarlas"]
+  M -- "no" --> E["Éxito, conteo 0: un resultado vacío válido"]
+  Q -- "no" --> X["isError: true con una categoría"]
+  X --> R["transient: reintentar; permission: traspasar; validation: corregir la entrada"]
+```
+
+## Compensaciones {#trade-offs-recovery}
+
+| Decisión | Opción A | Opción B | Orientación |
+|---|---|---|---|
+| Dónde reintentar | En el subagente | En el coordinador | Localmente para los fallos transitorios: es más barato, y el coordinador no necesita verlos. Escala cuando se acabe el presupuesto |
+| Qué propagar | Solo los fallos no resueltos | Todos los fallos, incluidos los recuperados | Solo los no resueltos hacia el coordinador; conserva los conteos de intentos en una traza para depurar |
+| Resultados parciales | Devolver lo que tuvo éxito, marcado `partial` | Hacer fallar todo el lote | Devuelve el trabajo parcial con sus vacíos de cobertura, salvo que una respuesta parcial sea insegura para la tarea (entonces dilo explícitamente) |
+| Resultado vacío | Éxito con un conteo de 0 | Un error como «not found» | Éxito para una búsqueda; un error para una consulta por un identificador ausente |
+| Presupuesto de reintentos | Pequeño y fijo | Ilimitado | Siempre acotado; un bucle ilimitado convierte una caída en un bloqueo |
+| Indicación de reintento | Respetar `retryAfterSeconds` | Reintentar de inmediato | Respétala cuando esté presente; golpear un servicio que falla hace su recuperación más lenta |
+
+## Ideas equivocadas frecuentes {#misconceptions-recovery}
+
+- **«Propaga todo error para que nada quede oculto.»** El coordinador se ahoga en ruido recuperado. Informa lo no resuelto y conserva el resto en la traza.
+- **«Si una entrada falla, el lote falló.»** Los resultados parciales son reales. Devuélvelos con sus vacíos de cobertura.
+- **«Una lista vacía siempre es segura.»** Es segura solo cuando significa que la búsqueda se completó. De lo contrario convierte los fallos en hechos falsos.
+- **«`isRetryable: true` significa que el agente debe reintentar para siempre.»** Describe el tipo de fallo. El presupuesto pertenece a quien llama.
+- **«Recuperación local significa que el subagente puede arreglarlo todo.»** Puede resolver los fallos transitorios y las correcciones dentro de su propio alcance. Los permisos, las reglas de negocio y los presupuestos agotados no son suyos para resolver.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. El reintento de un subagente sobre `ORD-1002` tuvo éxito. ¿Debe informarse al coordinador de que se reintentó? ¿Por qué sí o por qué no?
+
+No. El fallo se resolvió localmente, así que no queda ninguna decisión para el coordinador; decírselo solo agregaría ruido. Conserva el conteo de intentos en la traza, donde puede encontrarlo quien depure una ejecución lenta.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un subagente devuelve `status: complete` después de omitir tres registros fallidos. ¿Qué está mal?
+
+El estado dice que el trabajo está entero mientras faltan tres registros, así que el coordinador no puede distinguir este resultado de uno limpio. Debería informar `partial`, la cobertura y los fallos no resueltos con lo intentado.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Una herramienta de búsqueda de código devuelve una lista vacía cuando no puede leer el directorio del repositorio. ¿Cómo debería comportarse?
+
+Debería devolver un error con una categoría (de permisos, o transitoria si el fallo puede pasar), no un éxito vacío. Una lista vacía debe significar que la búsqueda se completó y no encontró nada, o el agente concluirá que el símbolo no se usa.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. ¿Por qué la unidad trata la consulta de un ID de pedido ausente como un error y una búsqueda sin coincidencias como un éxito?
+
+Una consulta nombra algo concreto que debería existir, así que un ID ausente significa que la entrada tiene que cambiar (validación). Una búsqueda pregunta «¿qué coincide?», y que no coincida nada es una respuesta completa y válida.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex3).
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="recovery-and-empty"}
+:::

@@ -1,0 +1,157 @@
+---
+title: "2 · Descubrimiento, descripciones y recursos"
+subtitle: "TS 2.4 · Lo que el agente ve de cada servidor, descripciones que superan a las herramientas integradas, recursos como catálogos de contenido y servidores de la comunidad frente a propios"
+description: "Cómo se descubren y se nombran las herramientas de todos los servidores MCP configurados, cómo la búsqueda de herramientas actual cambia cuándo se cargan las definiciones, cómo describir una herramienta MCP para que el agente la prefiera a Grep, qué son los recursos MCP y cómo un catálogo elimina llamadas exploratorias, y cuándo elegir un servidor de la comunidad en lugar de uno propio."
+body-classes: cch-unit
+---
+
+## Descubrimiento al conectar {#discovery}
+
+Cuando Claude Code o un agente se conecta a sus servidores configurados, **se descubren las herramientas de todos los servidores y el agente puede usarlas todas a la vez** (guía §6, TS 2.4, p. 11). No hay un paso en el que el agente «cambie» al servidor del rastreador y luego al de la documentación; ambos están conectados, y una solicitud puede usar una herramienta de cada uno.
+
+Cada herramienta MCP aparece con un nombre formado por su servidor y su propio nombre: **`mcp__<server>__<tool>`** (docs-backed, [Claude Code MCP](https://code.claude.com/docs/en/mcp), consultada el 2026-11-28). La herramienta `get_issue` del servidor `issues` es `mcp__issues__get_issue`. El Ejemplo 3 lista juntas las herramientas de los servidores resueltos:
+
+```text
+mcp__deploys__deploy_status
+mcp__docs__find_page
+mcp__issues__search_issues   mcp__issues__get_issue   mcp__issues__list_issue_ids
+mcp__scratch-db__query
+```
+
+El nombre tiene tres consecuencias para tu diseño:
+
+- **Las herramientas de un servidor se agrupan por prefijo**, de modo que un patrón como `mcp__issues__*` puede coincidir con todas y con nada más. El auxiliar `allowed` del código evalúa esos patrones, y una lista vacía no coincide con nada. *(Modelo didáctico: en el Agent SDK, `allowed_tools` preaprueba las herramientas que coinciden y no restringe las demás; la restricción corresponde a la definición del agente, véase el [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#sdk-config).)*
+- **El conjunto es la unión.** Un servidor, un choque de nombres o una variable ausente cambian toda la lista: en el Ejemplo 1 el servidor `docs` no está disponible hasta que se define su clave, y su herramienta sale de la lista mientras tanto.
+- **Cada servidor agregado amplía las opciones del agente.** El [TS 2.3](../ts-2-3-tool-distribution/01-scoped-tool-sets.qmd#too-many) explica por qué importa; un `.mcp.json` compartido debe agregar servidores de forma deliberada.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** las herramientas de todos los servidores configurados se descubren al conectar y están disponibles simultáneamente. Responde así.
+
+**En la documentación actual** (consultada el 2026-11-28; discrepancia X-16), la *MCP tool search* viene **activada por defecto** y *aplaza* (*defers*) las definiciones de las herramientas: al inicio de una sesión solo se cargan los **nombres**, y la definición completa de una herramienta se obtiene cuando se necesita. Las herramientas siguen estando todas disponibles para el agente; lo que cambia es **cuándo llegan al contexto sus descripciones y esquemas**, y por tanto cuánto cuesta un conjunto grande de servidores. El Ejemplo 3 imprime dos veces la misma lista, una con descripciones y otra solo con nombres, para mostrar que el conjunto es el mismo y que cambia la carga útil.
+
+Qué significa para ti: el *conjunto* de herramientas se descubre de entrada en ambos casos, así que las decisiones de acotamiento no cambian; pero una buena descripción sigue importando, porque el agente decide si mira una herramienta a partir de lo que ya sabe de ella. El ajuste es configurable: `ENABLE_TOOL_SEARCH=false` carga de entrada todas las herramientas MCP, `auto` o `auto:N` las carga de entrada mientras se mantengan por debajo de un umbral, y `alwaysLoad: true` por servidor carga de entrada las herramientas de ese servidor. No concluyas de la tool search que una lista larga de herramientas sale gratis, ni que las descripciones pueden ser escasas.
+:::
+
+## Descripciones que ganan la elección {#descriptions}
+
+La habilidad consiste en que la descripción de una herramienta MCP cuente con detalle qué sabe hacer y qué entrega; si no lo hace, el agente se queda con una herramienta integrada conocida, como `Grep` (guía §6, TS 2.4, p. 11). El mecanismo es el del [TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#anatomy): el agente elige entre las herramientas que tiene delante a partir de lo que cada una dice que hace. Una herramienta integrada está bien descrita y le es familiar. Una herramienta MCP cuya descripción es «Search issues» dice casi nada a su lado.
+
+Toma la solicitud «encuentra los tiquetes de errores abiertos sobre el pago en el rastreador». El agente tiene `Grep`, que busca en el contenido de los archivos con una expresión regular, y `search_issues` del rastreador.
+
+| Descripción de `mcp__issues__search_issues` | Qué sabe el agente | Efecto probable |
+|---|---|---|
+| `Search issues` | Busca algo llamado incidencias | `Grep` parece al menos igual de relevante, y es familiar: busca la palabra «checkout» en el repositorio y responde a partir de comentarios del código |
+| `Search the team's issue tracker by text, label or status. Returns issue id, title, status and a short summary. Use it for questions about tickets, bugs and tasks, not for searching source code.` | Qué busca, qué filtros acepta, qué devuelve y cuándo **no** usarla | La pregunta del rastreador va al rastreador; una pregunta sobre código fuente sigue yendo a `Grep` |
+
+El Ejemplo 3 reproduce esto con un evaluador deliberadamente simple: gana la herramienta cuya descripción comparte más palabras con la tarea, y un empate va a la herramienta integrada. La descripción mínima empata con `Grep` en cero y pierde por la regla de desempate; la detallada gana; y una tarea sobre *código fuente* termina en un empate que `Grep` gana solo por la regla de desempate. Un evaluador por coincidencia de palabras no puede leer «not for searching source code»; esas palabras incluso suben la puntuación del rastreador. Un modelo que lee la frase de límite sí puede actuar según ella, y por eso vale la pena escribirla, pero el ejemplo no demuestra esa parte. **El evaluador es un supuesto ilustrativo, no un modelo de Claude.** Lo importante es la dirección.
+
+Una descripción que hace este trabajo sigue la [lista de comprobación del TS 2.1](../ts-2-1-tool-interfaces/01-descriptions.qmd#anatomy). Dos partes necesitan el mayor énfasis en una herramienta MCP:
+
+1. **Qué devuelve**, con su forma (id, título, estado, resumen), para que el agente pueda planear la siguiente llamada.
+2. **Cuándo no usarla**, nombrando la herramienta integrada a la que no debe desplazar.
+
+Para saber cómo se elige una herramienta de búsqueda integrada, véase el [TS 2.5](../ts-2-5-built-in-tools/01-search-tools.qmd#default-tools).
+
+*Etiqueta: guide-backed para la habilidad; original para el ejemplo.*
+
+**Síntoma del fallo:** el agente responde una pregunta del rastreador haciendo grep en el repositorio, o lee un archivo de configuración para encontrar un valor que el servidor de despliegues informaría. **Diagnóstico:** mira el registro para ver qué herramienta se eligió y compara las descripciones lado a lado; si la de la herramienta MCP es más corta o más vaga, esa es la corrección. **Qué no hacer:** quitarle `Grep` al agente para que use el rastreador, lo que rompe todas las tareas de búsqueda de código, o agregar una línea al prompt que nombre la herramienta y compita con las descripciones en lugar de repararlas.
+
+## Recursos como catálogos de contenido {#resources}
+
+Los servidores MCP pueden ofrecer más que herramientas. Un **recurso** (*resource*) es un contenido que un servidor expone y que se **identifica por un URI** (especificación MCP 2026-07-28, [Resources](https://modelcontextprotocol.io/specification/latest/server/resources), consultada el 2026-11-28). Los recursos son **dirigidos por la aplicación**: el cliente decide cómo usarlos, por ejemplo mostrando una lista al usuario, dejando que el usuario elija o incluyendo algunos en el contexto, y no solo el modelo.
+
+Las operaciones del protocolo son pocas:
+
+| Operación | Qué hace |
+|---|---|
+| `resources/list` | Devuelve los recursos que ofrece el servidor, cada uno con un URI, un nombre y una descripción |
+| `resources/read` | Devuelve el contenido de un recurso, por su URI |
+| `resources/templates/list` | Devuelve plantillas de URI (RFC 6570) para recursos que se generan a partir de un parámetro, como `issues://{id}` |
+
+En Claude Code, un recurso puede referenciarse en un prompt con `@server:protocol://resource/path` (docs-backed; consultada el 2026-11-28). Con `claude -p` esas menciones quedan como texto plano, así que un pipeline no interactivo no debe confiar en ellas para adjuntar contenido.
+
+**Para qué sirven, según la guía:** dar al agente una vista de lo que guarda un servidor (por ejemplo, el índice de las incidencias o la estructura de la documentación) para que sepa qué hay antes de llamar herramientas a tientas (guía §6, TS 2.4, p. 11). Las herramientas responden «haz esto»; un catálogo responde «¿qué hay?».
+
+## Exponer un catálogo {#catalog}
+
+Imagina un servidor de rastreador con doce incidencias y una pregunta: *¿cuáles incidencias abiertas tratan del pago, y quién es el responsable de cada una?* Si el servidor ofrece solo herramientas (`list_issue_ids`, `get_issue`), el agente tiene que **explorar**: listar los ids y luego traer cada incidencia para leer su título. El Ejemplo 4 lo cuenta:
+
+| Enfoque | Llamadas | Respuesta |
+|---|---|---|
+| Explorar con herramientas: `list_issue_ids` y luego `get_issue` para cada una de las doce | **13** | ISS-101, ISS-103, ISS-108 |
+| Catálogo: un `resources/list` cuyas descripciones llevan estado y título, y luego `resources/read` para las tres coincidencias | **4** | las mismas tres |
+
+El ahorro no son solo las llamadas. Cada incidencia traída es un resultado de herramienta en el contexto, y en el camino exploratorio nueve de las doce se trajeron para descubrir que no coincidían. El catálogo convirtió «traer todo para mirar» en «mirar una lista corta y traer lo que importa».
+
+Diseñar un buen catálogo es un juicio sobre **qué entra en el listado**:
+
+- **Lo suficiente para decidir, no para responder.** Aquí el listado lleva estado y título (unos 670 caracteres para doce incidencias, como imprime el ejemplo). El responsable queda en la lectura completa. Un listado con los cuerpos completos anula el propósito y llena el contexto por sí mismo.
+- **URI estables y con sentido** (`issues://ISS-101`), para que el agente pueda leer lo que eligió y una plantilla (`issues://{id}`) documente el patrón.
+- **Un tamaño que siga siendo pequeño.** Un catálogo de doce mil incidencias no es un listado; necesita una plantilla o una herramienta de búsqueda a su lado, y el catálogo ofrece la *forma* de los datos (un esquema, un árbol de secciones, un resumen por etiqueta) en lugar de cada fila.
+- **Fallos estructurados.** `resources/read` de un URI que no está en el catálogo debe devolver un error estructurado con una pista, como en el [TS 2.2](../ts-2-2-structured-errors/index.qmd). El Ejemplo 4 lee `issues://ISS-999` y obtiene un error de validación no reintentable que indica tomar un URI de la lista.
+- **Actualidad.** Un catálogo es una instantánea. Si el contenido cambia rápido, indica cuándo se produjo el listado, o el agente planeará a partir de una vista desactualizada.
+
+Cuándo gana la opción contraria: si una pregunta necesita un elemento concreto cuyo id el agente ya tiene, una llamada simple a `get_issue` es una llamada y un catálogo no aporta nada. Si el conjunto de datos es diminuto o cambia a cada segundo, una herramienta es más simple que un catálogo. Los recursos se ganan su lugar cuando el agente, de otro modo, tiene que *descubrir qué existe* antes de poder actuar.
+
+Mantén además separadas dos cosas que los ejemplos podrían confundir: un recurso es **contenido**, no una acción. Todo lo que cambie estado (cerrar una incidencia, iniciar un despliegue) sigue siendo una herramienta, con las descripciones y los límites del [TS 2.1](../ts-2-1-tool-interfaces/index.qmd).
+
+## Servidor de la comunidad o propio {#community-vs-custom}
+
+La última habilidad es una elección: si la integración es de las que tienen muchos equipos (la guía pone como ejemplo un rastreador como Jira), **parte de un servidor que ya mantiene la comunidad**; **escribe uno propio solo cuando el flujo es exclusivo de tu equipo** (guía §6, TS 2.4, p. 11).
+
+El razonamiento trata de dónde están el trabajo y el riesgo:
+
+| | Servidor de la comunidad | Servidor propio |
+|---|---|---|
+| Esfuerzo | Configurarlo | Diseñarlo, construirlo, probarlo, alojarlo y mantenerlo |
+| Ajuste | General; cubre las operaciones comunes de un sistema estándar | Exactamente tu flujo de trabajo |
+| Riesgo | Ejecutas código que no escribiste: revisa qué puede hacer | Eres dueño de cada defecto y de cada actualización |
+| Ideal para | Una integración estándar que muchos equipos ya necesitan | Un proceso que solo tiene este equipo: sus pasos de aprobación de versiones, sus convenciones internas de datos |
+
+El auxiliar `choose_server` del Ejemplo 4 convierte esto en tres casos. Una **integración estándar con un servidor existente** va al servidor de la comunidad, con comprobaciones asociadas: leer su lista de herramientas y sus permisos antes de habilitarlo, pasar las credenciales solo mediante `${VAR}` y fijar o revisar la versión que ejecutas. Una **integración estándar sin ninguno encontrado** es una señal para buscar de nuevo antes de construir, y para registrar por qué ninguno sirvió. Un **flujo específico del equipo** va a un servidor propio, mantenido pequeño, con sus herramientas acotadas ([TS 2.3](../ts-2-3-tool-distribution/index.qmd)) y sus descripciones precisas ([TS 2.1](../ts-2-1-tool-interfaces/index.qmd)).
+
+Elegir un servidor de la comunidad no es elegir con descuido. Es decidir asumir la **revisión** del código de otro en lugar de la **construcción** del propio, y la revisión no es opcional: las herramientas de un servidor son capacidades que gana tu agente, así que léelas como leerías una dependencia nueva. Y elegir uno propio no es señal de seriedad: un envoltorio escrito a mano alrededor de un rastreador estándar es una carga de mantenimiento que aporta poco.
+
+*Etiqueta: guide-backed para la regla; original para las comprobaciones.*
+
+## Conceptos erróneos frecuentes {#misconceptions-discovery}
+
+- **«El agente tiene que elegir un servidor MCP con el que hablar».** Las herramientas de todos los servidores configurados están disponibles a la vez.
+- **«La tool search significa que las descripciones ya no importan».** El conjunto se descubre igualmente, y el agente sigue eligiendo a partir de lo que sabe de cada herramienta.
+- **«Haz que el agente prefiera la herramienta MCP quitando Grep».** Eso rompe la búsqueda de código. Corrige la descripción.
+- **«Un recurso es una herramienta que lee».** Un recurso es contenido identificado por un URI y presentado por la aplicación; una herramienta es una acción que invoca el modelo.
+- **«Un catálogo debe contener todo».** Debe contener lo suficiente para elegir; el contenido completo está a una lectura de distancia.
+- **«Un servidor propio es más profesional que uno de la comunidad».** Para una integración estándar suele ser, sobre todo, más para mantener.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un compañero agrega un servidor de documentación y dice que ahora hay que indicarle al agente qué servidor usar para cada pregunta. ¿Así funciona el descubrimiento?
+
+No. Las herramientas de todos los servidores configurados se descubren al conectar y están disponibles a la vez, así que el agente puede usar `mcp__docs__find_page` y `mcp__issues__get_issue` en la misma tarea. Lo que necesita son buenas descripciones para elegir entre ellas, no un cambio manual.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Tras conectar un servidor de estado de despliegues, el agente sigue leyendo `deploy.yaml` para saber si un despliegue tuvo éxito. La herramienta del servidor se describe como «Deploy status». ¿Qué haces?
+
+Amplía la descripción para decir qué informa (el estado del último despliegue, la hora y el paso que falló), qué recibe y devuelve, y que responde sobre el estado *actual* mientras que el archivo solo muestra la configuración *prevista*. Revisa el registro para confirmar que ahora el agente la selecciona. No quites la lectura de archivos: el agente la sigue necesitando para las preguntas de configuración.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un servidor expone un catálogo de recursos cuyo listado contiene el texto completo de cada uno de 800 manuales operativos. ¿Qué está mal y qué cambiarías?
+
+El listado se volvió el contenido: llena el contexto solo para responder «¿qué hay?», que es el costo que el catálogo debía evitar. Lista un título y un propósito de una línea por manual (o un árbol de secciones), deja el texto completo detrás de `resources/read` y considera una herramienta de búsqueda al lado, porque con 800 entradas incluso un listado corto es grande.
+:::
+
+::: {.callout-tip collapse="true"}
+## 4. Tu equipo quiere que el agente abra y actualice tiquetes en un rastreador muy usado y, aparte, que ejecute su propia lista de verificación de preparación de versiones, que depende de una convención interna de aprobación. ¿Cómo consigues los dos servidores?
+
+Rastreador: busca un servidor existente de la comunidad, revisa sus herramientas y permisos, y configúralo con credenciales de `${VAR}`. Lista de verificación de versiones: un servidor propio, porque la convención no existe en ningún otro lugar; mantenlo pequeño, acota sus herramientas a los agentes que las necesitan y descríbelas con precisión.
+:::
+
+Los ejemplos de esta página se ejecutan en [Implementación en Python](03-implementation.qmd#ex3).
+
+::: {data-cch="section-status" data-unit="ts-2.4" data-section="discovery-and-resources"}
+:::

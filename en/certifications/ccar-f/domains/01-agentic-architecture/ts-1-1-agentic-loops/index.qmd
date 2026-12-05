@@ -1,0 +1,86 @@
+---
+title: "TS 1.1 · Agentic loops"
+subtitle: "The agent loop and when it stops"
+description: "Learning unit for CCAR-F task statement 1.1: the agentic loop, stop_reason control flow, tool results in the conversation history, model-driven decisions, and production safeguards."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 1 · 27 %]{.cch-pill} [Guide v1.1, p. 5]{.cch-pill} [≈ 4 hours]{.cch-pill} [Foundational → advanced]{.cch-pill} [Pilot unit]{.cch-badge}
+:::
+
+## Why this unit matters {#why}
+
+Every agent built on the Claude API, whether it handles support, research, coding or data extraction, rests on the same small piece of code: a loop that sends the conversation to the model, reads why the model stopped, runs the tools it asked for, and sends the results back. When this loop is wrong, nothing built on top of it is reliable. Agents stop halfway, repeat work, crash on the first tool error, or run up cost without finishing.
+
+This unit teaches the loop from first principles to production. You will learn what the exam tests: the `stop_reason` control flow, tool results in the history, and model-driven versus pre-configured decisions. You will also learn the engineering judgement needed to run a loop safely in real systems.
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; your progress is saved locally and shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-1.1"}
+1. Trace an agentic-loop transcript turn by turn.
+2. Implement a loop driven by `stop_reason`.
+3. Choose between model-driven and pre-configured control.
+4. Recognise and correct termination anti-patterns.
+5. Design operational safeguards.
+6. Diagnose loop failures from logs.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Why | Quick refresher |
+|---|---|---|
+| Python 3.10+ (functions, dicts, `while` loops, exceptions) | All examples are Python | Any introductory Python course |
+| JSON and JSON Schema basics | Tools are described with JSON Schema; tool inputs are JSON | `type`, `properties`, `required` |
+| How an HTTP API request and response work | The Messages API is a stateless HTTP endpoint | Request body → response body |
+| The shape of a Messages API request (`model`, `max_tokens`, `messages` with `user`/`assistant` roles) | The loop builds these requests repeatedly | [Mechanics](02-loop-mechanics.qmd#on-the-wire) shows a full example |
+
+No API key and no paid calls are needed. Every example runs offline with a deterministic mock client.
+
+## What the exam expects {#exam-scope}
+
+The guide lists three knowledge items and three skills for TS 1.1 (guide p. 5). The table paraphrases them and shows where each is taught and practised in this unit.
+
+| ID | Requirement (paraphrased from the guide) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Trace one loop turn: what is sent, how `stop_reason` picks the next move, who runs the tool, how output returns | [Lifecycle](02-loop-mechanics.qmd#loop-lifecycle), [stop_reason](02-loop-mechanics.qmd#stop-reasons) | 1, 3 | Basic 1 | 3, 11, 10† |
+| K2 | Explain why each tool output has to become part of the message history: the next decision can only use what Claude is shown | [History](02-loop-mechanics.qmd#history) | 1, 2 | Basic 2 | 2, 13† |
+| K3 | Contrast a flow where Claude picks the next step from what it has learned with one whose branches and call order the developer fixed in advance | [Foundations](01-foundations.qmd#model-driven-vs-workflow) | 2 | Intermediate 2 | 4, 5, 14 |
+| S1 | Keep looping while tools are requested (`tool_use`); exit only on the model's own finished signal (`end_turn`) | [Example 1](03-implementation.qmd#ex1) | 1, 4 | Basic 1, Intermediate 1 | 1, 3 |
+| S2 | Feed every result back before the following request, so that new facts can change what happens next | [Example 2](03-implementation.qmd#ex2) | 2, 3 | Intermediate 1 | 2, 8†, 9, 12, 13† |
+| S3 | Remove stop conditions that guess: reply phrases, a turn counter as main exit, mere presence of text | [Anti-patterns](04-production.qmd#anti-patterns), [Example 5](03-implementation.qmd#ex5) | 5 | Advanced 1 | 1, 6, 7 |
+{.cch-ks-table}
+
+† Complementary questions (10, 8 and 13) rely on current documentation beyond the guide's focus: truncated `tool_use`, the one-message rule for parallel results, and passing back `thinking` blocks. They are excluded from the official-format simulator and remain in study mode.
+
+::: {.callout-note}
+## Exam scope versus current product documentation
+
+The guide is the authority for what the exam tests. This unit also covers points from the current official documentation, verified on 2026-11-25 and labelled where they appear:
+
+- The API documents seven `stop_reason` values. The guide focuses on two.
+- The Python SDK offers a beta *tool runner* that drives the loop for you.
+
+Those parts are complementary. They help you build real systems and do not change the exam's expectations. See [Guide vs current documentation](../../../resources/index.qmd#discrepancies) (X-09, X-10).
+:::
+
+## Study route {#roadmap}
+
+Work through the five sections in order. Mark each one as studied at the end of its page; the unit is complete when all sections and all objectives are ticked.
+
+::: {data-cch="unit-progress" data-unit="ts-1.1"}
+1. [Foundations](01-foundations.qmd)
+2. [Loop mechanics](02-loop-mechanics.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Production engineering](04-production.qmd)
+5. [Practice and assessment](05-practice.qmd)
+:::
+
+## How to study this unit {#how-to-study}
+
+- **Read actively.** Each section ends with a short self-check. Answer it before opening the solution.
+- **Run the code.** From `shared/code`, run `python3 -m ccar_f.ts_1_1.ex1_basic_loop` and the other examples. Then change the scripted scenario and predict the output before running it.
+- **Practise judgement, not recall.** The practice questions present realistic situations where several answers sound plausible. Read the explanation for every option, including the ones you did not choose.
+- **Use spaced repetition.** Review the flashcards on the practice page over the following days.

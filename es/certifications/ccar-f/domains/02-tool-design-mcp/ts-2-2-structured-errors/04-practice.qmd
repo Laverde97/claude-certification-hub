@@ -1,0 +1,240 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 2.2 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de construcción, diez preguntas de práctica originales, tarjetas, glosario, lista de comprobación de dominio y referencias para el TS 2.2."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+### Básico 1 — Clasificar el fallo {#ex-basic-1}
+
+Las herramientas de un agente de soporte devolvieron los fallos de abajo. Para cada uno, nombra la categoría (transitorio, de validación, de negocio o de permisos), di si se debe repetir la misma llamada y da el mejor siguiente paso del agente.
+
+1. Un 503 del servicio de envíos, con un `Retry-After` de cinco segundos.
+2. `lookup_order` llamada con `order_id = "my last order"`.
+3. Un reembolso de 80 sobre un pedido comprado hace 41 días, con una ventana de 30 días.
+4. Una solicitud para leer el pedido de otro cliente desde una sesión autenticada.
+5. Una llamada que devolvió `isError: false` y un cuerpo que dice «service unavailable».
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+1. **Transitorio.** Nada en la llamada tiene que cambiar; basta con esperar, así que repítela pasados los cinco segundos, dentro del presupuesto; si el presupuesto se agota, escala con lo intentado.
+2. **Validación.** La entrada tiene que cambiar, así que la misma llamada vuelve a fallar. Pide al cliente el número de pedido (y dile su formato), o busca el pedido de otra manera, por ejemplo con una búsqueda de cliente.
+3. **Negocio.** Entrada válida; la regla dice que no. No repitas. Explica la ventana en lenguaje del cliente y ofrece la vía de excepción si existe.
+4. **Permisos.** El problema es la identidad. No pruebes variantes de la llamada. Di que no se puede hacer desde esta sesión y traspasa.
+5. **No es un problema de clasificación: es un defecto de la herramienta.** El fallo se informa como un éxito, así que ninguna política del agente puede tratarlo como tal. La herramienta debe poner `isError: true` y una categoría transitoria. La lección de K1 es que un fallo que parece un dato se trata como un dato.
+
+Contrástalo con las dos preguntas: *¿qué tendría que cambiar para que la llamada tuviera éxito?* (nada, la entrada, los hechos, quién pregunta) y *¿vale la pena repetirla sin cambios?* (solo la primera).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Leer un registro de errores genéricos {#ex-basic-2}
+
+Un registro de una sesión de soporte, de un servidor que devuelve «Operation failed» ante todo fallo:
+
+```text
+process_refund(ORD-1003, 640)  -> isError  "Operation failed"
+process_refund(ORD-1003, 640)  -> isError  "Operation failed"
+process_refund(ORD-1003, 640)  -> isError  "Operation failed"
+agent: "Sorry, something went wrong. Please try again later."
+```
+
+¿Cuántas llamadas se desperdiciaron, qué debió decírsele al cliente y qué debe cambiar exactamente el servidor?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Llamadas desperdiciadas:** dos. La primera llamada era necesaria para conocer el resultado; las dos repeticiones fueron idénticas a ella, y el límite de reembolso rechaza el mismo monto cada vez.
+
+**Lo que debió oír el cliente:** que los reembolsos de este tamaño necesitan que una persona los apruebe, y qué ocurre a continuación (un colega responderá). No «inténtalo más tarde»: nada salió mal, e intentarlo de nuevo se rechaza de nuevo.
+
+**Lo que debe cambiar el servidor:** devolver un error de negocio, no uno uniforme:
+
+```json
+{"isError": true, "content": [{"type": "text", "text":
+ "{\"errorCategory\": \"business\", \"isRetryable\": false,
+   \"description\": \"refund of 640 exceeds the automatic limit of 500\",
+   \"customerMessage\": \"Refunds of this size need a person to approve them. I can pass your request to a colleague.\"}"}]}
+```
+
+El agente se detiene entonces tras una llamada y transmite el mensaje. Cambiar el prompt a «no reintentes los fallos de reembolso» sería un arreglo más débil: se aplica a una sola herramienta, sigue sin dar un motivo para decir, y detendría también los reintentos de un tiempo de espera real.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Diseñar y verificar una carga útil (*payload*) de error {#ex-int-1}
+
+Una herramienta `get_invoice(invoice_id)` puede fallar de estas maneras: el servicio de facturación está caído, `invoice_id` no tiene la forma `INV-` más seis dígitos, y el rol de quien llama no puede ver datos financieros. Escribe una carga útil de error para cada una (categoría, indicador de reintento, descripción y cualquier campo opcional que consideres útil), y di qué comprobaría `lint_error_payload`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{"errorCategory": "transient", "isRetryable": true,
+ "description": "the billing service did not answer in time", "retryAfterSeconds": 3}
+
+{"errorCategory": "validation", "isRetryable": false,
+ "description": "invoice_id 'INV-12' is not in the form INV-123456",
+ "hint": "Ask for the invoice number, which has six digits after INV-"}
+
+{"errorCategory": "permission", "isRetryable": false,
+ "description": "the current role may not read finance records"}
+```
+
+Decisiones que defender: la carga útil transitoria da un tiempo de espera; la de validación nombra el valor ofensor y la forma esperada, que es lo que permite al agente corregirlo; la de permisos dice qué no está permitido sin enumerar qué roles sí pueden, ni ningún detalle de cuentas.
+
+`lint_error_payload` comprueba que cada categoría sea una de las cuatro, que `isRetryable` concuerde con la categoría, que la descripción no esté vacía, que un error de negocio tenga un mensaje para el cliente y que un mensaje para el cliente no parezca exponer detalles internos. Pasaría las tres. No puede decirte si el servicio de facturación es de verdad la causa, ni si «finance data» es algo seguro de decirle a un cliente; eso es revisión.
+
+Una trampa: un cuarto fallo, «la factura no existe», es un error de **validación** para una consulta por identificador, y no pertenecería a un resultado vacío.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Redactar la explicación segura para el cliente {#ex-int-2}
+
+Una herramienta de suscripciones rechaza una cancelación porque el cliente está dentro de un compromiso de 12 meses, con una tarifa de terminación anticipada que finanzas fija por contrato. La descripción interna dice: «cancel blocked by contract SUB-7731, min term 12 months, fee tier B, approver: finance-ops queue FIN-OPS-2». Escribe la carga útil para el agente, con un mensaje para el cliente, y di qué quitaste y por qué.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{"errorCategory": "business", "isRetryable": false,
+ "description": "cancellation blocked: the contract has a 12-month minimum term and an early-termination fee applies",
+ "customerMessage": "Your plan has a minimum term that has not ended yet, so I cannot cancel it directly. I can send your request to our billing team, who will explain the options and any fee."}
+```
+
+**Quitado del mensaje para el cliente:** el número de contrato, el nivel de tarifa y la cola interna del aprobador. Son detalle interno, no significan nada para el cliente y algunos no son para compartir. **Conservado:** la razón en lenguaje del cliente, el hecho de que la respuesta no es definitiva para el cliente y el siguiente paso real.
+
+**No reintentable:** la misma cancelación se rechazará mañana. Marcarla como reintentable haría que el agente entrara en un bucle.
+
+**Dos puntos de criterio.** La descripción para el agente y los registros puede conservar «12-month minimum term», pero aun así evita el buzón: entra en el contexto del modelo y en las transcripciones. Y el mensaje para el cliente solo promete lo que existe: si ningún equipo de facturación se encarga de esto, no puedes ofrecerlo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — ¿Vacío o fallido? {#ex-int-3}
+
+Una herramienta `search_tickets(query)` devuelve `[]` cuando ningún tiquete coincide, y también devuelve `[]` cuando la base de datos de tiquetes rechaza la consulta porque el grupo de conexiones está agotado. Un agente le dice a un cliente: «You have never opened a ticket.». Diagnostica, rediseña las respuestas y di qué hacer con una solicitud del tiquete `TCK-9999`, que no existe.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+**Diagnóstico.** La herramienta convierte «no pudo mirar» en «no hay nada». El agente se comportó correctamente con lo que recibió. El defecto es de la herramienta, y es silencioso.
+
+**Rediseño.**
+
+- Una búsqueda completada sin coincidencias: `isError: false`, un cuerpo como `{"query": "...", "count": 0, "tickets": []}`. El agente puede decir que no hay ninguno.
+- Grupo de conexiones agotado: `isError: true`, `errorCategory: "transient"`, `isRetryable: true`, una descripción y un `retryAfterSeconds`. El agente reintenta dentro del presupuesto y luego escala.
+- Quien llama no puede buscar tiquetes de otros clientes: un error de **permisos**, no una lista vacía.
+
+**`TCK-9999`.** Una *consulta* por identificador de algo que no existe es un error de **validación** (el identificador tiene que cambiar): `isRetryable: false` y una descripción como «no ticket with id TCK-9999». No es un éxito vacío, porque quien llama pidió algo concreto y no coincidencias.
+
+Pruébalo: llama a la herramienta con una consulta que no coincida con nada y verifica que `isError` sea falso con un conteo de `0`; simula el fallo del grupo y verifica un error transitorio. El Ejemplo 4 hace lo mismo con `search_orders`.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — ¿Qué entrega hacia arriba el subagente? {#ex-adv-1}
+
+Un subagente de investigación llama a `fetch_source(url)` para seis URL. Resultados: tres tienen éxito de inmediato; una tiene éxito en el segundo intento; una devuelve un rechazo por muro de pago; una agota el tiempo de espera en los tres intentos. Diseña el objeto que el subagente devuelve a su coordinador, explica cada campo y escribe las pruebas sin conexión.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+```json
+{"status": "partial", "coverage": "4 of 6",
+ "completed": [{"input": "u1", "attempts": 1}, {"input": "u2", "attempts": 1},
+               {"input": "u3", "attempts": 1}, {"input": "u4", "attempts": 2}],
+ "unresolved": [
+   {"input": "u5", "errorCategory": "permission", "isRetryable": false,
+    "description": "the source requires a subscription",
+    "attempted": [{"attempt": 1, "outcome": "permission"}]},
+   {"input": "u6", "errorCategory": "transient", "isRetryable": true,
+    "description": "the source did not answer in time",
+    "attempted": [{"attempt": 1, "outcome": "transient"}, {"attempt": 2, "outcome": "transient"}, {"attempt": 3, "outcome": "transient"}]}]}
+```
+
+- `status` y `coverage` dicen de un vistazo que el trabajo es parcial y cuánto falta.
+- `completed` conserva los cuatro resultados (con los hallazgos reales, en tu propio objeto): el trabajo no se descarta.
+- Cada entrada de `unresolved` lleva la **categoría y el indicador de reintento de la propia herramienta**, para que el coordinador pueda decidir: `u6` puede intentarse más tarde o por otra vía; `u5` necesita una fuente alternativa o una persona, y reintentar es inútil.
+- `attempted` dice qué se ha hecho ya, para que nada se repita a ciegas.
+- La recuperación de `u4` no es un error que informar: solo se ve como `attempts: 2`.
+
+**Pruebas.** (1) Las caídas programadas producen exactamente estas entradas. (2) `status` es `complete` solo cuando `unresolved` está vacío. (3) Un fallo de permisos se intenta una sola vez. (4) Los intentos de un fallo transitorio igualan el presupuesto. (5) Los dos antipatrones, abortar en el primer error y tragarse los fallos, dan `0 of 6` y `complete` con elementos faltantes, de modo que la prueba detectaría una regresión a cualquiera de los dos. Lo que el coordinador *hace* después con esto es el [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) y el TS 5.3.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-2.2" data-exercise="ex-adv-1"}
+:::
+
+## Actividad integradora: una herramienta cuyos fallos un agente puede usar {#integrative}
+
+Construye un módulo pequeño, reutilizando `errors.py`, `agent.py` y `recovery.py`:
+
+1. Elige una **herramienta con dos o tres operaciones** de un dominio que conozcas (una consulta, una búsqueda, una acción con una política). Define sus **fallos**: al menos uno de cada categoría, y un resultado vacío válido.
+2. Implementa la herramienta simulada de modo que devuelva **errores estructurados** con `errorCategory`, `isRetryable` y una descripción, un mensaje para el cliente ante la regla de negocio y una distinción entre una búsqueda sin coincidencias y la imposibilidad de buscar. Programa las caídas para que las ejecuciones sean deterministas.
+3. Ejecuta un bucle de agente en **tres modos**: tu servidor estructurado, el mismo servidor respondiendo «Operation failed» con reintento ciego, y una variante que devuelve vacío ante el fallo. Muestra las llamadas desperdiciadas y los mensajes al cliente en cada uno.
+4. Ejecuta un **lote** con recuperación local y muestra lo que se propaga con los resultados parciales y los intentos. Muestra los dos antipatrones para compararlos.
+5. Escribe pruebas sin conexión, incluido `lint_error_payload` sobre cada error que tu herramienta puede producir. Anota qué partes de tu resultado dependen de que **el servidor simulado y la política sean modelos didácticos**.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propia implementación lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-2.2"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Diez preguntas originales sobre el TS 2.2 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor es incorrecto. Usa **Ver en inglés** para ver el texto en inglés.
+
+::: {data-cch="practice-set" data-ts="ts-2.2"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Tarjetas {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-2.2"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-2.2" data-unit="ts-2.2"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de comprobación de dominio {#checklist}
+
+Has dominado el TS 2.2 cuando puedes, sin apuntes:
+
+- explicar que la ejecución fallida de una herramienta se informa con `isError`, y que los errores de protocolo son errores JSON-RPC;
+- decir que `errorCategory`, `isRetryable` y los mensajes para el cliente son una convención que enseña la guía, no parte de la especificación MCP;
+- clasificar un fallo como transitorio, de validación, de negocio o de permisos preguntando qué tendría que cambiar;
+- explicar por qué un «Operation failed» uniforme obliga al agente al reintento ciego o a rendirse, y qué cuesta cada uno;
+- diseñar una carga útil de error con una categoría, un indicador de reintento y una descripción accionable, y mantener fuera los detalles internos;
+- redactar una explicación segura para el cliente ante un fallo por regla de negocio y marcarlo como no reintentable;
+- diseñar lo que propaga un subagente: el fallo no resuelto con su categoría, los resultados parciales y lo intentado;
+- distinguir un resultado vacío válido de un fallo de acceso, y explicar qué ocurre cuando se confunden;
+- explicar que el servidor simulado y la política del agente son modelos didácticos, y que los límites y el presupuesto son supuestos.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 2.2, p. 10 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-11-28 |
+| [Especificación MCP, Tools](https://modelcontextprotocol.io/specification/latest/server/tools) (versión 2026-07-28) | Especificación oficial | Errores de protocolo como errores JSON-RPC; errores de ejecución de herramientas con `isError: true` | 2026-11-28 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Documentación oficial | `is_error` en un bloque `tool_result` | 2026-11-28 |
+| [Unidad TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.qmd#errors-observability) | Este hub | Recuperación local y propagación a un coordinador | 2026-11-28 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance. Los campos de error `errorCategory`, `isRetryable` y el mensaje para el cliente son una **convención respaldada por la guía**, no parte de la especificación.
+
+::: {data-cch="section-status" data-unit="ts-2.2" data-section="practice"}
+:::

@@ -1,0 +1,115 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 1.5 · Un entorno de ejecución de hooks, un hook de normalización, un hook de bloqueo y tres modos de fallo ejecutables, todo sin conexión"
+description: "Modelo didáctico en Python de los hooks del Agent SDK: normalización con PostToolUse de dos fuentes MCP, bloqueo con PreToolUse y una redirección, un hook frente a un prompt y modos de fallo de los hooks, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Modelos | Los turnos del modelo están **guionados** (el cliente simulado del TS 1.1); sin llamadas a un modelo |
+| Datos | Dos servidores MCP sintéticos (`ts_1_5/data/mcp_records.json`) y un límite de reembolso de 500 |
+| Pruebas | `uv run pytest tests/unit/test_ts15_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_1_5.ex1_normalise_results
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+`hooks.py` es un **modelo didáctico**: las formas (`HookMatcher`, la firma del callback, `hookSpecificOutput`, `permissionDecision`, `updatedToolOutput`, la prioridad de la denegación, el fallo abierto por defecto y `on_failure="block"`) reflejan las del Agent SDK, pero no es el SDK. Los turnos del modelo están guionados. Las pruebas demuestran la estructura: una llamada denegada nunca se ejecuta, la salida normalizada tiene una sola forma, un matcher de cadena simple no coincide con nada y gana la denegación. La ejecución solo con prompt del Ejemplo 3 es una ejecución guionada, no una tasa de fallo medida.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: hooks.py (el módulo compartido)
+
+{{< include /_generated/code/ccar_f/ts_1_5/hooks.md >}}
+:::
+
+## Ejemplo 1 — normalizar resultados de MCP {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex1_normalise_results.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex1_normalise_results.md >}}
+
+**Qué observar:**
+
+- Sin el hook, el modelo ve dos convenciones para un mismo pedido: `created` es `1774003200` y `status` es `3` en un lado, mientras que `shipped_at` tiene un desfase `-05:00` y `state` es `IN_TRANSIT` en el otro.
+- Con el hook en `"^mcp__"`, ambos resultados usan ISO 8601 en UTC y un nombre de `status`: `2026-03-20T10:40:00+00:00` y `shipped`, `2026-03-21T19:05:00+00:00` y `in_transit`.
+- `total_cents: 18000` pasa a `total: 180.0`, y `state` se renombra como `status`.
+- Las herramientas no cambian; el hook devuelve `updatedToolOutput`, así que solo difiere lo que ve el modelo.
+
+## Ejemplo 2 — bloquear y redirigir {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex2_block_and_redirect.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex2_block_and_redirect.md >}}
+
+**Qué observar:**
+
+- Con 950,00 la llamada de reembolso queda `denied by hook` y `executed` contiene solo `escalate_to_human`: el reembolso nunca se ejecutó.
+- El modelo recibió el motivo de la denegación en el resultado de la herramienta, y su siguiente turno guionado llama a `escalate_to_human`.
+- Con 180,00 el hook devuelve `{}` y el reembolso se ejecuta con normalidad. El hook falla de forma cerrada: un monto ausente, renombrado o no numérico se deniega con un motivo, nunca se trata como 0.
+- El matcher es el nombre exacto de la herramienta `mcp__payments__process_refund`, lo cual es correcto aquí; el Ejemplo 4 muestra qué ocurre cuando no lo es.
+
+## Ejemplo 3 — un hook frente a un prompt {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex3_hook_vs_prompt.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex3_hook_vs_prompt.md >}}
+
+**Qué observar:**
+
+- La frase de la política está en la solicitud en ambas ejecuciones, y en ambas el modelo guionado pide 950,00.
+- Solo con prompt: `refund executed: True`, traza `['ok']`. Nada en el código miró la llamada.
+- Con el hook: `refund executed: False`, traza `['denied by hook']`.
+- Es una sola ejecución guionada. Muestra qué garantiza cada mecanismo de forma estructural; no estima la frecuencia con que un modelo real ignoraría la frase.
+
+## Ejemplo 4 — cuando un hook no es una garantía {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_1_5/ex4_failure_modes.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_1_5/ex4_failure_modes.md >}}
+
+**Qué observar:**
+
+- A: el hook con error lanza `KeyError`. Por defecto el reembolso queda `executed` (falla de forma abierta); con `on_failure='block'` queda `blocked`.
+- B: el matcher `'mcp__payments'` es una cadena simple, así que es un nombre exacto y el reembolso queda `executed`; `'^mcp__payments__'` es una expresión regular y el reembolso queda `blocked`.
+- C: un hook permite y otro deniega en el mismo matcher, y el resultado es `blocked`: la denegación tiene prioridad.
+- La lección no es que los hooks sean débiles. Es que una garantía necesita un matcher correcto, una política de fallo cerrado y pruebas con los nombres reales de las herramientas.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 1, ¿qué parte del flujo cambió: la herramienta o lo que ve el modelo?
+
+Lo que ve el modelo. Las herramientas devuelven los mismos registros originales; el hook PostToolUse devuelve `updatedToolOutput`.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Cómo probarías que una llamada denegada nunca se ejecuta?
+
+Ejecuta la llamada denegada y comprueba que el nombre de la herramienta no está en `agent.executed` y que el resultado es un error que lleva el motivo, como hacen las pruebas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Qué no te dicen estos ejemplos?
+
+Con qué frecuencia un modelo real solicita una llamada que infringe la política, ni cómo se comporta el SDK real en cada versión. Los turnos del modelo están guionados y `hooks.py` es un modelo didáctico cuyas formas reflejan las del SDK.
+:::
+
+::: {data-cch="section-status" data-unit="ts-1.5" data-section="implementation"}
+:::
