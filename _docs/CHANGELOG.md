@@ -1,7 +1,16 @@
 # Changelog
 
+## 2026-12-05 — TS 4.6 and Domain 4 closure
+
+- TS 4.6 (review with several instances or passes), EN/ES, with 12 original questions. Agent-reviewed only.
+- TS 3.6 updated where current documentation now recommends a fresh reviewer (X-23).
+- Domain 4 closed: record in `_docs/reviews/domain-4.md`.
+
 ## 2026-12-05
 
+- TS 4.6 (reviewing with several instances or passes), EN/ES, with 12 original questions (q-0260–q-0271). Not yet reviewed.
+- TS 4.6: changes applied from two agent reviews (originality, tags, wording).
+- TS 3.6 (accepted unit): only the sentences saying the documentation did not state independent review were updated (EN/ES; X-23).
 - TS 4.5 (processing work in batches), EN/ES, with 12 original questions. Reviewed by agents only.
 - The site no longer requests fonts from third-party servers.
 

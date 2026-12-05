@@ -1,0 +1,79 @@
+---
+title: "TS 4.6 · Revisar con varias instancias o pasadas"
+subtitle: "Un revisor sin el historial del autor, pasadas con una sola tarea cada una y hallazgos derivados según una confianza comprobada"
+description: "Unidad de aprendizaje del task statement 4.6 de CCAR-F: por qué la conversación que escribió algo es un juez débil de ello, qué entregar a un revisor independiente, cómo dividir una revisión grande en pasadas por archivo y entre archivos y cómo derivar hallazgos con una pasada de verificación. Incluye un simulador sin conexión, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 4 · 20 %]{.cch-pill} [Guía v1.1, pp. 19–20]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en el TS 4.5]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Una revisión vale lo que el revisor es capaz de poner en duda. Una conversación que acaba de argumentar hasta llegar a una solución tiene ese argumento delante. Una sola petición que debe juzgar treinta archivos, sus interacciones y su propia certeza tiene varias tareas compitiendo a la vez. Ambas pueden devolver un informe seguro y ordenado que pasa por alto lo importante.
+
+Esta unidad trata de la **forma** de una revisión: quién revisa, qué contiene cada petición, cómo se divide el trabajo y qué pasa después con cada hallazgo.
+
+- **El autor complaciente.** Se le pide al que escribió que compruebe el trabajo y lo encuentra bien.
+- **La segunda opinión contaminada.** Un revisor nuevo recibe la explicación del autor junto con el trabajo.
+- **El veredicto dividido.** Dos pasadas leen el mismo hábito y no coinciden.
+- **La costura que nadie leyó.** Cada archivo es correcto por separado y los datos entre ellos no.
+- **El número que se da por cierto.** Una confianza declarada decide lo que las personas nunca ven.
+
+El [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/02-review-quality.qmd#isolation) presentó el revisor independiente dentro de un trabajo de CI, y el [TS 1.6](../../01-agentic-architecture/ts-1-6-task-decomposition/02-applications.qmd#code-review-split) presentó la división en pasadas como forma de descomponer una tarea. Esta unidad no los repite: trabaja sobre el contenido de cada petición, sobre la coherencia y el flujo de datos, y sobre la derivación.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Las afirmaciones sobre Claude Code y la API están *respaldadas por la documentación* (consultada el 2026-12-05) y se citan donde se usan. **El código, los veredictos, los valores de confianza y todas las tasas son inventados.** No se llamó a ningún modelo. Nada de aquí mide con qué frecuencia algún tipo de revisión halla un defecto.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando lo puedas hacer sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-4.6"}
+1. Explicar por qué la conversación que produjo un trabajo tiende a aceptar sus propias decisiones.
+2. Comparar una instancia independiente con las instrucciones de autorrevisión y con pensar más, y decir qué puede y qué no puede cambiar cada una.
+3. Armar una petición de revisión que lleve lo que el revisor necesita y deje fuera el razonamiento del autor.
+4. Dividir una revisión grande en pasadas por archivo, un paso de coherencia y una pasada de integración, cada una con una entrada definida.
+5. Diseñar una pasada de verificación cuya confianza autodeclarada derive los hallazgos, y poner a prueba esa confianza antes de fiarse de ella.
+6. Decidir cuándo basta una sola pasada.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| Criterios que dicen qué informar | [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip) |
+| Hallazgos como salida estructurada | [TS 4.3](../ts-4-3-structured-output/index.qmd) |
+| Trabajos de revisión en CI | [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/index.qmd) |
+| Funciones y diccionarios en Python 3.10+ | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera tres puntos de conocimiento y tres habilidades para el TS 4.6 (guía pp. 19–20), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Explicar por qué la conversación que produjo algo es mala juez de ello, con su razonamiento previo todavía a la vista | [Por qué el autor acepta el trabajo](01-independent-review.qmd#same-session) | 1 | Básico 1 | 260, 271 |
+| K2 | Saber que un revisor que empieza sin ese historial detecta mejor los problemas sutiles que un autor al que se le pide mirar más o pensar más tiempo | [Qué cambian las alternativas](01-independent-review.qmd#alternatives) | 1 | Básico 1 | 261, 271 |
+| K3 | Saber por qué un cambio grande se examina archivo por archivo y luego entre archivos: la atención se mantiene enfocada y los veredictos, coherentes | [Una tarea por pasada](02-passes-and-routing.qmd#split) | 2 | Básico 2, Avanzado 2 | 264, 267 |
+| S1 | Hacer que el código generado lo compruebe otro Claude que nunca vio cómo razonó su autor | [Armar la segunda petición](01-independent-review.qmd#second-instance) | 1 | Intermedio 1 | 262, 263 |
+| S2 | Organizar la revisión de muchos archivos de modo que los defectos locales y los datos que van de un archivo a otro tengan cada uno su pasada | [Entre los archivos](02-passes-and-routing.qmd#integration) | 2 | Básico 2, Intermedio 2, Avanzado 2 | 265, 266 |
+| S3 | Agregar una pasada de comprobación que diga cuán segura está de cada hallazgo, y usar eso, una vez medido, para decidir quién mira | [Verificar y luego derivar](02-passes-and-routing.qmd#verification) | 3 | Intermedio 3, Avanzado 1 | 268, 269, 270 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.6"}
+1. [Revisión independiente: el historial del autor, las alternativas y lo que lleva la segunda petición](01-independent-review.qmd)
+2. [Pasadas y derivación: trabajo por archivo, coherencia, datos entre archivos, verificación, antipatrones y diagnóstico](02-passes-and-routing.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas del contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (consultada el 2026-12-05; discrepancia X-23). El simulador, los hallazgos, los valores de confianza, las tasas y los umbrales son **decisiones didácticas**. El juicio sobre el contenido de las peticiones, el diseño de pasadas y la derivación es una **explicación original**.

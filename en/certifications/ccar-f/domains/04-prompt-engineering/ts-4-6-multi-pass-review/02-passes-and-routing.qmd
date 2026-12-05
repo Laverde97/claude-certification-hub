@@ -1,0 +1,101 @@
+---
+title: "2 · Passes and routing"
+subtitle: "TS 4.6 · Per-file work, consistency, data between files, verification, anti-patterns and diagnosis"
+description: "Dividing a large review into passes with one job each, reconciling contradictory verdicts, tracing data across files, adding a verification pass with self-reported confidence and routing findings with checked thresholds."
+body-classes: cch-unit
+---
+
+## One job per pass {#split}
+
+One request over a large change has to share its attention between every file. Watch for reports in which some modules get line-level remarks and others a passing mention, or in which the same habit is judged differently from one place to the next. Room in the context window answers whether the material can be sent, not how carefully each part will be examined.
+
+Splitting gives each request one job. The structure of the split is covered in [TS 1.6](../../01-agentic-architecture/ts-1-6-task-decomposition/02-applications.qmd#code-review-split). Two points matter for review quality.
+
+**Per-file passes can disagree too.** Separate requests do not see each other's verdicts. Give every pass the same written criteria and the same examples ([TS 4.2](../ts-4-2-few-shot/index.qmd)), have each report a `pattern` name with its verdict (a relative of the [`detected_pattern` field](../ts-4-4-validation-retry/02-self-correction-and-feedback.qmd#detected-pattern)), and compare verdicts by pattern afterwards. Recording accepted constructs as well as flagged ones is what makes the disagreement visible.
+
+**Concatenating reports is not a review of the whole.** That is the shortcut in Example 2: the list holds a flag and an acceptance of the same pattern and nobody is asked to notice. The correction is a consistency step that groups by pattern and sends each conflict to a decision with both code excerpts. The decision may keep both verdicts when the contexts differ; it must say why.
+
+A "per-file" pass is a default, not a law: when two files can only be judged together, such as a table of rules and the code that interprets it, give them to the same local pass (original explanation; the guide speaks of per-file passes).
+
+## Across the files {#integration}
+
+Some defects are in no file. One module stores a time as local; another reads it as UTC. Each is reasonable alone.
+
+The integration pass asks one question: **do the files agree about what passes between them?** Give it what that needs: for each shared value, where it is produced, where it is consumed and what each side assumes (units, time zone, nullability, ownership, error behaviour), with the relevant lines. Signatures alone show a wrong argument count but not that both sides give an integer a different meaning.
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex2_passes.md >}}
+
+The verdicts and the declared meanings are written by hand. Extracting them from real code is itself work that can be wrong or incomplete, so keep tests across module boundaries.
+
+| Choice | Cost | When the other wins |
+|---|---|---|
+| Split into passes | more requests, and a consistency step to maintain | a small change in one file: one pass sees everything that matters |
+| Rich integration input | larger request | few shared values: signatures and a schema may suffice |
+| Parallel per-file passes | no pass learns from another | an ordered investigation where one finding decides where to look next |
+
+A pull request check that blocks merging needs these passes to answer while someone waits; an overnight audit can run them through a batch ([TS 4.5](../ts-4-5-batch-processing/01-choosing-and-scheduling.qmd#fit)), with the integration pass in a later stage.
+
+## Verify, then route {#verification}
+
+A finding pass should be generous enough not to lose real defects. A **verification pass** then takes each finding with the code it refers to and asks a narrower question: does the evidence support this? Each answer is a structured record holding the finding's identifier, a verdict and how sure the verifier says it is (its **self-reported confidence**), written as fields ([TS 4.3](../ts-4-3-structured-output/index.qmd)):
+
+```json
+{"finding_id": "F3", "verdict": "unsure", "confidence": "low", "evidence": "the caller is not in the diff"}
+```
+
+This differs from telling the reviewer to "report only what you are sure of", which [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#confidence) shows to be a poor filter. Here nothing is silently suppressed: confidence is **recorded**, and your code decides what to do with it.
+
+A stated confidence is not a probability. Before it decides anything, take findings that the verifier confirmed and that people have since judged, group them by category and stated confidence, and count how often each group was right. Route on those measured rates, with a minimum number of cases:
+
+| Situation | Route |
+|---|---|
+| confirmed, and the group has proved reliable | post |
+| rejected | log it, and audit a sample |
+| unsure, unreliable group or too few cases, high severity | a person, first |
+| the same, low severity | a person, queue |
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex3_routing.md >}}
+
+All numbers are invented; the thresholds (0.9 and 30 cases) are examples, not recommendations. Reliability can differ by category, which is why a "high" rating is enough to post a bug here but not a naming remark. Recheck after changing the prompt or the model. Confidence calibration is treated again under domain 5 of the guide (TS 5.5), which this hub has not built yet.
+
+A verification pass costs a request per finding, or per group. Skip it when findings are few and a person reads them all anyway.
+
+## Anti-patterns {#anti-patterns}
+
+| Anti-pattern | Why it fails | Correction |
+|---|---|---|
+| "Now review it critically" to the author | the argument for the decision is still there | new instance with requirement and code |
+| Second instance fed the author's rationale | independence in name only | remove it; supply checkable facts |
+| One pass over a large change | uneven depth and contradictory verdicts | per-file passes, then cross-file |
+| Joining per-file reports | conflicts and seams stay unread | consistency step and integration pass |
+| Dropping everything with low confidence | real defects vanish unseen | route to a person and audit |
+
+The last one in code: `naive` drops finding F3, a high-severity security concern, because the verifier was not sure. `route` sends it to a person first.
+
+{{< include /_generated/code/ccar_f/ts_4_6/routing.md >}}
+
+## Diagnosis {#diagnosis}
+
+| Symptom | Likely cause | First thing to look at |
+|---|---|---|
+| The author's review approves, a colleague finds a design error | shared history | the messages sent to the reviewer |
+| A "fresh" reviewer repeats the author's justification | rationale in the handoff | the orchestrator's assembled prompt |
+| Same construct judged both ways | passes without shared criteria or comparison | verdicts grouped by pattern |
+| Defects at module boundaries reach production | integration pass missing or starved | what it received about that value |
+| Confidently posted findings are often wrong | stated confidence never measured | judged findings per category and level |
+| Verifier confirms nearly everything | it was handed the first reviewer's argument | its input; add a known false finding |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. To be thorough, a team gives the integration pass the full text of all 50 changed files. What have they rebuilt?
+Largely the single large pass, with its competing jobs. Give it the values that cross files, both ends of each and the lines that show the assumptions. Let it request more when something is unclear.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A verifier confirms 100 % of findings for a week. How do you tell a good finder from a rubber stamp?
+Seed a few findings you know to be false and see whether they are rejected. Check that the verifier receives the claim and the code, not the finder's persuasive account.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="passes"}
+:::

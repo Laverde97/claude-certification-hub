@@ -1,0 +1,166 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 4.6 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas originales de práctica, tarjetas, glosario, lista de dominio y referencias del TS 4.6."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los sistemas, conteos y tasas de abajo son inventados para practicar.
+
+### Básico 1 — Detecta el supuesto heredado {#ex-basic-1}
+
+Al escribir un formulario de registro, Claude dijo: «Los nombres de usuario son ASCII simple, así que comparar el texto en minúsculas basta para hallar duplicados». Luego se le pide, en la misma conversación, que revise la detección de duplicados. ¿De qué partirá esa revisión y cómo montarías una que pueda cuestionarlo?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Parte de «los nombres son ASCII», dicho y aceptado unos turnos antes. Monta una instancia nueva con el requisito sobre qué caracteres puede tener un nombre (o la constancia de que no se dio ninguno), el código de validación y el de comparación, y ninguna afirmación sobre ASCII. Una prueba con nombres no ASCII lo resuelve con independencia de ambos revisores.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — ¿Qué paso puede verlo? {#ex-basic-2}
+
+Nombra el paso (pasada por archivo, paso de coherencia, pasada de integración) para: (a) un archivo que no se cierra; (b) un peso escrito en gramos y leído en kilogramos por otro módulo; (c) un patrón de fecha que nunca puede coincidir con una fecha válida.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) pasada por archivo. (b) pasada de integración, con los dos extremos y sus unidades. (c) pasada por archivo. El paso de coherencia no tiene aquí nada que comparar, y la pasada de integración no tiene ningún valor que cruce archivos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Limpia el traspaso {#ex-int-1}
+
+Un orquestador envía a un revisor: (1) el *diff*; (2) «el autor verificó que los números de asiento son únicos»; (3) el texto del tiquete; (4) los criterios de revisión del equipo; (5) el plan paso a paso del autor; (6) el esquema de la base de datos. Conserva, descarta o transforma cada uno.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Conserva 1, 3, 4 y 6. Descarta 5. Transforma 2: quita el veredicto y deja que el revisor compruebe la unicidad contra el esquema; si una restricción la garantiza, el esquema ya lo dice.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Alimenta la pasada de integración {#ex-int-2}
+
+Un cambio de reservas toca `quote.py`, que devuelve un precio con impuesto incluido, e `invoice.py`, que suma el impuesto al precio que recibe. Escribe la entrada que permite a una pasada de integración verlo.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El valor compartido `price`; el productor y las líneas que suman el impuesto; el consumidor y las líneas que lo suman otra vez; el supuesto de cada lado dicho como «impuesto incluido» o «sin impuesto»; la pregunta «¿están de acuerdo los dos lados?». Una firma `price: float` en ambos lados no lo revelaría.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Registra lo que la derivación necesita {#ex-int-3}
+
+Define los campos de un hallazgo verificado para que pueda publicarse, derivarse y usarse más tarde para comprobar los valores de confianza.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Por ejemplo: identificador, archivo y línea, categoría, patrón, severidad, afirmación, evidencia, veredicto, confianza autodeclarada, versión del *prompt* y del modelo y, llenado después por una persona, si acertó. Sin la categoría y el juicio posterior no se puede calcular ninguna tasa; sin las versiones se mezclan tasas de montajes distintos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Lee el historial {#ex-adv-1}
+
+Personas juzgaron estos hallazgos verificados: lógica, declarados «high»: 114 aciertos de 120; lógica, declarados «medium»: 30 de 50; seguridad, declarados «high»: 9 de 10. El equipo publica automáticamente solo los grupos con al menos 40 casos y al menos 90 % de aciertos. ¿Qué puede publicarse?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Solo lógica/high (95 %, 120 casos). Lógica/medium está en 60 %. Seguridad/high muestra 90 % sobre 10 casos, muy pocos para fiarse; va a una persona mientras se acumulan casos. Los umbrales son una decisión del equipo, no una propiedad del modelo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Planea una revisión que no puede correr toda a la vez {#ex-adv-2}
+
+Un equipo cambia el nombre de un campo de un formato de configuración compartido y pasa su unidad de segundos a milisegundos. Se editan el cargador, tres servicios y un *script* de despliegue. Solo el autor del cargador conoce la unidad anterior, y la fusión espera la revisión. Planea las pasadas, di qué puede correr en paralelo y nombra los costos.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Corre en paralelo las pasadas locales, una por archivo, con los mismos criterios. Declara la unidad anterior y la nueva como datos en cada petición que los necesite, sin el argumento del autor de que el cambio está completo. Después compara los veredictos y corre una pasada de integración que liste, para el campo renombrado, el cargador y cada consumidor con la unidad que supone, incluidos los que no se editaron. Verifica los hallazgos. Costos: varias peticiones, esperar la pasada local más lenta antes de poder comparar los veredictos y una lista de consumidores que hay que armar buscando y puede quedar incompleta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.6" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: una arquitectura de revisión en papel y en un simulador {#integrative}
+
+Para un cambio propio, sin conexión:
+
+1. Escribe la petición que recibe un revisor independiente y lista lo que dejaste fuera y por qué.
+2. Define las pasadas por archivo y sus criterios comunes.
+3. Escribe la entrada de integración para dos valores que cruzan archivos.
+4. Agrega al simulador un conflicto y un desajuste propios.
+5. Define el registro de verificación y las reglas de derivación, incluido el caso sin historial.
+6. Describe un cambio lo bastante pequeño como para usar una sola pasada.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-4.6"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 4.6 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor está mal. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-4.6"}
+El conjunto de práctica interactivo requiere JavaScript.
+:::
+
+## Tarjetas {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.6"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.6" data-unit="ts-4.6"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Dominas el TS 4.6 cuando puedes, sin apuntes:
+
+- explicar por qué la conversación del autor tiende a aceptar sus propias decisiones;
+- armar una petición de revisión independiente en su contenido;
+- dividir una revisión grande y dar a cada paso su entrada;
+- conciliar veredictos en conflicto y seguir los datos entre archivos;
+- derivar hallazgos con una confianza que hayas medido;
+- decir cuándo basta una pasada.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultado |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.6, pp. 19–20 | Guía oficial del examen | Conocimientos K1–K3, habilidades S1–S3 | 2026-12-05 |
+| [Claude Code: best practices](https://code.claude.com/docs/en/best-practices) | Documentación oficial | Revisor con contexto limpio; un revisor al que se le piden vacíos halla algunos (X-23) | 2026-12-05 |
+| [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) | Documentación oficial | Consejo de autocomprobación y su excepción; encadenar borrador, revisión y ajuste (X-23) | 2026-12-05 |
+| [Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) | Documentación oficial | El historial viaja con cada turno; bloques de *thinking* conservados; más contexto no es mejor por sí solo | 2026-12-05 |
+| [Code Review](https://code.claude.com/docs/en/code-review) | Documentación oficial | *Complementario:* un producto administrado con varios agentes y un paso de verificación, para planes Team y Enterprise | 2026-12-05 |
+| [TS 1.6](../../01-agentic-architecture/ts-1-6-task-decomposition/index.qmd) y [TS 3.6](../../03-claude-code/ts-3-6-ci-cd/index.qmd) | Este sitio | Descomposición; revisión independiente en CI | 2026-12-05 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-23). El simulador y toda confianza, tasa y umbral son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="practice"}
+:::

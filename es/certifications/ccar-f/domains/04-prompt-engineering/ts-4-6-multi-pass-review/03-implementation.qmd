@@ -1,0 +1,100 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 4.6 · Contenido de las peticiones, un paso de coherencia, datos entre archivos y derivación por confianza, todo sin conexión"
+description: "Modelo didáctico en Python de arquitecturas de revisión: comparar lo que llevan las peticiones de revisión, hallar veredictos en conflicto y desajustes entre archivos, y derivar hallazgos con una confianza medida, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo la biblioteca estándar |
+| Módulos | `model.py` (peticiones de revisión), `passes.py` (pasadas, conflictos, flujo de datos), `routing.py` (derivación) |
+| Datos | Valores en memoria; no se lee ni escribe ningún archivo, y no se usa *shell*, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts46_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_6.ex1_context
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un revisor. Ningún modelo lee código: los veredictos, los significados declarados, las confianzas y el historial están escritos a mano. Las pruebas demuestran que las funciones hacen lo que dicen las páginas, no que una arquitectura de revisión halle más defectos.
+:::
+
+::: {.callout-note collapse="true"}
+## Código: model.py (peticiones de revisión)
+
+{{< include /_generated/code/ccar_f/ts_4_6/model.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código: passes.py (pasadas, conflictos, flujo de datos)
+
+{{< include /_generated/code/ccar_f/ts_4_6/passes.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código: routing.py (derivación)
+
+{{< include /_generated/code/ccar_f/ts_4_6/routing.md >}}
+:::
+
+## Ejemplo 1 — Qué lleva cada petición {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_6/ex1_context.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex1_context.md >}}
+
+**En qué fijarse:**
+
+- Un solo mensaje no equivale a independiente: la segunda petición es corta y sigue contaminada.
+- `inspect` busca una nota conocida. Un traspaso real exige revisar cómo se arma, no buscar una cadena.
+
+## Ejemplo 2 — Conflictos y costuras {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_6/ex2_passes.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex2_passes.md >}}
+
+**En qué fijarse:**
+
+- La lista unida contiene el conflicto sin anunciarlo.
+- Los dos desajustes involucran archivos que son coherentes por separado.
+- Un conflicto es una pregunta por decidir, no la prueba de que un veredicto esté mal.
+
+## Ejemplo 3 — Derivar por una confianza comprobada {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_6/ex3_routing.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex3_routing.md >}}
+
+**En qué fijarse:**
+
+- La regla ingenua descarta F3 y la comprobada lo lleva primero a una persona.
+- F4 se rechaza con confianza alta: la regla ingenua lo publicaría porque lee la confianza sin el veredicto.
+- F5 declara confianza alta en una categoría donde «high» acertó solo el 55 % de las veces, así que mira una persona.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Agregas una categoría nueva, `performance`, al ejemplo 3. ¿Adónde van sus hallazgos confirmados de confianza alta?
+A una persona. No hay casos juzgados, así que `measured` no devuelve tasa y `route` no confía en el grupo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En `passes.py`, un archivo lee un valor que ningún archivo escribe. ¿Qué informa `data_flow`?
+Nada, y es un vacío: solo empareja quienes escriben con quienes leen. Una entrada de integración real debería listar también las lecturas y escrituras sin pareja.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="implementation"}
+:::

@@ -1,0 +1,100 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 4.6 · Request contents, a consistency step, data between files and confidence routing, all offline"
+description: "Python teaching model of review architectures: comparing what review requests carry, finding conflicting verdicts and cross-file mismatches, and routing findings with a measured confidence, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `model.py` (review requests), `passes.py` (passes, conflicts, data flow), `routing.py` (routing) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts46_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_6.ex1_context
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not a reviewer. No model reads any code: the verdicts, the declared meanings, the confidences and the history are written by hand. The tests prove that the functions do what the pages say, not that a review architecture finds more defects.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: model.py (review requests)
+
+{{< include /_generated/code/ccar_f/ts_4_6/model.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: passes.py (passes, conflicts, data flow)
+
+{{< include /_generated/code/ccar_f/ts_4_6/passes.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: routing.py (routing)
+
+{{< include /_generated/code/ccar_f/ts_4_6/routing.md >}}
+:::
+
+## Example 1 — What each request carries {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_6/ex1_context.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex1_context.md >}}
+
+**What to notice:**
+
+- One message is not the same as independent: the second request is short and still contaminated.
+- `inspect` looks for one known note. A real handoff needs review of how it is assembled, not a string search.
+
+## Example 2 — Conflicts and seams {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_6/ex2_passes.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex2_passes.md >}}
+
+**What to notice:**
+
+- The joined list contains the conflict without announcing it.
+- Both mismatches involve files that are consistent on their own.
+- A conflict is a question to decide, not proof that one verdict is wrong.
+
+## Example 3 — Routing by checked confidence {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_6/ex3_routing.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex3_routing.md >}}
+
+**What to notice:**
+
+- F3 is dropped by the naive rule and reaches a person first with the checked one.
+- F4 is rejected with high confidence: the naive rule would post it because it reads confidence without the verdict.
+- F5 states high confidence in a category where high was right only 55 % of the time, so a person looks.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. You add a new category, `performance`, to Example 3. Where do its confirmed high-confidence findings go?
+To a person. There are no judged cases, so `measured` returns no rate and `route` does not trust the group.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In `passes.py`, a file reads a value that no file writes. What does `data_flow` report?
+Nothing, which is a gap: it only pairs writers with readers. A real integration input should list unmatched reads and writes too.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="implementation"}
+:::

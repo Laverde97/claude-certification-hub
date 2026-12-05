@@ -1,0 +1,74 @@
+---
+title: "1 · Revisión independiente"
+subtitle: "TS 4.6 · El historial del autor, las alternativas y lo que lleva la segunda petición"
+description: "Por qué la conversación que produjo un trabajo es una revisora débil de él, en qué se diferencia una instancia independiente de las instrucciones de autorrevisión y del extended thinking, y qué incluir y excluir en la petición de revisión."
+body-classes: cch-unit
+---
+
+## Por qué el autor acepta el trabajo {#same-session}
+
+Una conversación no es una memoria que se desvanece. Cada turno nuevo se responde con los turnos anteriores dentro de la petición: el requisito tal como el modelo lo entendió, las opciones que descartó, las razones que dio y, en los modelos que los conservan, sus bloques de *thinking* anteriores ([ventanas de contexto](https://platform.claude.com/docs/en/build-with-claude/context-windows), consultado el 2026-12-05; los bloques de *thinking* son material complementario).
+
+Supón que el autor decidió que una estancia en un estacionamiento siempre dura un número entero de horas. Un «ahora revisa tu trabajo» llega justo después de esa decisión y de su justificación. La revisión parte de la creencia que debería poner a prueba, así que **poco la empuja a dudar**. Es una tendencia, no una regla: la autorrevisión sí detecta descuidos, casos faltantes que puede contrastar con el requisito y errores que una ejecución de pruebas deja ver.
+
+## Qué cambian las alternativas {#alternatives}
+
+| Opción | Qué cambia | Qué se mantiene |
+|---|---|---|
+| «Revisa tu trabajo con ojo crítico» en la misma conversación | la instrucción | todo el historial que llevó a la decisión |
+| *Extended thinking* o un razonamiento más profundo en esa conversación | cuánto se razona | el punto de partida del razonamiento |
+| Una instancia nueva con el trabajo y el requisito | el punto de partida | la misma familia de modelos, con sus puntos ciegos generales |
+
+Para los problemas sutiles que nacen de un supuesto, la tercera opción es la más fuerte: tiene que reconstruir por qué el código está bien y puede no lograrlo, que es la señal que buscas. Las dos primeras son más baratas y siguen siendo útiles como **primer filtro**, antes de la pasada independiente o donde un error cuesta poco.
+
+La independencia no es omnisciencia. Una segunda instancia de un modelo puede compartir con la primera una creencia errónea sobre una biblioteca. Las pruebas, el análisis estático y una persona siguen siendo líneas de defensa aparte.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** cuando importa un defecto oculto, elige un revisor que nunca vio cómo se produjo el trabajo, antes que pedirle al autor que se revise o que piense durante más tiempo.
+
+**En la documentación actual** (consultada el 2026-12-05; discrepancia X-23) también se recomienda pedirle a Claude que verifique su respuesta contra criterios declarados antes de terminar, sobre todo en código y matemáticas, con una excepción declarada para Claude Opus 5, que tiende a verificar de más. Las buenas prácticas de Claude Code recomiendan un revisor con contexto limpio porque no ha visto el razonamiento del autor, y advierten que un revisor al que se le piden vacíos encontrará algunos. Los dos consejos son compatibles: la autocomprobación como hábito barato y la revisión independiente donde un defecto no detectado importa. La documentación no publica una comparación con cifras en la que esta unidad se apoye.
+:::
+
+## Armar la segunda petición {#second-instance}
+
+«Una instancia aparte» es una afirmación sobre **lo que contiene la petición**, no sobre cuántos procesos corren. Una segunda llamada a la API, una sesión nueva o un subagente que recibe el relato del autor es un lector nuevo del argumento viejo.
+
+| Incluir | Dejar fuera |
+|---|---|
+| el requisito, tal como lo declaró quien lo pidió | la explicación del autor sobre por qué el código es correcto |
+| el *diff* y el código que toca | la conversación generadora y su *thinking* |
+| los estándares del proyecto y los criterios de revisión ([TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip)) | veredictos como «ya está probado, es seguro» |
+| datos que el revisor no puede inferir: una excepción deliberada, una versión soportada | una opinión presentada como uno de esos datos |
+
+La línea entre un dato y una justificación es quién puede responder por él. «El dueño del producto quiere los primeros 15 minutos gratis» es un requisito. «Las estancias son de horas enteras porque la barrera las redondea» es una creencia del autor; si importa, entrega al revisor la interfaz de la barrera y deja que la compruebe.
+
+En la práctica esto significa empezar una conversación nueva sin reanudar ni bifurcar la que escribió el código (el [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) explica qué arrastran esas dos operaciones).
+
+### Un antipatrón resuelto paso a paso {#worked}
+
+Un *pipeline* ya llama a una segunda instancia. Su petición se arma así:
+
+{{< include /_generated/code/ccar_f/ts_4_6/model.md >}}
+
+`handoff_with_rationale` crea una conversación de un solo mensaje, así que parece independiente. Todavía lleva la creencia que esconde el defecto. El requisito cobra por hora **iniciada**, pero `charge(30, 3)` devuelve 0 aunque 30 minutos superan el cuarto de hora gratuito; la división entera solo es correcta bajo la creencia del autor. La corrección es `independent_review`: la misma tarea, el mismo requisito, el mismo código, sin la nota. El ejemplo 1 compara lo que lleva cada petición.
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex1_context.md >}}
+
+La salida describe las peticiones. No afirma que algún modelo encuentre o pase por alto el defecto.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un revisor independiente informa como error que las reservas canceladas nunca se borran. Conservarlas es una regla legal de retención. ¿Fue un error la independencia?
+No. A la petición le faltaba un requisito. Agrega la regla de retención como un dato declarado, con su fuente. No lo arregles pegando toda la conversación del autor, que traería de vuelta los supuestos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un desarrollador cambia la redacción de tres mensajes de error y quiere que se revisen. ¿Hace falta una segunda instancia?
+No necesariamente. Una autocomprobación contra las pautas de mensajes es proporcionada: hay poco razonamiento que pueda anclar y un error cuesta poco. Reserva la revisión independiente para cambios en los que un supuesto inadvertido saldría caro.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="independence"}
+:::

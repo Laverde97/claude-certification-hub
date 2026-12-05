@@ -205,3 +205,7 @@ Details of each review round: `_docs/reviews/ts-1.1.md`.
 ## TS 4.5 (q-0248 to q-0259), 2026-12-05
 
 Agent reviews only. Details in `_docs/reviews/ts-4.5.md`. SC-6 simulator risk record unchanged.
+
+## TS 4.6 (q-0260 to q-0271), 2026-12-05
+
+Quality-assured by independent agents; no human validation. Eligible by scenario 1 to 6: 35, 44, 30, 63, 35, 33. Details: `_docs/reviews/ts-4.6.md`, `_docs/reviews/domain-4.md`.

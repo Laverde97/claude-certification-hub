@@ -2,6 +2,19 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-05 — TS 4.6 and Domain 4 closure
+
+Passed: full build 0 warnings; `pytest` 740; `test:js` 26; `test:e2e` 309 on the second run (first run 308 passed, 1 failed: a stale glossary count in the new spec, corrected); `validate_questions` 267, 0 errors, 0 warnings; `paraphrase_check --all` 0 findings over 24 units (a screen, not proof). Not executed: any model API call.
+
+## 2026-12-05 — TS 4.6 built, not reviewed
+
+Isolated native copy (`_private/validate_native.sh`).
+
+- **Passed:** build (0 warnings); `paraphrase_check.py --all` after rewording one callout (EN/ES), done after the build and suites, which were not rerun; `npm run test:js` 26; `npm run test:e2e` 309; `validate_questions.py` 267 questions, 0 errors; `terminology.py`; `paraphrase_check.py ts-4.6`.
+- **Failed:** `uv run pytest` 739 passed, 1 failed: `test_ts11_unit.py::test_question_bank_passes_structural_validation`, which requires 0 warnings. The 12 warnings are the unconfirmed scope of q-0260–q-0271, pending independent review.
+- **After the agent reviews' changes:** `validate_questions.py` 0 errors; `terminology.py`, `paraphrase_check.py` and the TS 4.6 and TS 3.6 unit tests (45) passed. Build, full pytest, JS and e2e not rerun.
+- **Not executed:** re-review of the changes; human validation.
+
 ## Run 2026-12-05 — TS 4.5 accepted (snapshot on the native Linux filesystem)
 
 Passed: full build 0 warnings; `pytest` 725; `test:js` 26; `test:e2e` 298; `validate_questions` 255 questions, 0 errors, 0 warnings; terminology; `paraphrase_check --all` 0 findings over 23 units (a screen, not proof). Not executed: any API or batch call.

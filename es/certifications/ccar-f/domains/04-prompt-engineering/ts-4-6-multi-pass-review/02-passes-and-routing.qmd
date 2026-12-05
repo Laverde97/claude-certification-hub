@@ -1,0 +1,101 @@
+---
+title: "2 · Pasadas y derivación"
+subtitle: "TS 4.6 · Trabajo por archivo, coherencia, datos entre archivos, verificación, antipatrones y diagnóstico"
+description: "Dividir una revisión grande en pasadas con una sola tarea cada una, conciliar veredictos contradictorios, seguir los datos entre archivos, agregar una pasada de verificación con confianza autodeclarada y derivar hallazgos con umbrales comprobados."
+body-classes: cch-unit
+---
+
+## Una tarea por pasada {#split}
+
+Una petición sobre un cambio grande tiene que repartir su atención entre todos los archivos. Fíjate en informes en los que unos módulos reciben observaciones línea por línea y otros una mención de paso, o en los que un mismo hábito se juzga distinto de un lugar a otro. El espacio en la ventana de contexto responde si el material se puede enviar, no con cuánto cuidado se examinará cada parte.
+
+Dividir da a cada petición una sola tarea. La estructura de la división está en el [TS 1.6](../../01-agentic-architecture/ts-1-6-task-decomposition/02-applications.qmd#code-review-split). Dos puntos pesan en la calidad de la revisión.
+
+**Las pasadas por archivo también pueden discrepar.** Las peticiones separadas no ven los veredictos de las otras. Entrega a todas las pasadas los mismos criterios escritos y los mismos ejemplos ([TS 4.2](../ts-4-2-few-shot/index.qmd)), haz que cada una informe un nombre de `pattern` (patrón) con su veredicto (pariente del [campo `detected_pattern`](../ts-4-4-validation-retry/02-self-correction-and-feedback.qmd#detected-pattern)) y compara después los veredictos por patrón. Registrar las construcciones aceptadas además de las señaladas es lo que hace visible el desacuerdo.
+
+**Concatenar informes no es revisar el conjunto.** Ese es el atajo del ejemplo 2: la lista contiene una señal y una aceptación del mismo patrón y a nadie se le pide notarlo. La corrección es un paso de coherencia que agrupa por patrón y envía cada conflicto a una decisión con los dos fragmentos de código. La decisión puede mantener ambos veredictos cuando los contextos difieren; debe decir por qué.
+
+La pasada «por archivo» es un punto de partida, no una ley: cuando dos archivos solo se pueden juzgar juntos, como una tabla de reglas y el código que la interpreta, entrégalos a la misma pasada local (explicación original; la guía habla de pasadas por archivo).
+
+## Entre los archivos {#integration}
+
+Algunos defectos no están en ningún archivo. Un módulo guarda una hora como local; otro la lee como UTC. Cada uno es razonable por separado.
+
+La pasada de integración hace una sola pregunta: **¿están de acuerdo los archivos sobre lo que pasa de uno a otro?** Dale lo que eso requiere: para cada valor compartido, dónde se produce, dónde se consume y qué supone cada lado (unidades, zona horaria, posibilidad de valor nulo, propiedad, comportamiento ante errores), con las líneas pertinentes. Las firmas por sí solas muestran un número de argumentos equivocado, pero no que los dos lados den a un entero un significado distinto.
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex2_passes.md >}}
+
+Los veredictos y los significados declarados están escritos a mano. Extraerlos de código real es en sí un trabajo que puede estar mal o incompleto, así que conserva pruebas en las fronteras entre módulos.
+
+| Decisión | Costo | Cuándo gana la otra |
+|---|---|---|
+| Dividir en pasadas | más peticiones y un paso de coherencia que mantener | un cambio pequeño en un archivo: una pasada ve todo lo que importa |
+| Entrada de integración rica | petición más grande | pocos valores compartidos: pueden bastar las firmas y un esquema |
+| Pasadas por archivo en paralelo | ninguna pasada aprende de otra | una investigación ordenada en la que un hallazgo decide dónde mirar después |
+
+Una comprobación de *pull request* que bloquea la fusión necesita que estas pasadas respondan mientras alguien espera; una auditoría nocturna puede correrlas en lote ([TS 4.5](../ts-4-5-batch-processing/01-choosing-and-scheduling.qmd#fit)), con la pasada de integración en una etapa posterior.
+
+## Verificar y luego derivar {#verification}
+
+Una pasada de búsqueda debe ser lo bastante generosa para no perder defectos reales. Luego, una **pasada de verificación** toma cada hallazgo con el código al que se refiere y hace una pregunta más estrecha: ¿la evidencia lo sostiene? Cada respuesta es un registro estructurado con el identificador del hallazgo, un veredicto y cuán seguro dice estar el verificador (su **confianza autodeclarada**), escritos como campos ([TS 4.3](../ts-4-3-structured-output/index.qmd)):
+
+```json
+{"finding_id": "F3", "verdict": "unsure", "confidence": "low", "evidence": "the caller is not in the diff"}
+```
+
+Esto es distinto de decirle al revisor «informa solo aquello de lo que estés seguro», que el [TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#confidence) muestra como un mal filtro. Aquí nada se suprime en silencio: la confianza se **registra** y tu código decide qué hacer con ella.
+
+Una confianza declarada no es una probabilidad. Antes de que decida algo, toma hallazgos que el verificador haya confirmado y que personas hayan juzgado después, agrúpalos por categoría y confianza declarada y cuenta cuántas veces acertó cada grupo. Deriva según esas tasas medidas, con un número mínimo de casos:
+
+| Situación | Destino |
+|---|---|
+| confirmado y el grupo ha demostrado ser fiable | publicar |
+| rechazado | registrarlo y auditar una muestra |
+| dudoso, grupo poco fiable o muy pocos casos, severidad alta | una persona, primero |
+| lo mismo, severidad baja | una persona, en cola |
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex3_routing.md >}}
+
+Todos los números son inventados; los umbrales (0,9 y 30 casos) son ejemplos, no recomendaciones. La fiabilidad puede variar según la categoría, y por eso aquí una calificación «high» basta para publicar un error, pero no una observación sobre nombres. Vuelve a comprobar después de cambiar el *prompt* o el modelo. La calibración de la confianza vuelve a tratarse en el dominio 5 de la guía (TS 5.5), que este sitio todavía no ha construido.
+
+Una pasada de verificación cuesta una petición por hallazgo, o por grupo. Omítela cuando los hallazgos son pocos y una persona los lee todos de cualquier modo.
+
+## Antipatrones {#anti-patterns}
+
+| Antipatrón | Por qué falla | Corrección |
+|---|---|---|
+| «Ahora revísalo con ojo crítico» al autor | el argumento a favor de la decisión sigue ahí | instancia nueva con requisito y código |
+| Segunda instancia alimentada con la justificación del autor | independencia solo de nombre | quitarla; entregar datos comprobables |
+| Una sola pasada sobre un cambio grande | profundidad desigual y veredictos contradictorios | pasadas por archivo y luego entre archivos |
+| Unir los informes por archivo | los conflictos y las costuras quedan sin leer | paso de coherencia y pasada de integración |
+| Descartar todo lo de confianza baja | defectos reales desaparecen sin que nadie los vea | derivar a una persona y auditar |
+
+El último, en código: `naive` descarta el hallazgo F3, una inquietud de seguridad de severidad alta, porque el verificador no estaba seguro. `route` la envía primero a una persona.
+
+{{< include /_generated/code/ccar_f/ts_4_6/routing.md >}}
+
+## Diagnóstico {#diagnosis}
+
+| Síntoma | Causa probable | Qué mirar primero |
+|---|---|---|
+| La revisión del autor aprueba y un colega halla un error de diseño | historial compartido | los mensajes enviados al revisor |
+| Un revisor «nuevo» repite la justificación del autor | justificación en el traspaso | el *prompt* que armó el orquestador |
+| La misma construcción juzgada de las dos maneras | pasadas sin criterios comunes ni comparación | los veredictos agrupados por patrón |
+| Defectos en las fronteras de módulos llegan a producción | pasada de integración ausente o sin datos | qué recibió sobre ese valor |
+| Hallazgos publicados con seguridad suelen estar mal | la confianza declarada nunca se midió | hallazgos juzgados por categoría y nivel |
+| El verificador confirma casi todo | se le entregó el argumento del primer revisor | su entrada; agrega un hallazgo falso conocido |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Para ser exhaustivo, un equipo entrega a la pasada de integración el texto completo de los 50 archivos cambiados. ¿Qué han reconstruido?
+En buena medida, la pasada única y grande, con sus tareas en competencia. Entrega los valores que cruzan archivos, los dos extremos de cada uno y las líneas que muestran los supuestos. Deja que pida más cuando algo no esté claro.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un verificador confirma el 100 % de los hallazgos durante una semana. ¿Cómo distingues un buen buscador de un sello automático?
+Siembra unos pocos hallazgos que sepas falsos y mira si los rechaza. Comprueba que el verificador reciba la afirmación y el código, no el relato persuasivo de quien buscó.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="passes"}
+:::

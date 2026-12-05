@@ -1,0 +1,74 @@
+---
+title: "1 · Independent review"
+subtitle: "TS 4.6 · The author's history, the alternatives and what the second request carries"
+description: "Why a conversation that produced work is a weak reviewer of it, how an independent instance differs from self-review instructions and extended thinking, and what to put in and leave out of the review request."
+body-classes: cch-unit
+---
+
+## Why the author accepts the work {#same-session}
+
+A conversation is not a memory that fades. Each new turn is answered with the earlier turns in the request: the requirement as the model understood it, the options it rejected, the reasons it gave and, on models that keep them, its earlier thinking blocks ([context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows), consulted 2026-12-05; thinking blocks are complementary).
+
+Suppose the author decided that a parking stay is always a whole number of hours. A later "now check your work" arrives right after that decision and its justification. The check starts from the belief it ought to test, so it has **little to push it toward doubt**. This is a tendency, not a rule: self-review does catch slips, missing cases it can compare with the requirement, and errors a test run exposes.
+
+## What the alternatives change {#alternatives}
+
+| Option | What changes | What stays |
+|---|---|---|
+| "Review your work critically" in the same conversation | the instruction | the whole history that led to the decision |
+| Extended or deeper thinking in that conversation | how much is reasoned | the starting point of the reasoning |
+| A new instance with the work and the requirement | the starting point | the same model family, with its general blind spots |
+
+For subtle problems that grow out of an assumption, the third option is the stronger one: it has to reconstruct why the code is right and may fail to, which is the signal you want. The first two are cheaper and still useful as a **first filter**, before the independent pass or where a mistake costs little.
+
+Independence is not omniscience. A second instance of a model can share a mistaken belief about a library with the first. Tests, static analysis and a person remain separate lines of defence.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** when a hidden flaw matters, choose a reviewer that never saw how the work was produced, ahead of asking the author to check itself or to think for longer.
+
+**In the current documentation** (consulted 2026-12-05; discrepancy X-23), asking Claude to verify its answer against stated criteria before finishing is also recommended, especially for code and mathematics, with a stated exception for Claude Opus 5, which tends to over-verify. The Claude Code best practices recommend a reviewer in a fresh context because it has not seen the author's reasoning, and warn that a reviewer asked to find gaps will find some. The two pieces of advice are compatible: self-check as a cheap habit, independent review where a missed defect matters. The documentation publishes no comparison with figures that this unit relies on.
+:::
+
+## Building the second request {#second-instance}
+
+"A separate instance" is a statement about **what the request contains**, not about how many processes run. A second API call, a new session or a subagent that is handed the author's account is a new reader of the old argument.
+
+| Include | Leave out |
+|---|---|
+| the requirement, as the requester stated it | the author's explanation of why the code is correct |
+| the diff and the code it touches | the generating conversation and its thinking |
+| project standards and review criteria ([TS 4.1](../ts-4-1-explicit-criteria/01-explicit-criteria.qmd#report-skip)) | verdicts such as "already tested, safe" |
+| facts the reviewer cannot infer: a deliberate exception, a supported version | an opinion presented as one of those facts |
+
+The line between a fact and a rationale is who can vouch for it. "The product owner wants the first 15 minutes free" is a requirement. "Stays are whole hours because the barrier rounds them" is the author's belief; if it matters, give the reviewer the barrier's interface and let it check.
+
+In practice this means starting a new conversation without resuming or forking the one that wrote the code ([TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) explains what those two carry over).
+
+### An anti-pattern worked through {#worked}
+
+A pipeline already calls a second instance. Its request is assembled like this:
+
+{{< include /_generated/code/ccar_f/ts_4_6/model.md >}}
+
+`handoff_with_rationale` creates a one-message conversation, so it looks independent. It still carries the belief that hides the defect. The requirement charges per **started** hour, yet `charge(30, 3)` returns 0 although 30 minutes is beyond the free quarter; the floor division is only right under the author's belief. The correction is `independent_review`: same task, same requirement, same code, no note. Example 1 compares what each request carries.
+
+{{< include /_generated/outputs/ccar_f/ts_4_6/ex1_context.md >}}
+
+The output describes the requests. It does not claim that any model finds or misses the defect.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An independent reviewer reports as a bug that cancelled bookings are never deleted. Keeping them is a legal retention rule. Was independence a mistake?
+No. The request lacked a requirement. Add the retention rule as a stated fact, with its source. Do not repair it by pasting the author's whole conversation, which would bring the assumptions back.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A developer changes the wording of three error messages and wants them checked. Is a second instance required?
+Not necessarily. A self-check against the message guidelines is proportionate: little reasoning to be anchored by, and a cheap mistake. Reserve independent review for changes where an unnoticed assumption would be costly.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.6" data-section="independence"}
+:::
