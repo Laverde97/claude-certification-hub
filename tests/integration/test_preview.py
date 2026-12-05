@@ -9,7 +9,7 @@ import sys
 import pytest
 from bs4 import BeautifulSoup
 
-from conftest import LANGS, ROOT, load_json
+from conftest import LANGS, ROOT, SITE, load_json
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -143,3 +143,12 @@ def test_progress_figures_match_data(site, blueprint, lang):
         assert box, page
         assert [re.findall(r"\d+", row.select("td")[1].get_text()) for row in box.select("tbody tr")] == expected, page
         assert [int(li.get_text().rsplit(":", 1)[1]) for li in box.select("li")] == [fig[k] for k in ("questions", "eligible", "terms", "cards")], page
+
+
+def test_no_stylesheet_or_page_loads_third_party_assets():
+    """Visitors must not be sent to any outside host just by opening a page."""
+    css = re.compile(r"""(?:@import\s*(?:url\()?|url\()\s*["']?(?:https?:)?//""", re.I)
+    html = re.compile(r"""<(?:script|img|iframe|source)\b[^>]*\bsrc=["'](?:https?:)?//|<link\b[^>]*rel=["'](?:stylesheet|preconnect|preload)["'][^>]*href=["'](?:https?:)?//""", re.I)
+    bad = [str(p.relative_to(SITE)) for p in SITE.rglob("*.css") if css.search(p.read_text(encoding="utf-8", errors="ignore"))]
+    bad += [str(p.relative_to(SITE)) for p in SITE.rglob("*.html") if html.search(p.read_text(encoding="utf-8", errors="ignore"))]
+    assert bad == []

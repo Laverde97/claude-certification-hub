@@ -2,6 +2,12 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-05 — no third-party fonts (snapshot on the native Linux filesystem)
+
+Full build 0 warnings; `pytest` 706 passed (second and third attempts followed fixes to the new test and to the validation harness); `test:js` 26 passed; `test:e2e` 287 passed; 243 questions, 0 errors, 0 warnings.
+
+Measured, same 688 unit tests: 1,752 s on the Windows-mounted drive against 20 s on the native filesystem.
+
 ## Run 2026-12-05 — web preview closure (snapshot of all uncommitted files, on the Linux filesystem)
 
 | Suite | Result |
