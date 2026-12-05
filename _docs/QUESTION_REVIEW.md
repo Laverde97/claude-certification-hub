@@ -36,7 +36,9 @@ q-0224…q-0235: 12 questions, all **quality-assured**, all exam-core and simula
 
 ## Simulator viability risk — SC-6 (recorded 2026-12-04)
 
-After TS 4.4: sc-1 35, sc-2 41, sc-3 30, sc-4 61, sc-5 26, sc-6 24 (217 of 243). Viability is still not demonstrated.
+After TS 4.5 (2026-12-05; new questions quality-assured by independent agents, no human validation): sc-1 35, sc-2 41, sc-3 30, sc-4 61, sc-5 30, sc-6 31 (228 of 255). Viability is still not demonstrated.
+
+After TS 4.4 (history): sc-1 35, sc-2 41, sc-3 30, sc-4 61, sc-5 26, sc-6 24 (217 of 243). Viability is still not demonstrated.
 
 After TS 4.3 (history): sc-1 35, sc-2 41, sc-3 30, sc-4 61, sc-5 23, sc-6 15 (205 of 231). sc-6 had 5 before TS 4.3 and has 15 now, still the smallest pool, drawn from TS 4.3 and earlier units only. That the 15 four-scenario combinations can each yield 60 items with the approved domain distribution is **not yet demonstrated**. Check it in Phase 4; add questions only where content genuinely belongs.
 
@@ -199,3 +201,7 @@ q-0001, q-0002, q-0007, q-0011–q-0016, q-0019, q-0020, q-0023, q-0024, q-0044,
 Totals: 14 questions; 11 single and 3 multiple response; 3 basic, 6 intermediate and 5 advanced. Scenarios: sc-1 ×6, sc-3 ×4, sc-4 ×4. **Human-approved: 0.**
 
 Details of each review round: `_docs/reviews/ts-1.1.md`.
+
+## TS 4.5 (q-0248 to q-0259), 2026-12-05
+
+Agent reviews only. Details in `_docs/reviews/ts-4.5.md`. SC-6 simulator risk record unchanged.

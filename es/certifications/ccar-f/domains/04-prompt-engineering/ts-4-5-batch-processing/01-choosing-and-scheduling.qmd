@@ -1,0 +1,97 @@
+---
+title: "1 · Elegir y programar"
+subtitle: "TS 4.5 · Quién espera, en qué consiste el trato, tareas con pasos de herramientas y aritmética de envíos"
+description: "Cómo decidir entre llamadas síncronas y la Message Batches API, qué dice la documentación sobre el precio y los límites de tiempo, por qué las herramientas del cliente no pueden ejecutarse dentro de una petición en lote y cómo derivar un intervalo de envío a partir de un plazo."
+body-classes: cch-unit
+---
+
+## Quién está esperando {#fit}
+
+Empieza por quien consume la respuesta, no por el precio. Pregunta qué pasa si la respuesta llega mañana.
+
+| Situación | Ruta | Razón |
+|---|---|---|
+| Un cliente está frente a la pantalla | síncrona | cada segundo de demora se siente |
+| Un paso no puede avanzar hasta que exista la respuesta | síncrona | la demora bloquea a otras personas o sistemas |
+| Un informe que se lee días después | lotes | la demora no cuesta nada |
+| Un reprocesamiento de registros antiguos | lotes | el volumen es alto y nadie espera |
+
+La etiqueta de un trabajo engaña. «Corre de noche» dice cuándo empieza, no cuánto puede tardar: un trabajo enviado a medianoche y necesario a las seis tiene seis horas, menos de lo que un lote tiene permitido tardar. Juzga por el **tiempo entre el envío y la necesidad**.
+
+Mezclar rutas es normal. Un mismo producto puede responder a un usuario de forma síncrona y volver a calificar en un lote las conversaciones de ayer. Pasar todo a lotes sacrifica la capacidad de respuesta donde importa; dejar todo síncrono paga el precio completo por trabajo que nadie espera y carga ese volumen sobre los mismos límites que tu tráfico interactivo.
+
+## En qué consiste el trato {#facts}
+
+La documentación de la Message Batches API (consultada el 2026-12-05) establece:
+
+| Punto | Comportamiento documentado |
+|---|---|
+| Precio | el uso se cobra al 50 % de los precios estándar |
+| Tiempo | la mayoría de los lotes termina en menos de 1 hora; un lote vence si el procesamiento no se completa en 24 horas |
+| Resultados | disponibles cuando terminan todas las peticiones o pasadas 24 horas, lo que ocurra primero, y descargables durante 29 días desde la creación |
+| Tamaño | como máximo 100.000 peticiones o 256 MB por lote |
+| Carga | el procesamiento puede hacerse más lento con la demanda, y entonces pueden vencer más peticiones |
+| Retención | los resultados se almacenan (29 días); la Batches API no es apta para la retención cero de datos (*zero data retention*) |
+
+*Complementario (fuera del alcance):* el periodo de 29 días, los límites de tamaño, la retención y el efecto de la carga van más allá de la guía.
+
+Lee con cuidado la segunda fila. «La mayoría termina en menos de una hora» describe el caso habitual y no promete nada sobre el tuyo. Las 24 horas son un **límite tras el cual vencen las peticiones sin terminar**, no una garantía de entrega. Diseña para el día completo, y para que algunas peticiones no lleguen a procesarse.
+
+## Redacción de la guía y documentación actual {#current-docs}
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** trata una petición en lote como una sola pasada: no se detiene para que se ejecute una herramienta y Claude continúe a partir de su salida. Cuenta con la mitad del precio y una espera de hasta un día, sin tiempo de respuesta prometido.
+
+**En la documentación actual** (consultada el 2026-12-05; discrepancia X-07), las peticiones con uso de herramientas, incluidas las herramientas del servidor, y con historial de varios turnos **sí** se pueden enviar en lote. Las herramientas del servidor corren del lado de Anthropic dentro de la petición; un resultado puede volver con `stop_reason: "pause_turn"`, para continuarlo con otra petición (`pause_turn` es complementario, más allá de la guía). Lo que un lote no hace es ejecutar **tus** herramientas de cliente: así funciona el modelo de peticiones (una inferencia del contrato de uso de herramientas, no una frase de la página de lotes). Parámetros como `stream`, `speed`, `fallbacks` y `max_tokens: 0` se rechazan.
+:::
+
+## Tareas con pasos de herramientas {#tool-loop}
+
+Con una herramienta de cliente, Claude pide, tu código ejecuta la herramienta y una **petición nueva** devuelve el resultado. Un bucle síncrono lo hace en segundos. Una petición en lote responde una sola vez: si termina en `tool_use`, nada ejecuta la herramienta y la tarea se queda ahí.
+
+Tres diseños evitan la trampa:
+
+1. **Consultar primero.** Si sabes qué se va a necesitar, como el registro del cliente que acompaña cada reclamación, búscalo en el código y ponlo en la petición.
+2. **Dividir en etapas.** Envía en lote la primera petición, ejecuta tú las herramientas sobre los resultados y envía un segundo lote con los resultados de las herramientas en el historial. Cada etapa puede tardar hasta un día, así que el plazo debe pagar todas.
+3. **Seguir síncrono.** Cuando no se sabe cuántos pasos habrá y cada respuesta decide la siguiente pregunta, ejecuta el bucle en vivo.
+
+Pedir la salida mediante una herramienta con esquema ([TS 4.3](../ts-4-3-structured-output/index.qmd)) es otro caso: el bloque `tool_use` es en sí el resultado, nada tiene que ejecutarse, y cabe en un lote.
+
+## Planificar los envíos {#cadence}
+
+Los documentos llegan todo el día; envías cada *W* horas. En el peor caso, un documento llega justo después de un envío:
+
+```text
+peor caso = W (espera hasta el envío)
+          + 24 (procesamiento)
+          + tu trabajo sobre los resultados
+          + tiempo reservado para recuperar una petición sin éxito
+```
+
+Así, el intervalo más largo es `W = plazo − 24 − trabajo propio − reserva`. Con resultados exigidos 40 horas después de la llegada, 2 horas de trabajo propio y 6 horas reservadas, *W* es como máximo 8 horas.
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex2_cadence.md >}}
+
+Hay cuatro puntos fáciles de pasar por alto.
+
+- **El intervalo es un máximo.** Enviar más a menudo agrega margen; enviar menos a menudo rompe el plazo en el peor caso aunque hasta ahora no haya ocurrido.
+- **La reserva es una decisión.** El trabajo de una petición que vence a las 24 horas sigue pendiente. Un segundo lote podría tardar otro día, así que una reserva corta suele significar terminar los rezagados de forma síncrona, a precio completo.
+- **Sin intervalo positivo no hay lote.** Con un plazo de 26 horas o menos y 2 horas de trabajo propio, esta aritmética no deja nada.
+- **La «garantía» es relativa.** La suma acota tu calendario frente al vencimiento de 24 horas. No hace que el servicio termine todas las peticiones, y por eso existen la reserva y la ruta de respaldo.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un trabajo de traducción lleva un mes en lotes y nunca tardó más de 40 minutos. Un gerente quiere prometer a un cliente la entrega en dos horas. ¿Qué respondes?
+El historial muestra el caso habitual. Nada documentado limita un lote a dos horas; puede tardar hasta 24 y algunas peticiones pueden vencer. Promete dos horas solo con una ruta síncrona, al menos como respaldo que arranque con tiempo para terminar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un reclamo menciona un producto solo en texto libre, así que solo el modelo puede identificarlo, y luego tu código debe consultar su registro de existencias. Los resultados se necesitan en 72 horas. ¿Tiene que seguir siendo síncrono?
+No. Envía en lote una primera etapa que identifique el producto, haz la consulta en tu código y envía en lote una segunda etapa con el resultado en el historial. Dos etapas pueden tardar 48 horas, lo que deja 24 para la espera hasta el envío, tu trabajo propio y una reserva; comprueba que la suma quepa.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="choosing"}
+:::

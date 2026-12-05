@@ -1,0 +1,166 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 4.5 · Ejercicios, actividad integradora, preguntas de práctica, tarjetas y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas originales de práctica, tarjetas, glosario, lista de dominio y referencias del TS 4.5."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los plazos, volúmenes y precios de abajo son supuestos para practicar.
+
+### Básico 1 — ¿Cuál puede esperar? {#ex-basic-1}
+
+Una biblioteca usa Claude para: (a) responder a un lector en la terminal del mostrador; (b) escribir etiquetas temáticas para 30.000 folletos digitalizados, que se quieren el mes que viene; (c) revisar una solicitud de préstamo antes de que el sistema entregue el ejemplar a la persona que espera. Elige una ruta para cada uno y di qué ahorrarían y arriesgarían los lotes.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) y (c), síncronas: hay una persona esperando. (b), lotes: mitad de precio sobre un volumen grande, y un mes absorbe un procesamiento de hasta un día, incluida una segunda ronda. El riesgo que hay que prever es el fallo parcial o el vencimiento, no el retraso.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Nombra las peticiones {#ex-basic-2}
+
+Los escaneos se llaman como `2026/branch 4/receipt.0017.pdf`, y un escaneo puede reprocesarse con un *prompt* más nuevo. Propón un esquema de `custom_id`.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Por ejemplo, `rcpt-b04-0017-p2`: letras, dígitos y guiones, muy por debajo de 64 caracteres, único dentro del lote, con la versión del *prompt* al final. Guarda una tabla de identificador a ruta del archivo. La ruta misma no es válida por las barras, los espacios y los puntos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — ¿Cada cuánto? {#ex-int-1}
+
+Las respuestas de una encuesta deben codificarse dentro de las 54 horas desde su llegada. Cargar los resultados toma 3 horas y reservas 8 para los rezagados. ¿Cuál es el intervalo de envío más largo y lo usarías?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+54 − 24 − 3 − 8 = 19 horas. Un envío cada 12 horas (peor caso, 47 horas) es más fácil de operar y deja margen para un envío tardío o fallido. Diecinueve horas no deja ninguno y no encaja en un ritmo diario.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Interpreta los resultados {#ex-int-2}
+
+Un lote devuelve: `r-1`, con éxito y `end_turn`; `r-2`, con éxito y `tool_use`, que pide tu herramienta `lookup_supplier`; `r-3`, con error `api_error`; `r-4`, vencida; `r-5`, con `invalid_request_error` porque se fijó `stream`. ¿Qué haces con cada una?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+`r-1`: validar y conservar. `r-2`: nada ha ejecutado la herramienta; ejecútala tú y envía una petición nueva con el resultado en el historial, o carga antes los datos del proveedor. `r-3` y `r-4`: enviar de nuevo sin cambios. `r-5`: quitar `stream` y enviar; mirar si otras peticiones se armaron igual.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — ¿La muestra se paga? {#ex-int-3}
+
+10.000 documentos. Supón que una petición síncrona cuesta 1 unidad y una en lote 0,5. Hoy falla en la primera pasada el 12 %; esperas un 3 % después de afinar con 200 peticiones síncronas. Un lote correctivo arregla el resto. Compara.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Sin muestra: (10.000 + 1.200) × 0,5 = 5.600 unidades. Con muestra: 200 + (10.000 + 300) × 0,5 = 5.350 unidades. Ahorra 250 unidades, y puede ahorrar más en tiempo y trabajo manual. El 3 % es un pronóstico a partir de una muestra: vale solo si la muestra se parece al volumen.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Diseña un plan de nivel de servicio {#ex-adv-1}
+
+Las notas clínicas deben codificarse dentro de las 35 horas desde su llegada. El posprocesamiento toma 1 hora. Una ruta síncrona de respaldo puede despachar los rezagados en 2 horas. Diseña el calendario y di qué pasa cuando un lote va lento.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+35 − 24 − 1 − 2 = 8 horas como máximo, así que envía al menos cada 8 horas; cada 6 da 2 horas de margen. Vigila `processing_status` y la antigüedad de cada documento. Una petición que vence va a la ruta síncrona dentro de la reserva de 2 horas. Un segundo lote no es opción, porque podría tardar otro día. Si la reserva se usa a menudo, compara su costo con ejecutar todo de forma síncrona.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — La reparación que cuesta más {#ex-adv-2}
+
+Un trabajo extrae 8.000 informes. Cuando fallan 150, el operador reenvía los 8.000. Vuelven a fallar los mismos informes largos, y algunos registros buenos cambian entre ejecuciones. Diagnostica y repara.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+La repetición paga dos veces 7.850 resultados buenos, puede reemplazarlos con una salida distinta y nunca atiende la causa. Guarda los resultados por `custom_id`; selecciona los 150; agrúpalos por causa; divide los demasiado grandes con identificadores derivados; reenvía sin cambios los fallidos por el servidor y los vencidos; corrige las peticiones inválidas; combina por identificador; limita las rondas y deriva el resto a una persona.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un pipeline por lotes en papel y en un simulador {#integrative}
+
+Para una carga de trabajo tuya, sin conexión:
+
+1. Escribe el plazo, el volumen y quién espera, y elige una ruta con razones.
+2. Deriva el intervalo de envío con tu trabajo propio y una reserva.
+3. Define el esquema de `custom_id` y las comprobaciones previas al envío.
+4. Amplía el simulador con un fallo tuyo y su reparación.
+5. Elige una muestra por clase de documento y di qué te haría dejar de afinar.
+6. Escribe pruebas sin conexión, incluidos resultados desordenados.
+
+**Autoevaluación de competencia.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-4.5"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 4.5 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor está mal. Usa **Ver en inglés** para la versión original.
+
+::: {data-cch="practice-set" data-ts="ts-4.5"}
+El conjunto de práctica interactivo requiere JavaScript.
+:::
+
+## Tarjetas {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.5"}
+Las tarjetas requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.5" data-unit="ts-4.5"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Dominas el TS 4.5 cuando puedes, sin apuntes:
+
+- decir el precio, el límite de tiempo y lo que no se promete;
+- elegir una ruta según quién espera y qué pasos necesita la tarea;
+- rediseñar una tarea con un paso de herramienta de cliente, o dejarla síncrona;
+- derivar un intervalo de envío y explicar la reserva;
+- unir resultados por `custom_id` y reparar solo lo necesario;
+- elegir una muestra capaz de revelar los fallos que te importan.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.5, p. 19 | Guía oficial del examen | Conocimiento K1–K4, habilidades S1–S4 | 2026-12-05 |
+| [Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing) | Documentación oficial | Precio, límites, vencimiento, tipos de resultado, orden, parámetros no admitidos, retención (X-07) | 2026-12-05 |
+| [Create a Message Batch](https://platform.claude.com/docs/en/api/creating-message-batches) | Documentación oficial | Restricciones de `custom_id` y `params` | 2026-12-05 |
+| [How tool use works](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works) | Documentación oficial | Tu aplicación ejecuta las herramientas de cliente | 2026-12-05 |
+| [Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) | Documentación oficial | Comportamiento ante una entrada demasiado larga | 2026-12-05 |
+| [TS 4.4](../ts-4-4-validation-retry/index.qmd) | Este hub | Validación y cuándo un reintento puede ayudar | 2026-12-05 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-07). El simulador y todos los plazos, tasas y precios en unidades son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="practice"}
+:::

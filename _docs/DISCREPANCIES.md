@@ -64,6 +64,7 @@ The **complementary** content taught so far comes from X-09 and X-10. TS 1.1 tea
   - "Batches expire if processing does not complete within 24 hours."
   - "Batch results are available for 29 days after creation."
   - Batchable features include "Tool use, including all server tools" and "Multi-turn conversations".
+- **X-07, re-verified 2026-12-05** (same page, no change of verdict). Also verbatim: "Batch results can be returned in any order"; "Server tools" are among the batchable tool uses, so a tool can run inside a batched request when Anthropic executes it; client tools are run by the application (How tool use works). The guide's statement is taught for the exam and labelled in TS 4.5. That a too-long input appears in a batch as an `errored` result is an inference from the context windows and batch processing pages, not executed.
 - **X-08.** https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools.md:
 - **X-08 (2026-12-04, paraphrase, same page).** `auto` and `none` are accepted by all models.
   - "…Claude Opus 5.5, Claude Sonnet 5.5, … `any` and `tool` return a 400 error."

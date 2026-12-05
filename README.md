@@ -17,17 +17,17 @@ A bilingual (English and Spanish) learning platform for the **CCAR-F · Claude C
 | 1 · Agentic architecture and orchestration | 7 of 7 |
 | 2 · Tool design and MCP integration | 5 of 5 |
 | 3 · Claude Code configuration and workflows | 6 of 6 |
-| 4 · Prompt engineering and structured output | 4 of 6 |
+| 4 · Prompt engineering and structured output | 5 of 6 |
 | 5 · Context management and reliability | 0 of 6 |
-| **Total** | **22 of 30 (73 %)** |
+| **Total** | **23 of 30 (77 %)** |
 
-- **243 original practice questions** (EN and ES), 217 of them eligible for a future exam simulator. By domain: 75, 51, 69 and 48 for domains 1–4.
-- 126 glossary terms and 258 flashcards.
+- **255 original practice questions** (EN and ES), 228 of them eligible for a future exam simulator. By domain: 75, 51, 69 and 60 for domains 1–4.
+- 131 glossary terms and 270 flashcards.
 - Per-unit detail: [`_docs/CURRICULUM_COVERAGE.md`](_docs/CURRICULUM_COVERAGE.md).
 
 ### How content is reviewed
 
-Every unit and question is **reviewed by AI agents, not by people**. An author agent builds a unit; separate read-only agents score it against a 14-criterion rubric ([`_docs/REVIEW_RUBRIC.md`](_docs/REVIEW_RUBRIC.md)); findings are fixed and re-reviewed. Scripts check structure, bilingual parity, terminology and closeness to the exam guide. **Human-approved questions: 0.** Treat the material as unverified by a human expert.
+Units and questions are **reviewed by AI agents, not by people**. An author agent builds a unit; separate read-only agents score it against a 14-criterion rubric ([`_docs/REVIEW_RUBRIC.md`](_docs/REVIEW_RUBRIC.md)); findings are fixed and re-reviewed. Scripts check structure, bilingual parity, terminology and closeness to the exam guide. **Human-approved questions: 0.** Treat the material as unverified by a human expert.
 
 ### Teaching method
 
@@ -77,7 +77,7 @@ Latest recorded run: see the first entry of [`_docs/TEST_REPORT.md`](_docs/TEST_
 
 ### Roadmap
 
-1. Remaining units: TS 4.5, TS 4.6 and domain 5.
+1. Remaining units: TS 4.6 and domain 5.
 2. Labs, spaced review, the exam simulator and the dashboard.
 3. Full audit, human academic review and, only after that, any publication of the website.
 
@@ -114,16 +114,16 @@ Plataforma de aprendizaje bilingüe (inglés y español) para la certificación 
 | 1 · Arquitectura y orquestación agéntica | 7 de 7 |
 | 2 · Diseño de herramientas e integración MCP | 5 de 5 |
 | 3 · Configuración y flujos de Claude Code | 6 de 6 |
-| 4 · *Prompt engineering* y salida estructurada | 4 de 6 |
+| 4 · *Prompt engineering* y salida estructurada | 5 de 6 |
 | 5 · Gestión del contexto y fiabilidad | 0 de 6 |
-| **Total** | **22 de 30 (73 %)** |
+| **Total** | **23 de 30 (77 %)** |
 
-- **243 preguntas de práctica originales** (EN y ES), 217 aptas para un futuro simulador. Por dominio: 75, 51, 69 y 48 en los dominios 1 a 4.
-- 126 términos de glosario y 258 *flashcards*.
+- **255 preguntas de práctica originales** (EN y ES), 228 aptas para un futuro simulador. Por dominio: 75, 51, 69 y 60 en los dominios 1 a 4.
+- 131 términos de glosario y 270 *flashcards*.
 
 ### Cómo se revisa el contenido
 
-Todas las unidades y preguntas las **revisan agentes de IA, no personas**. Un agente autor construye la unidad; otros agentes, en modo de solo lectura, la puntúan con una rúbrica de 14 criterios; los hallazgos se corrigen y se vuelven a revisar. Hay comprobaciones automáticas de estructura, paridad bilingüe, terminología y cercanía a la guía del examen. **Preguntas aprobadas por una persona: 0.**
+Las unidades y preguntas las **revisan agentes de IA, no personas**. Un agente autor construye la unidad; otros agentes, en modo de solo lectura, la puntúan con una rúbrica de 14 criterios; los hallazgos se corrigen y se vuelven a revisar. Hay comprobaciones automáticas de estructura, paridad bilingüe, terminología y cercanía a la guía del examen. **Preguntas aprobadas por una persona: 0.**
 
 ### Método
 
@@ -137,7 +137,7 @@ Se usan Quarto, módulos de JavaScript, datos JSON, *scripts* de Python, pytest,
 
 ### Hoja de ruta y limitaciones
 
-- Pendiente: TS 4.5, TS 4.6, el dominio 5, los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
+- Pendiente: TS 4.6, el dominio 5, los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
 - Todavía no se ha demostrado que cualquier combinación de cuatro escenarios complete un examen de 60 ítems; el escenario 6 es el que menos preguntas aptas tiene (24).
 - Las pruebas de extremo a extremo todavía tienen tiempos de espera intermitentes con carga; no se conoce la causa.
 - El control de originalidad compara secuencias de palabras: no detecta traducciones ni adaptaciones cercanas y no es una evaluación legal.

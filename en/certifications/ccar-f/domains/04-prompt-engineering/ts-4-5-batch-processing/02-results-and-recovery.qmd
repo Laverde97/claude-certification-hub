@@ -1,0 +1,95 @@
+---
+title: "2 · Results and recovery"
+subtitle: "TS 4.5 · custom_id, result types, selective resubmission, sample-first refinement, anti-patterns and diagnosis"
+description: "How to match batch results to requests with custom_id, what each result type means, how to resubmit only what needs it, how to refine a prompt on a sample first, and how to diagnose a batch pipeline."
+body-classes: cch-unit
+---
+
+## Matching answers {#custom-id}
+
+A batch is a list of requests. Each has a `custom_id` that you choose and a `params` object with the usual Messages API parameters:
+
+```json
+{"custom_id": "lease-001", "params": {"model": "MODEL_ID", "max_tokens": 1024, "messages": [{"role": "user", "content": "…"}]}}
+```
+
+Each result carries the same `custom_id` next to a `result` object. Documented rules: the identifier is 1 to 64 characters, letters, digits, hyphens and underscores, unique within the batch; and **results may come back in any order**.
+
+So join on the identifier, never on position. Choose one that leads back to your record: a document key, perhaps with a version. A file name with dots, spaces or slashes is not a valid identifier; keep a table from identifiers to files. Check validity and uniqueness of the identifiers before submitting. Check the shape of `params` too: the documentation says that its validation errors are reported only when the whole batch has ended, so try one request on the Messages API first.
+
+## Reading the outcomes {#outcomes}
+
+| `result.type` | Meaning | Billed | Usual next step |
+|---|---|---|---|
+| `succeeded` | a message was created | yes | check `stop_reason`, then validate |
+| `errored` | no message: invalid request or server error | no | by error type |
+| `canceled` | you canceled before it was sent to the model | no | decide whether it is still wanted |
+| `expired` | the 24 hours ran out first | no | send again |
+
+`succeeded` is about the call, not about the content. A response cut off by `max_tokens` arrives as a success, and so does a well-formed object with wrong values: the checks of [TS 4.4](../ts-4-4-validation-retry/index.qmd) still apply. The same applies to other stop reasons, such as `refusal` or `model_context_window_exceeded`: read `stop_reason` before keeping a result (these two are complementary, beyond the guide).
+
+## Repairing a partial failure {#resubmit}
+
+Keep what succeeded. Build a new batch only from the identifiers that need work, and change each request according to its cause.
+
+| Cause | Change before sending again |
+|---|---|
+| expired, or a server error | none |
+| input too long | split the document, or cut what the task does not need |
+| cut off at `max_tokens` | raise the limit, or ask for less |
+| another invalid request | fix the request; sending it unchanged fails the same way |
+| succeeded, fails your checks | decide as in TS 4.4 whether another attempt can help |
+
+An input that exceeds the context window is rejected by the Messages API as an `invalid_request_error` ("prompt is too long"); that it appears in a batch as an `errored` result is our reading of the two documents, not something we ran.
+
+Splitting changes the task. Cut at natural boundaries, give each part an identifier derived from the original (`lease-002_part1`), repeat the context a part cannot do without, and merge only when **all** parts are in. A question that needs two distant passages together may not survive a split.
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex3_results.md >}}
+
+The failures are planted and the mock splits by token count; real documents need a split that respects their structure. Cap the rounds, and send what still fails to a person with its error.
+
+## Sample first {#sample-first}
+
+A weak prompt applied to thousands of documents fails thousands of times in the same way, and each repair round can cost another day. Try it on a small set first, read the failures, adjust and repeat. Choose the set **by kind of document**, including the rare and awkward ones, not the first ones in the queue.
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex4_sample.md >}}
+
+All figures are invented; what carries over is the structure. The first 30 documents are all of the common kind and show no failure. Ten of each kind show two failing kinds. The refined prompt fixes one and not the other, which a sample reveals before you pay for the volume. (With these assumptions, v2 would still fail 10 of the 30 mixed documents; the example does not print this.)
+
+A sample pays when the failures it removes cost more than the sample: with a tiny volume, or a prompt already measured on similar documents, one check may be enough. A good sample result is not a guarantee either; keep the checks on the full run.
+
+## Anti-patterns {#anti-patterns}
+
+| Anti-pattern | Why it fails | Correction |
+|---|---|---|
+| Batch for a step people wait on | no promised completion time | synchronous for that step |
+| Schedule based on typical duration | the slow day misses the deadline | plan with 24 hours and a reserve |
+| Matching by position | order is not preserved | join on `custom_id` |
+| Resubmitting everything | pays again for good results and delays them | only the affected identifiers |
+| Resubmitting an oversized input unchanged | the same error returns | split or reduce |
+| Treating `succeeded` as correct | truncation and wrong values pass | check `stop_reason` and validate |
+
+## Diagnosis {#diagnosis}
+
+| Symptom | Likely cause | First thing to look at |
+|---|---|---|
+| Records hold another document's values | results matched by position | the join code |
+| The same items fail every round | the cause was never changed | the error type and message per identifier |
+| A whole batch errors on validation | one mistake repeated in every request | try one request synchronously |
+| Deadlines missed now and then | no allowance for the slow case | interval plus 24 hours plus reserve |
+| Many expiries | load or volume | request counts; smaller batches earlier, and the fallback route |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A script joins results to invoices with `zip(requests, results)` and passed every test with two requests. Why is that no reassurance?
+Two results can come back in submission order by chance. The documentation allows any order. Build a dictionary keyed by `custom_id`, and test with a deliberately shuffled result list.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A second round contains the same 12 `invalid_request_error` items as the first, with the same messages. What went wrong?
+They were resent unchanged. A request that is invalid stays invalid. Read each message, change the request for that cause, and route those you cannot change to a person.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="recovery"}
+:::

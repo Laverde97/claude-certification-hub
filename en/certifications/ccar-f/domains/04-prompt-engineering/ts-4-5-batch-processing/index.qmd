@@ -1,0 +1,81 @@
+---
+title: "TS 4.5 · Processing work in batches"
+subtitle: "Which work can wait, deadline arithmetic, matching results and recovering from failures"
+description: "Learning unit for CCAR-F task statement 4.5: choosing between synchronous calls and the Message Batches API, why a batch request cannot run your tools mid-task, planning submissions against a deadline, matching results with custom_id, resubmitting only what failed and refining a prompt on a sample first. Includes an offline mock, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 4 · 20 %]{.cch-pill} [Guide v1.1, p. 19]{.cch-pill} [≈ 1.5 hours]{.cch-pill} [Builds on TS 4.4]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Some work has a person waiting for it. Much work does not: an archive to classify, a month of records to extract. The **Message Batches API** takes such work as a group of requests, processes it in its own time and charges less for it. The saving is easy to see. The cost is that you give up control over *when* each answer arrives.
+
+This unit teaches the engineering around that exchange: deciding what can wait, turning a business deadline into a submission schedule, finding which answer belongs to which document, and repairing a partial failure without paying twice.
+
+- **The stalled gate.** A step that blocks people is moved to batch to save money, and they wait for hours.
+- **The hopeful schedule.** A job usually finishes quickly, so the plan assumes it always will.
+- **The shifted results.** Answers are matched to documents by position.
+- **The full rerun.** A few requests fail and the whole volume is sent again.
+- **The expensive first draft.** A prompt is tried for the first time on every document.
+
+The unit uses a small mock that runs offline: six contracts, a pretend batch service, deadline arithmetic and an invented cost comparison.
+
+::: {.callout-note}
+## What this unit claims about products
+
+Facts about the Message Batches API are *docs-backed* (consulted 2026-12-05) and cited where used. Where they differ from the guide, a callout says so. **Every other figure is an assumption:** the failures, the token limit of the mock, the pass rates, the prices in "units" and every deadline. Nothing was submitted to an API, and no latency or cost here is a measurement.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-4.5"}
+1. State what batch processing gives and what it takes away: the price, the time limit and the absence of a promised completion time.
+2. Choose a synchronous or a batch route for a workload from who waits, how long and which steps the task needs.
+3. Explain why a task that needs your tool results in the middle cannot finish inside one batch request, and redesign it.
+4. Turn a deadline into a submission interval that still holds in the worst case, including time to recover.
+5. Match results by `custom_id` and build a follow-up batch that contains only what needs another attempt, modified as the failure requires.
+6. Refine a prompt on a representative sample before a large run, and estimate whether the sample pays for itself.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| The tool use loop and `stop_reason` | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd) |
+| Structured output with a tool and a schema | [TS 4.3](../ts-4-3-structured-output/index.qmd) |
+| Deciding whether another attempt can help | [TS 4.4, where retries stop](../ts-4-4-validation-retry/01-retry-with-feedback.qmd#limits) |
+| Python 3.10+ functions and dictionaries | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and four skills for TS 4.5 (guide p. 19), restated here in other words.
+
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | Know the bargain: half the price in exchange for completion that may take as long as a day, with no promise of anything sooner | [What the bargain is](01-choosing-and-scheduling.qmd#facts) | 2 | Basic 1 | 249 |
+| K2 | Tell work that tolerates delay from work that someone or something is stopped on | [Who is waiting](01-choosing-and-scheduling.qmd#fit) | 1 | Basic 1 | 248, 256 |
+| K3 | A batched request cannot pause for your code to run a tool and then carry on with the answer | [Tasks with tool steps](01-choosing-and-scheduling.qmd#tool-loop) | 1 | Intermediate 2 | 250, 257 |
+| K4 | Each request carries an identifier of yours, which is how its answer is found again | [Matching answers](02-results-and-recovery.qmd#custom-id) | 3 | Basic 2 | 251 |
+| S1 | Pick the route from the latency each workflow can bear | [Who is waiting](01-choosing-and-scheduling.qmd#fit) | 1 | Advanced 1 | 248, 256 |
+| S2 | Work out how often to submit so that a deadline holds even when processing takes the full day | [Planning the submissions](01-choosing-and-scheduling.qmd#cadence) | 2 | Intermediate 1, Advanced 1 | 252 |
+| S3 | After partial failure, send again only the affected items, changed where the cause requires it | [Repairing a partial failure](02-results-and-recovery.qmd#resubmit) | 3 | Intermediate 2, Advanced 2 | 253, 254, 258 |
+| S4 | Improve the prompt on a small set before committing a large volume to it | [Sample first](02-results-and-recovery.qmd#sample-first) | 4 | Intermediate 3 | 255, 259 |
+{.cch-ks-table}
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.5"}
+1. [Choosing and scheduling: who is waiting, what the bargain is, tasks with tool steps and submission arithmetic](01-choosing-and-scheduling.qmd)
+2. [Results and recovery: custom_id, result types, selective resubmission, sample-first refinement, anti-patterns and diagnosis](02-results-and-recovery.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). Product facts are *docs-backed* (consulted 2026-12-05; discrepancy X-07). The mock, the deadlines, the failures, the pass rates and the prices in units are **teaching choices**. The judgement on routes, reserves and anti-patterns is an **original explanation**.

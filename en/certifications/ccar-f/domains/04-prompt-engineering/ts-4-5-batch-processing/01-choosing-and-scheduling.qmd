@@ -1,0 +1,97 @@
+---
+title: "1 · Choosing and scheduling"
+subtitle: "TS 4.5 · Who is waiting, what the bargain is, tasks with tool steps and submission arithmetic"
+description: "How to decide between synchronous calls and the Message Batches API, what the documentation states about price and time limits, why client tools cannot run inside a batched request, and how to derive a submission interval from a deadline."
+body-classes: cch-unit
+---
+
+## Who is waiting {#fit}
+
+Start from the consumer of the answer, not from the price. Ask what happens if the answer arrives tomorrow.
+
+| Situation | Route | Reason |
+|---|---|---|
+| A customer is on screen | synchronous | each second of delay is felt |
+| A step cannot proceed until the answer exists | synchronous | the delay blocks other people or systems |
+| A report read days later | batch | the delay costs nothing |
+| A backfill of old records | batch | volume is high and nobody is waiting |
+
+The label of a job misleads. "Runs at night" says when it starts, not how long it may take: a job submitted at midnight and needed at six has six hours, which is less than a batch is allowed to take. Judge by the **time between submission and need**.
+
+Mixing routes is normal. One product can answer a user synchronously and re-score yesterday's conversations in a batch. Moving everything to batch gives up responsiveness where it matters; keeping everything synchronous pays full price for work nobody is waiting for, and puts that volume on the same limits as your interactive traffic.
+
+## What the bargain is {#facts}
+
+The documentation of the Message Batches API (consulted 2026-12-05) states:
+
+| Point | Documented behaviour |
+|---|---|
+| Price | usage is charged at 50 % of standard prices |
+| Time | most batches finish in under 1 hour; a batch expires if processing is not complete within 24 hours |
+| Results | available when every request has finished or after 24 hours, whichever comes first, and downloadable for 29 days after creation |
+| Size | at most 100,000 requests or 256 MB per batch |
+| Load | processing may slow with demand, and more requests may then expire |
+| Retention | results are stored (29 days); the Batches API is not eligible for zero data retention |
+
+*Complementary (out of scope):* the 29-day period, the size limits, retention and the effect of load go beyond the guide.
+
+Read the second row carefully. "Most finish in under an hour" describes the usual case and promises nothing about yours. The 24 hours are a **limit after which unfinished requests expire**, not a delivery guarantee. Design for the full day, and for some requests not being processed at all.
+
+## Guide wording and current documentation {#current-docs}
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** treat a batched request as one pass: it does not pause so that a tool can run and Claude can carry on from the output. Expect half the price and a wait of as much as a day, with no promised response time.
+
+**In the current documentation** (consulted 2026-12-05; discrepancy X-07), requests with tool use, including server tools, and with multi-turn conversation history **can** be batched. Server tools run on Anthropic's side inside the request; a result may come back with `stop_reason: "pause_turn"`, to be continued with a further request (`pause_turn` is complementary, beyond the guide). What a batch does not do is run **your** client tools: that is how the request model works (an inference from the tool use contract, not a sentence on the batch page). Parameters such as `stream`, `speed`, `fallbacks` and `max_tokens: 0` are rejected.
+:::
+
+## Tasks with tool steps {#tool-loop}
+
+With a client tool, Claude asks, your code runs the tool and a **new request** carries the result back. A synchronous loop does that in seconds. A batched request returns once: if it ends in `tool_use`, nothing runs the tool, and the task stops there.
+
+Three designs avoid the trap:
+
+1. **Fetch first.** If you know what will be needed, such as the customer record that goes with each claim, look it up in code and put it in the request.
+2. **Split into stages.** Batch the first request, run the tools yourself on the results, then send a second batch with the tool results in the conversation history. Each stage may take up to a day, so the deadline must pay for every stage.
+3. **Stay synchronous.** When the number of steps is unknown and the answer decides the next question, run the loop live.
+
+Asking for output through a tool with a schema ([TS 4.3](../ts-4-3-structured-output/index.qmd)) is a different case: the `tool_use` block is itself the result, nothing has to run, and it fits a batch.
+
+## Planning the submissions {#cadence}
+
+Documents arrive all day; you submit every *W* hours. In the worst case a document arrives just after a submission:
+
+```text
+worst case = W (waiting to be submitted)
+           + 24 (processing)
+           + your own work on the results
+           + time reserved to recover a request that did not succeed
+```
+
+So the longest interval is `W = deadline − 24 − own work − reserve`. With results due 40 hours after arrival, 2 hours of own work and 6 hours reserved, *W* is at most 8 hours.
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex2_cadence.md >}}
+
+Four points are easy to miss.
+
+- **The interval is a maximum.** Submitting more often adds margin; submitting less often breaks the deadline in the worst case even if it never has so far.
+- **The reserve is a decision.** A request that expires after 24 hours still has to be done. A second batch could take another day, so a short reserve usually means finishing the stragglers synchronously, at full price.
+- **No positive interval means no batch.** With a deadline of 26 hours or less and 2 hours of own work, this arithmetic leaves nothing.
+- **"Guarantee" is relative.** The sum bounds your schedule against the 24-hour expiry. It does not make the service finish every request, which is why the reserve and the fallback exist.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A translation job has run by batch for a month and never took more than 40 minutes. A manager wants to promise a customer delivery in two hours. What do you answer?
+The record shows the usual case. Nothing documented limits a batch to two hours; it may take up to 24 and some requests may expire. Promise two hours only with a synchronous route, at least as a fallback early enough to finish in time.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A complaint names a product only in free text, so only the model can identify it, and your code must then look up its stock record. Results are due in 72 hours. Must this stay synchronous?
+No. Batch a first stage that identifies the product, run the lookup in your code, then batch a second stage with the result in the history. Two stages may take 48 hours, which leaves 24 for waiting to submit, your own work and a reserve; check that their sum fits.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="choosing"}
+:::

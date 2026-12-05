@@ -1,0 +1,166 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 4.5 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative design activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 4.5."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Deadlines, volumes and prices below are assumptions for practice.
+
+### Basic 1 — Which can wait? {#ex-basic-1}
+
+A library uses Claude for: (a) answering a reader at the desk terminal; (b) writing subject tags for 30,000 digitised pamphlets, wanted next month; (c) checking a loan request before the system releases the item to the person waiting. Choose a route for each and say what batch would save and risk.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) and (c) synchronous: a person is waiting. (b) batch: half price on a large volume, and a month absorbs a processing time of up to a day, including a second round. The risk to plan for is partial failure or expiry, not lateness.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Name the requests {#ex-basic-2}
+
+Scans have names such as `2026/branch 4/receipt.0017.pdf`, and a scan may be reprocessed with a newer prompt. Propose a `custom_id` scheme.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+For example `rcpt-b04-0017-p2`: letters, digits and hyphens, well under 64 characters, unique within the batch, with the prompt version at the end. Keep a table from identifier to file path. The path itself is invalid because of the slashes, spaces and dots.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — How often? {#ex-int-1}
+
+Survey responses must be coded within 54 hours of arrival. Loading the results takes 3 hours and you reserve 8 hours for stragglers. What is the longest submission interval, and would you use it?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+54 − 24 − 3 − 8 = 19 hours. A submission every 12 hours (worst case 47 hours) is easier to operate and leaves margin for a late or failed submission. Nineteen hours leaves none, and does not fit a daily rhythm.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Read the outcomes {#ex-int-2}
+
+A batch returns: `r-1` succeeded with `end_turn`; `r-2` succeeded with `tool_use`, asking for your `lookup_supplier` tool; `r-3` errored with `api_error`; `r-4` expired; `r-5` errored with `invalid_request_error` because `stream` was set. What do you do with each?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+`r-1`: validate and keep. `r-2`: nothing has run the tool; run it yourself and send a new request with the result in the history, or preload the supplier data. `r-3` and `r-4`: send again unchanged. `r-5`: remove `stream`, then send; check whether other requests were built the same way.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Does the sample pay? {#ex-int-3}
+
+10,000 documents. Assume a synchronous request costs 1 unit and a batched one 0.5. Today 12 % fail the first pass; you expect 3 % after refining on 200 synchronous requests. One corrective batch fixes the rest. Compare.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Without: (10,000 + 1,200) × 0.5 = 5,600 units. With: 200 + (10,000 + 300) × 0.5 = 5,350 units. It saves 250 units, and may save more in time and manual handling. The 3 % is a forecast from a sample: it holds only if the sample resembles the volume.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Design a service-level plan {#ex-adv-1}
+
+Clinical notes must be coded within 35 hours of arrival. Post-processing takes 1 hour. A synchronous fallback can clear stragglers in 2 hours. Design the schedule and say what happens when a batch is slow.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+35 − 24 − 1 − 2 = 8 hours at most, so submit at least every 8 hours; every 6 gives 2 hours of margin. Watch `processing_status` and the age of each document. A request that expires goes to the synchronous route inside the 2-hour reserve. A second batch is not an option, since it could take another day. If the reserve is often used, compare its cost with running everything synchronously.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — The repair that costs more {#ex-adv-2}
+
+A job extracts 8,000 reports. When 150 fail, the operator resubmits all 8,000. The same long reports fail again, and some good records change between runs. Diagnose and repair.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The rerun pays twice for 7,850 good results, can replace them with different output and never addresses the cause. Store results by `custom_id`; select the 150; group by cause; split the oversized ones with derived identifiers; resend errored-by-server and expired ones unchanged; fix invalid requests; merge by identifier; cap the rounds and route the rest to a person.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-4.5" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a batch pipeline on paper and in a mock {#integrative}
+
+For a workload of your own, offline:
+
+1. Write the deadline, the volume and who waits, and choose a route with reasons.
+2. Derive the submission interval with your own work and a reserve.
+3. Define the `custom_id` scheme and the checks run before submission.
+4. Extend the mock with one failure of your own and its repair.
+5. Choose a sample by kind of document and state what would make you stop refining.
+6. Write offline tests, including shuffled results.
+
+**Competence self-assessment.** Tick each criterion only when your own work meets it:
+
+::: {data-cch="competence" data-unit="ts-4.5"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 4.5 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-4.5"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-4.5"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-4.5" data-unit="ts-4.5"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 4.5 when you can, without notes:
+
+- state the price, the time limit and what is not promised;
+- choose a route from who waits and what steps the task needs;
+- redesign a task with a client tool step, or keep it synchronous;
+- derive a submission interval and explain the reserve;
+- join results by `custom_id` and repair only what needs it;
+- choose a sample that can reveal the failures you care about.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 4.5, p. 19 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-12-05 |
+| [Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing) | Official documentation | Price, limits, expiry, result types, order, unsupported parameters, retention (X-07) | 2026-12-05 |
+| [Create a Message Batch](https://platform.claude.com/docs/en/api/creating-message-batches) | Official documentation | `custom_id` constraints and `params` | 2026-12-05 |
+| [How tool use works](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works) | Official documentation | Client tools are run by your application | 2026-12-05 |
+| [Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) | Official documentation | Behaviour when input is too long | 2026-12-05 |
+| [TS 4.4](../ts-4-4-validation-retry/index.qmd) | This hub | Validation and when a retry can help | 2026-12-05 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). Product facts are *docs-backed* (X-07). The mock and every deadline, rate and price in units are a teaching model.
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="practice"}
+:::

@@ -1,0 +1,81 @@
+---
+title: "TS 4.5 · Procesar trabajo por lotes"
+subtitle: "Qué trabajo puede esperar, aritmética de plazos, cómo emparejar resultados y recuperarse de fallos"
+description: "Unidad de aprendizaje del task statement 4.5 de CCAR-F: elegir entre llamadas síncronas y la Message Batches API, por qué una petición en lote no puede ejecutar tus herramientas a mitad de la tarea, planificar los envíos según un plazo, emparejar resultados con custom_id, reenviar solo lo que falló y afinar primero el prompt con una muestra. Incluye un simulador sin conexión, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 4 · 20 %]{.cch-pill} [Guía v1.1, p. 19]{.cch-pill} [≈ 1,5 horas]{.cch-pill} [Se apoya en el TS 4.4]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Parte del trabajo tiene a una persona esperándolo. Mucho trabajo no: un archivo por clasificar, un mes de registros por extraer. La **Message Batches API** recibe ese trabajo como un grupo de peticiones, lo procesa a su propio ritmo y cobra menos por él. El ahorro se ve con facilidad. El costo es que entregas el control sobre *cuándo* llega cada respuesta.
+
+Esta unidad enseña la ingeniería que rodea ese intercambio: decidir qué puede esperar, convertir un plazo del negocio en un calendario de envíos, hallar qué respuesta corresponde a qué documento y reparar un fallo parcial sin pagar dos veces.
+
+- **La compuerta atascada.** Un paso que bloquea a la gente se pasa a lotes para ahorrar, y la gente espera horas.
+- **El calendario esperanzado.** Un trabajo suele terminar rápido, así que el plan supone que siempre será así.
+- **Los resultados corridos.** Las respuestas se emparejan con los documentos por posición.
+- **La repetición completa.** Unas pocas peticiones fallan y se envía de nuevo todo el volumen.
+- **El primer borrador costoso.** Un *prompt* se prueba por primera vez con todos los documentos.
+
+La unidad usa un simulador pequeño que corre sin conexión: seis contratos, un servicio de lotes ficticio, aritmética de plazos y una comparación de costos inventada.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Los datos sobre la Message Batches API están *respaldados por la documentación* (consultada el 2026-12-05) y se citan donde se usan. Donde difieren de la guía, un recuadro lo dice. **Todas las demás cifras son supuestos:** los fallos, el límite de tokens del simulador, las tasas de aprobación, los precios en «unidades» y cada plazo. No se envió nada a ninguna API, y ninguna latencia ni costo de aquí es una medición.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando lo puedas hacer sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-4.5"}
+1. Decir qué da el procesamiento por lotes y qué quita: el precio, el límite de tiempo y la falta de una hora de finalización prometida.
+2. Elegir una ruta síncrona o por lotes para una carga de trabajo según quién espera, cuánto y qué pasos necesita la tarea.
+3. Explicar por qué una tarea que necesita a mitad de camino el resultado de tus herramientas no puede terminar dentro de una sola petición en lote, y rediseñarla.
+4. Convertir un plazo en un intervalo de envío que se sostenga en el peor caso, con tiempo para recuperarse.
+5. Emparejar resultados por `custom_id` y armar un lote de seguimiento que contenga solo lo que necesita otro intento, modificado según lo exija el fallo.
+6. Afinar un *prompt* con una muestra representativa antes de una ejecución grande, y estimar si la muestra se paga sola.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| El bucle de uso de herramientas y `stop_reason` | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd) |
+| Salida estructurada con una herramienta y un esquema | [TS 4.3](../ts-4-3-structured-output/index.qmd) |
+| Decidir si otro intento puede ayudar | [TS 4.4, dónde se detienen los reintentos](../ts-4-4-validation-retry/01-retry-with-feedback.qmd#limits) |
+| Funciones y diccionarios en Python 3.10+ | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro puntos de conocimiento y cuatro habilidades para el TS 4.5 (guía p. 19), reformulados aquí con otras palabras.
+
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Conocer el trato: la mitad del precio a cambio de una finalización que puede tardar hasta un día, sin promesa de nada antes | [En qué consiste el trato](01-choosing-and-scheduling.qmd#facts) | 2 | Básico 1 | 249 |
+| K2 | Distinguir el trabajo que tolera la demora de aquel en el que alguien o algo está detenido | [Quién está esperando](01-choosing-and-scheduling.qmd#fit) | 1 | Básico 1 | 248, 256 |
+| K3 | Una petición en lote no puede detenerse para que tu código ejecute una herramienta y luego seguir con la respuesta | [Tareas con pasos de herramientas](01-choosing-and-scheduling.qmd#tool-loop) | 1 | Intermedio 2 | 250, 257 |
+| K4 | Cada petición lleva un identificador tuyo, y así se vuelve a encontrar su respuesta | [Emparejar las respuestas](02-results-and-recovery.qmd#custom-id) | 3 | Básico 2 | 251 |
+| S1 | Elegir la ruta según la latencia que cada flujo de trabajo soporta | [Quién está esperando](01-choosing-and-scheduling.qmd#fit) | 1 | Avanzado 1 | 248, 256 |
+| S2 | Calcular cada cuánto enviar para que un plazo se cumpla aun si el procesamiento toma el día completo | [Planificar los envíos](01-choosing-and-scheduling.qmd#cadence) | 2 | Intermedio 1, Avanzado 1 | 252 |
+| S3 | Tras un fallo parcial, enviar de nuevo solo los elementos afectados, con cambios donde la causa lo exija | [Reparar un fallo parcial](02-results-and-recovery.qmd#resubmit) | 3 | Intermedio 2, Avanzado 2 | 253, 254, 258 |
+| S4 | Mejorar el *prompt* con un conjunto pequeño antes de comprometer un volumen grande | [Primero la muestra](02-results-and-recovery.qmd#sample-first) | 4 | Intermedio 3 | 255, 259 |
+{.cch-ks-table}
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-4.5"}
+1. [Elegir y programar: quién espera, en qué consiste el trato, tareas con pasos de herramientas y aritmética de envíos](01-choosing-and-scheduling.qmd)
+2. [Resultados y recuperación: custom_id, tipos de resultado, reenvío selectivo, afinado con muestra, antipatrones y diagnóstico](02-results-and-recovery.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas del contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (consultada el 2026-12-05; discrepancia X-07). El simulador, los plazos, los fallos, las tasas de aprobación y los precios en unidades son **decisiones didácticas**. El juicio sobre rutas, reservas y antipatrones es una **explicación original**.

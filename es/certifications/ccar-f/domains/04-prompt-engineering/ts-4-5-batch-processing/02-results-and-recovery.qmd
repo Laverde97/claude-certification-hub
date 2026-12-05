@@ -1,0 +1,95 @@
+---
+title: "2 · Resultados y recuperación"
+subtitle: "TS 4.5 · custom_id, tipos de resultado, reenvío selectivo, afinado con muestra, antipatrones y diagnóstico"
+description: "Cómo emparejar los resultados de un lote con sus peticiones mediante custom_id, qué significa cada tipo de resultado, cómo reenviar solo lo necesario, cómo afinar primero un prompt con una muestra y cómo diagnosticar un pipeline por lotes."
+body-classes: cch-unit
+---
+
+## Emparejar las respuestas {#custom-id}
+
+Un lote es una lista de peticiones. Cada una tiene un `custom_id` que tú eliges y un objeto `params` con los parámetros habituales de la Messages API:
+
+```json
+{"custom_id": "lease-001", "params": {"model": "MODEL_ID", "max_tokens": 1024, "messages": [{"role": "user", "content": "…"}]}}
+```
+
+Cada resultado trae el mismo `custom_id` junto a un objeto `result`. Reglas documentadas: el identificador tiene de 1 a 64 caracteres, con letras, dígitos, guiones y guiones bajos, y es único dentro del lote; además, **los resultados pueden volver en cualquier orden**.
+
+Por eso, une por el identificador, nunca por la posición. Elige uno que lleve de vuelta a tu registro: la clave del documento, quizá con una versión. Un nombre de archivo con puntos, espacios o barras no es un identificador válido; guarda una tabla de identificadores a archivos. Comprueba antes de enviar la validez y la unicidad de los identificadores. Comprueba también la forma de `params`: la documentación dice que sus errores de validación se informan solo cuando el lote entero ha terminado, así que prueba antes una petición en la Messages API.
+
+## Leer cómo termina cada petición {#outcomes}
+
+| `result.type` | Significado | Se cobra | Paso siguiente habitual |
+|---|---|---|---|
+| `succeeded` | se creó un mensaje | sí | mirar `stop_reason` y luego validar |
+| `errored` | no hay mensaje: petición inválida o error del servidor | no | según el tipo de error |
+| `canceled` | cancelaste antes de que llegara al modelo | no | decidir si todavía se quiere |
+| `expired` | se acabaron antes las 24 horas | no | enviar de nuevo |
+
+`succeeded` habla de la llamada, no del contenido. Una respuesta cortada por `max_tokens` llega como éxito, igual que un objeto bien formado con valores equivocados: las comprobaciones del [TS 4.4](../ts-4-4-validation-retry/index.qmd) siguen vigentes. Lo mismo vale para otros motivos de parada, como `refusal` o `model_context_window_exceeded`: lee `stop_reason` antes de conservar un resultado (estos dos son complementarios, más allá de la guía).
+
+## Reparar un fallo parcial {#resubmit}
+
+Conserva lo que salió bien. Arma un lote nuevo solo con los identificadores que necesitan trabajo y cambia cada petición según su causa.
+
+| Causa | Cambio antes de enviar de nuevo |
+|---|---|
+| vencida, o error del servidor | ninguno |
+| entrada demasiado larga | dividir el documento o quitar lo que la tarea no necesita |
+| cortada en `max_tokens` | subir el límite o pedir menos |
+| otra petición inválida | corregir la petición; enviada igual falla igual |
+| con éxito, pero no pasa tus comprobaciones | decidir como en el TS 4.4 si otro intento puede ayudar |
+
+La Messages API rechaza una entrada que excede la ventana de contexto con un `invalid_request_error` (*prompt is too long*); que en un lote aparezca como resultado `errored` es nuestra lectura de los dos documentos, no algo que hayamos ejecutado.
+
+Dividir cambia la tarea. Corta en límites naturales, da a cada parte un identificador derivado del original (`lease-002_part1`), repite el contexto sin el cual una parte no se entiende y combina solo cuando estén **todas** las partes. Una pregunta que necesita juntos dos pasajes distantes puede no sobrevivir a la división.
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex3_results.md >}}
+
+Los fallos están sembrados y el simulador divide por conteo de tokens; los documentos reales necesitan un corte que respete su estructura. Limita las rondas y envía a una persona, con su error, lo que siga fallando.
+
+## Primero la muestra {#sample-first}
+
+Un *prompt* débil aplicado a miles de documentos falla miles de veces de la misma manera, y cada ronda de reparación puede costar otro día. Pruébalo antes con un conjunto pequeño, lee los fallos, ajusta y repite. Elige el conjunto **por clase de documento**, con los raros y difíciles incluidos, no los primeros de la fila.
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex4_sample.md >}}
+
+Todas las cifras son inventadas; lo que se traslada es la estructura. Los primeros 30 documentos son todos de la clase común y no muestran ningún fallo. Diez de cada clase muestran dos clases que fallan. El *prompt* afinado corrige una y la otra no, y la muestra lo revela antes de que pagues el volumen. (Con estos supuestos, v2 todavía fallaría en 10 de los 30 documentos mezclados; el ejemplo no lo imprime.)
+
+La muestra se paga cuando los fallos que elimina cuestan más que ella: con un volumen diminuto, o con un *prompt* ya medido en documentos parecidos, puede bastar una sola comprobación. Un buen resultado en la muestra tampoco es una garantía; conserva las comprobaciones en la ejecución completa.
+
+## Antipatrones {#anti-patterns}
+
+| Antipatrón | Por qué falla | Corrección |
+|---|---|---|
+| Lotes para un paso que la gente espera | no hay hora de finalización prometida | ruta síncrona para ese paso |
+| Calendario basado en la duración típica | el día lento incumple el plazo | planificar con 24 horas y una reserva |
+| Emparejar por posición | el orden no se conserva | unir por `custom_id` |
+| Reenviar todo | paga otra vez lo que salió bien y lo demora | solo los identificadores afectados |
+| Reenviar igual una entrada demasiado grande | vuelve el mismo error | dividir o reducir |
+| Tomar `succeeded` como correcto | pasan truncamientos y valores erróneos | mirar `stop_reason` y validar |
+
+## Diagnóstico {#diagnosis}
+
+| Síntoma | Causa probable | Qué revisar primero |
+|---|---|---|
+| Registros con valores de otro documento | resultados emparejados por posición | el código de unión |
+| Los mismos elementos fallan en cada ronda | nunca se cambió la causa | tipo y mensaje de error por identificador |
+| Un lote entero falla en validación | un error repetido en cada petición | probar una petición de forma síncrona |
+| Plazos incumplidos de vez en cuando | no se previó el caso lento | intervalo más 24 horas más reserva |
+| Muchos vencimientos | carga o volumen | conteos de peticiones; lotes más pequeños y antes, y la ruta de respaldo |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un script une resultados con facturas mediante `zip(requests, results)` y pasó todas las pruebas con dos peticiones. ¿Por qué eso no tranquiliza?
+Dos resultados pueden volver en el orden de envío por azar. La documentación permite cualquier orden. Construye un diccionario con `custom_id` como clave y prueba con una lista de resultados desordenada a propósito.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Una segunda ronda trae los mismos 12 elementos con `invalid_request_error` que la primera, con los mismos mensajes. ¿Qué salió mal?
+Se reenviaron sin cambios. Una petición inválida sigue siendo inválida. Lee cada mensaje, cambia la petición según esa causa y deriva a una persona las que no puedas cambiar.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="recovery"}
+:::

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-05
+
+- TS 4.5 (processing work in batches), EN/ES, with 12 original questions. Reviewed by agents only.
+- The site no longer requests fonts from third-party servers.
+
 ## 0.22.0 — 2026-12-04 · Originality remediation and public presentation
 
 - 43 Domain 1 knowledge and skills items and other passages rewritten in original wording (EN/ES); material adapting guide sample questions replaced.

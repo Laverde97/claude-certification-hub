@@ -1,0 +1,119 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 4.5 · Elección de ruta, aritmética de plazos, un servicio de lotes simulado, reenvío selectivo y comparación con muestra, todo sin conexión"
+description: "Modelo didáctico en Python del procesamiento por lotes: elegir una ruta, derivar un intervalo de envío, emparejar resultados por custom_id, armar un lote de seguimiento y comparar el costo de afinar con una muestra, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `model.py` (servicio de lotes simulado), `recovery.py` (lote de seguimiento), `schedule.py` (ruta y plazo), `sample.py` (comparación de costos) |
+| Datos | Valores en memoria; no se lee ni escribe ningún archivo, y no se usa shell, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts45_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_5.ex1_choose
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no la Message Batches API. Copia solo el contorno de una petición y de un resultado. `MODEL_ID` es un marcador de posición. Los fallos, el límite de 100.000 tokens, el reordenamiento fijo, las tasas de aprobación y las unidades de costo son inventados. Las pruebas demuestran que el código hace lo que dicen las páginas, no cómo se comporta un lote real.
+:::
+
+::: {.callout-note collapse="true"}
+## Código: model.py (el servicio simulado)
+
+{{< include /_generated/code/ccar_f/ts_4_5/model.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código: recovery.py (el lote de seguimiento)
+
+{{< include /_generated/code/ccar_f/ts_4_5/recovery.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código: schedule.py (ruta y plazo)
+
+{{< include /_generated/code/ccar_f/ts_4_5/schedule.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código: sample.py (la comparación de costos)
+
+{{< include /_generated/code/ccar_f/ts_4_5/sample.md >}}
+:::
+
+## Ejemplo 1 — Elegir una ruta {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex1_choose.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex1_choose.md >}}
+
+**Qué observar:**
+
+- La regla pregunta quién espera antes de preguntar por el dinero.
+- «Necesita resultados de herramientas» significa un bucle que tu código debe conducir; una tarea rediseñada para consultar primero sus datos ya no lo necesita.
+- La regla es deliberadamente simple: no considera dos etapas en lote, que un plazo suficientemente largo puede permitir.
+
+## Ejemplo 2 — Del plazo al intervalo {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex2_cadence.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex2_cadence.md >}}
+
+**Qué observar:**
+
+- La reserva para recuperarse reduce el intervalo más largo de 14 a 8 horas.
+- `longest_window` devuelve `None` cuando los lotes no pueden cumplir el plazo en el peor caso.
+
+## Ejemplo 3 — Emparejar y reenviar {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex3_results.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex3_results.md >}}
+
+**Qué observar:**
+
+- El simulador devuelve los resultados desordenados a propósito.
+- Se conservan dos peticiones; las otras cuatro se vuelven seis, porque un documento se divide en tres.
+- El segundo lote sale bien porque no se le sembró ningún fallo nuevo. Uno real puede volver a fallar.
+
+## Ejemplo 4 — La muestra antes del volumen {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex4_sample.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex4_sample.md >}}
+
+**Qué observar:**
+
+- Qué documentos se muestrean decide qué puede revelar la muestra.
+- El modelo de costos supone que un solo lote correctivo arregla todos los fallos restantes, lo que favorece a ambas opciones.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Agregas un resultado `canceled` al simulador. ¿Qué función debe manejarlo y qué no debe hacer?
+`action`, en `recovery.py`. Ya devuelve una pregunta para una persona; `follow_up` no debe reenviarlo de forma automática, porque alguien decidió cancelar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un documento real de 240.000 tokens se corta en tres rangos iguales de tokens, como hace el simulador. ¿Qué riesgo oculta el simulador?
+Un corte puede separar una cláusula de su definición o un importe de su tabla. Divide según la estructura del documento, lleva el contexto compartido a cada parte y comprueba el registro combinado.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="implementation"}
+:::

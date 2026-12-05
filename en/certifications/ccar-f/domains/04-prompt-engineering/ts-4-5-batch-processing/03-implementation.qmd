@@ -1,0 +1,119 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 4.5 · Route choice, deadline arithmetic, a mock batch service, selective resubmission and a sample comparison, all offline"
+description: "Python teaching model of batch processing: choosing a route, deriving a submission interval, matching results by custom_id, building a follow-up batch and comparing the cost of refining on a sample, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `model.py` (mock batch service), `recovery.py` (follow-up batch), `schedule.py` (route and deadline), `sample.py` (cost comparison) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts45_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_4_5.ex1_choose
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not the Message Batches API. It copies only the outline of a request and of a result. `MODEL_ID` is a placeholder. The failures, the 100,000-token limit, the fixed reordering, the pass rates and the cost units are invented. The tests prove that the code does what the pages say, not how a real batch behaves.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: model.py (the mock service)
+
+{{< include /_generated/code/ccar_f/ts_4_5/model.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: recovery.py (the follow-up batch)
+
+{{< include /_generated/code/ccar_f/ts_4_5/recovery.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: schedule.py (route and deadline)
+
+{{< include /_generated/code/ccar_f/ts_4_5/schedule.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: sample.py (the cost comparison)
+
+{{< include /_generated/code/ccar_f/ts_4_5/sample.md >}}
+:::
+
+## Example 1 — Choosing a route {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex1_choose.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex1_choose.md >}}
+
+**What to notice:**
+
+- The rule asks who is waiting before it asks about money.
+- "Needs tool results" means a loop that your code must drive; a task redesigned to fetch its data first no longer needs it.
+- The rule is deliberately simple: it does not consider two batched stages, which a long enough deadline can allow.
+
+## Example 2 — From deadline to interval {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex2_cadence.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex2_cadence.md >}}
+
+**What to notice:**
+
+- The reserve for recovery shortens the longest interval from 14 to 8 hours.
+- `longest_window` returns `None` when batch cannot meet the deadline in the worst case.
+
+## Example 3 — Matching and resubmitting {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex3_results.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex3_results.md >}}
+
+**What to notice:**
+
+- The mock returns results out of order on purpose.
+- Two requests are kept; the other four become six, because one document is split into three.
+- The second batch succeeds because no new fault is planted in it. A real one can fail again.
+
+## Example 4 — Sample before volume {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_4_5/ex4_sample.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_4_5/ex4_sample.md >}}
+
+**What to notice:**
+
+- Which documents are sampled decides what the sample can reveal.
+- The cost model assumes that one corrective batch fixes every remaining failure, which flatters both options.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. You add a `canceled` result to the mock. Which function must handle it, and what should it not do?
+`action` in `recovery.py`. It already returns a question for a person; `follow_up` should not resend it automatically, because someone chose to cancel.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A real document of 240,000 tokens is cut into three equal token ranges, as the mock does. What risk does the mock hide?
+A cut can separate a clause from its definition or an amount from its table. Split on the structure of the document, carry shared context into each part and check the merged record.
+:::
+
+::: {data-cch="section-status" data-unit="ts-4.5" data-section="implementation"}
+:::

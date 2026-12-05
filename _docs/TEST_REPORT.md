@@ -2,6 +2,10 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-05 — TS 4.5 accepted (snapshot on the native Linux filesystem)
+
+Passed: full build 0 warnings; `pytest` 725; `test:js` 26; `test:e2e` 298; `validate_questions` 255 questions, 0 errors, 0 warnings; terminology; `paraphrase_check --all` 0 findings over 23 units (a screen, not proof). Not executed: any API or batch call.
+
 ## Run 2026-12-05 — no third-party fonts (snapshot on the native Linux filesystem)
 
 Full build 0 warnings; `pytest` 706 passed (second and third attempts followed fixes to the new test and to the validation harness); `test:js` 26 passed; `test:e2e` 287 passed; 243 questions, 0 errors, 0 warnings.
@@ -70,6 +74,13 @@ Machine: 16 logical CPUs, 19 GB. `site.spec` + `unit36.spec` (40 tests), kernel 
 | 128 (fixed) | 4 | 0 | 0 | 42.8 s | 8.6 s |
 
 **Finding:** the test server dropped connections, and dropped connections are retried only after seconds. This is the **likely**, not proven, cause: neither original timeout reproduced here, and each row is a single run, so file-system caching may explain part of the wall-time differences (`_site/` is on a Windows mount). No assertion, timeout or worker count was changed, and no application defect was observed. If a timeout recurs, keep its trace.
+
+## Run 2026-12-05 — TS 4.5 (native Linux copy of the uncommitted working tree, `_private/validate_native.sh`)
+
+- **Passed:** clean build, 0 warnings; JS 26; e2e 298; `terminology.py` exit 0; `paraphrase_check.py ts-4.5` exit 0 and `--all` 0 findings.
+- **Failed:** pytest 723 passed, 1 failed: `test_question_bank_passes_structural_validation` requires 0 warnings, and q-0248..q-0259 each warn that their scope is not yet confirmed by an independent agent. No review was recorded, so it stays failing until TS 4.5 is reviewed. `validate_questions.py`: 255 questions, 0 errors, 12 warnings.
+- The first pytest pass had 2 failures (722 passed); one was a distractor explanation under 30 characters, then fixed. Pytest was repeated after `build.py --assets-only`; the full build, JS and e2e were **not repeated** after that one-sentence edit.
+- **Not executed:** any API call or batch submission; independent or human review.
 
 ## Run 2026-12-04 — TS 4.4 (isolated temporary worktree: (development commit) + all uncommitted TS 4.4 files)
 
