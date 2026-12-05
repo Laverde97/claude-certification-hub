@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="es" xml:lang="es"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Cómo funcionan los imports con @ (rutas relativas, cuatro saltos, fragmentos y bloques de código omitidos, aprobación para archivos externos), imports selectivos por paquete, el directorio .claude/rules/ como alternativa a un archivo monolítico, imports frente a archivos de reglas, un procedimiento seguro para dividir un CLAUDE.md grande, el comando /memory y una tabla de síntomas de fallo con su diagnóstico y correcciones.">
+
+<title>2 · Organización modular: imports, archivos de reglas y /memory – Claude Certification Learning Hub</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../../../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../../../">
+<link href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/03-implementation.html" rel="next">
+<link href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/01-hierarchy.html" rel="prev">
+<link href="../../../../../_shared/images/favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../../../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-7f581ddd051e9d116391552691d8b5f6.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../../../site_libs/bootstrap/bootstrap-dark-44d4052ad5df32fd5e80536bd0cde61e.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No se han encontrado resultados",
+    "search-matching-documents-text": "documentos encontrados",
+    "search-copy-link-title": "Copiar el enlace en la búsqueda",
+    "search-hide-matches-text": "Ocultar resultados adicionales",
+    "search-more-match-text": "resultado adicional en este documento",
+    "search-more-matches-text": "resultados adicionales en este documento",
+    "search-clear-button-title": "Borrar",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancelar",
+    "search-submit-button-title": "Enviar",
+    "search-label": "Buscar"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="robots" content="noindex">
+
+
+<link rel="stylesheet" href="../../../../../_shared/css/site.css">
+<meta property="og:title" content="2 · Organización modular: imports, archivos de reglas y /memory – Claude Certification Learning Hub">
+<meta property="og:description" content="Cómo funcionan los imports con @ (rutas relativas, cuatro saltos, fragmentos y bloques de código omitidos, aprobación para archivos externos), imports selectivos por paquete, el directorio .claude/rules/ como alternativa a un archivo monolítico, imports frente a archivos de reglas, un procedimiento seguro para dividir un CLAUDE.md grande, el comando /memory y una tabla de síntomas de fallo con su diagnóstico y correcciones.">
+<meta property="og:site_name" content="Claude Certification Learning Hub">
+</head>
+
+<body class="nav-sidebar floating nav-fixed cch-unit quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../../../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — inicio" class="navbar-logo light-content">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — inicio" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../../../../index.html">
+    <span class="navbar-title">Certification Hub</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Buscar"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Navegación de palanca" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../index.html"> 
+<span class="menu-text">Inicio</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/index.html"> 
+<span class="menu-text">Certificaciones</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="../../../../../certifications/ccar-f/study-plan/index.html" aria-current="page"> 
+<span class="menu-text">Plan de estudio</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/domains/index.html"> 
+<span class="menu-text">Dominios</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/labs/index.html"> 
+<span class="menu-text">Laboratorios</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/exam-simulator/index.html"> 
+<span class="menu-text">Simulador</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../dashboard/index.html"> 
+<span class="menu-text">Progreso</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/resources/index.html"> 
+<span class="menu-text">Recursos</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../about/index.html"> 
+<span class="menu-text">Acerca de</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Alternar modo oscuro"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Alternar barra lateral" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Dominios</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html">Dominio 3 · Configuración de Claude Code</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/index.html">TS 3.1 · Jerarquía de CLAUDE.md</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/02-modular-organisation.html">2 · Organización modular</a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Alternar barra lateral" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+  <div id="quarto-announcement" data-announcement-id="331580893cdfb342e3b9faae4bcb846f" class="alert alert-warning hidden"><div class="quarto-announcement-content">
+<p><strong>Vista previa · En construcción.</strong> Contenido revisado por agentes, sin validación humana. No oficial.</p>
+</div></div>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Visión general</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/study-plan/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Plan de estudio</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominios</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 1 · Arquitectura agéntica</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.1 · Bucles agénticos</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/01-foundations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Fundamentos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Mecánica del bucle</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/04-production.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Producción</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.2 · Coordinador–subagente</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hub-and-spoke</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Orquestación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.3 · Invocación de subagentes</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Configuración</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Paso de contexto</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/03-parallel-and-forks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Paralelismo y bifurcaciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/04-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.4 · Imposición y traspasos</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Imposición</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Traspasos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.5 · Hooks del Agent SDK</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/01-hooks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hooks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Aplicaciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.6 · Descomposición de tareas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/01-patterns.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Patrones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Aplicaciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.7 · Sesiones</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/01-sessions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Sesiones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/02-staleness.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Contexto obsoleto</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 2 · Diseño de herramientas y MCP</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.1 · Interfaces de herramientas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/01-descriptions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Descripciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/02-boundaries.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Límites</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.2 · Errores estructurados</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Respuestas de error</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/02-recovery-and-empty.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Recuperación y resultados vacíos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.3 · Distribución de herramientas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Conjuntos acotados</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/02-tool-choice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · tool_choice</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.4 · Integración MCP</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Ámbitos y configuración</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/02-discovery-and-resources.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Descubrimiento y recursos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.5 · Herramientas integradas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-15" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/01-search-tools.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Encontrar cosas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/02-changing-files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Cambiar archivos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 3 · Configuración de Claude Code</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="true" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.1 · Jerarquía de CLAUDE.md</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" role="navigation" aria-expanded="true" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-17" class="collapse list-unstyled sidebar-section depth3 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/01-hierarchy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Jerarquía</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/02-modular-organisation.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">2 · Organización modular</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.2 · Comandos y skills</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-18" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/01-commands-and-skills.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Comandos y skills</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/02-fork-and-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Bifurcación y criterio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.3 · Reglas con alcance por ruta</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-19" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-19" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/01-path-rules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Reglas con alcance por ruta</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/02-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Criterio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.4 · Modo de planificación o ejecución directa</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-20" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-20" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/01-choosing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Modo de planificación o ejecución directa</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/02-explore-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Explore y criterio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.5 · Refinamiento iterativo</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-21" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-21" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Ejemplos y pruebas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/02-interview-and-batching.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Entrevista y agrupación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.6 · Integración en CI/CD</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-22" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-22" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Ejecuciones sin interfaz y hallazgos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/02-review-quality.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Calidad de la revisión</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 4 · Ingeniería de prompts</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-23" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-23" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.1 · Criterios explícitos</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-24" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-24" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/01-explicit-criteria.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Criterios explícitos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/02-trust-and-severity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Confianza y severidad</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.2 · Few-shot prompting</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-25" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-25" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/01-formats-and-ambiguity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Formatos y casos ambiguos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/02-precision-and-extraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Falsos positivos y extracción</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.3 · Structured output</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-26" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-26" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/01-schema-contracts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Contratos de esquema</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/02-tool-choice-and-values.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Herramienta y valores</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.4 · Validación y reintento</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-27" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-27" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/01-retry-with-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Reintento</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/02-self-correction-and-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Autocorrección</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/labs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Laboratorios</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/exam-simulator/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Simulador de examen</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/resources/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Recursos</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active" data-toc-expanded="2">
+    <h2 id="toc-title">En esta página</h2>
+   
+  <ul>
+  <li><a href="#imports" id="toc-imports" class="nav-link active" data-scroll-target="#imports">El import con @</a>
+  <ul class="collapse">
+  <li><a href="#imports-per-package" id="toc-imports-per-package" class="nav-link" data-scroll-target="#imports-per-package">Imports selectivos por paquete</a></li>
+  </ul></li>
+  <li><a href="#rules-directory" id="toc-rules-directory" class="nav-link" data-scroll-target="#rules-directory">El directorio .claude/rules/</a></li>
+  <li><a href="#imports-vs-rules" id="toc-imports-vs-rules" class="nav-link" data-scroll-target="#imports-vs-rules">¿Imports o archivos de reglas?</a></li>
+  <li><a href="#splitting" id="toc-splitting" class="nav-link" data-scroll-target="#splitting">Dividir un monolito</a></li>
+  <li><a href="#memory-command" id="toc-memory-command" class="nav-link" data-scroll-target="#memory-command">El comando /memory</a></li>
+  <li><a href="#diagnosis" id="toc-diagnosis" class="nav-link" data-scroll-target="#diagnosis">Diagnóstico de problemas de configuración</a></li>
+  <li><a href="#misconceptions-modular" id="toc-misconceptions-modular" class="nav-link" data-scroll-target="#misconceptions-modular">Concepciones erróneas frecuentes</a></li>
+  <li><a href="#check" id="toc-check" class="nav-link" data-scroll-target="#check">Comprueba tu comprensión</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Dominios</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html">Dominio 3 · Configuración de Claude Code</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/index.html">TS 3.1 · Jerarquía de CLAUDE.md</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/02-modular-organisation.html">2 · Organización modular</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">2 · Organización modular: imports, archivos de reglas y /memory</h1>
+<p class="subtitle lead">TS 3.1 · Mantener CLAUDE.md pequeño con imports con @ y un directorio .claude/rules/, elegir entre ambos, dividir un monolito y diagnosticar lo que Claude cargó realmente</p>
+</div>
+
+<div>
+  <div class="description">
+    Cómo funcionan los imports con @ (rutas relativas, cuatro saltos, fragmentos y bloques de código omitidos, aprobación para archivos externos), imports selectivos por paquete, el directorio .claude/rules/ como alternativa a un archivo monolítico, imports frente a archivos de reglas, un procedimiento seguro para dividir un CLAUDE.md grande, el comando /memory y una tabla de síntomas de fallo con su diagnóstico y correcciones.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="imports" class="level2">
+<h2 class="anchored" data-anchor-id="imports">El import con @</h2>
+<p>Un <code>CLAUDE.md</code> puede incorporar otro archivo con una <code>@</code> seguida de una ruta. El archivo importado se carga junto con él. Así cada archivo se mantiene corto y varios archivos <code>CLAUDE.md</code> pueden compartir una única fuente de verdad: un documento de estándares se escribe una vez y se importa donde aplica (guía §6, TS 3.1, p.&nbsp;12–13).</p>
+<p>Las reglas que importan en la práctica (docs-backed, <a href="https://code.claude.com/docs/en/memory">Claude Code memory</a>, consultada el 2026-11-29):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Regla</th>
+<th>Qué significa</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Relativa al archivo que importa</strong></td>
+<td><code>@../../docs/standards/api-style.md</code> dentro de <code>packages/api/CLAUDE.md</code> apunta a <code>docs/standards/api-style.md</code>, sin importar desde qué directorio lanzaste</td>
+</tr>
+<tr class="even">
+<td><strong>Como máximo cuatro saltos</strong></td>
+<td>Un archivo importa un archivo que importa un archivo, hasta cuatro niveles de profundidad. Lo más profundo no se carga</td>
+</tr>
+<tr class="odd">
+<td><strong>Se omite en fragmentos y bloques de código</strong></td>
+<td>Una <code>@path</code> escrita entre comillas invertidas o en un bloque delimitado es texto, así que puedes documentar la sintaxis sin activarla</td>
+</tr>
+<tr class="even">
+<td><strong>Los imports externos necesitan aprobación</strong></td>
+<td>Un archivo fuera del proyecto abre un cuadro de aprobación antes de cargarse</td>
+</tr>
+</tbody>
+</table>
+<p>El Ejemplo 2 ejecuta las cuatro reglas sobre un pequeño árbol de laboratorio:</p>
+<pre class="text"><code>== what counts as an import in the lab's CLAUDE.md (line, reference)
+  [(2, 'docs/one.md'), (8, 'docs/not-there.md'), (9, '../shared/notes.md')]
+== expansion, at most 4 hops (external import not approved)
+  hop 0  CLAUDE.md
+  hop 1  docs/one.md
+  hop 2  docs/two.md
+  hop 3  docs/three.md
+  hop 4  docs/four.md
+  skipped @five.md (from docs/four.md): beyond 4 hops
+  skipped @docs/not-there.md (from CLAUDE.md): file not found
+  skipped @../shared/notes.md (from CLAUDE.md): outside the project: waits for approval</code></pre>
+<p><em>Salida real del Ejemplo 2 (abreviada). El fragmento <code>`@docs/ignored-span.md`</code>, la línea delimitada y la dirección <code>support@example.org</code> del archivo del laboratorio no son imports, y un destino inexistente se informa en lugar de fallar en silencio.</em></p>
+<p><em>Etiqueta: las cuatro reglas son docs-backed. Los detalles del modelo son <strong>decisiones didácticas</strong>: una referencia necesita un <code>.</code> o un <code>/</code> para contar como ruta (así <code>@team</code> es texto), un archivo importado dos veces se carga una sola vez, un ciclo se corta donde se cierra (<code>import cycle: already being loaded</code>) y el conteo de saltos empieza en 0 para un archivo cargado directamente.</em></p>
+<section id="imports-per-package" class="level3">
+<h3 class="anchored" data-anchor-id="imports-per-package">Imports selectivos por paquete</h3>
+<p>La habilidad que pide la guía: el CLAUDE.md de cada paquete trae <strong>solo los archivos de estándares que le tocan</strong>, y cuáles son lo decide quien mantiene el paquete. En el repositorio de la unidad los estándares viven en un solo lugar (<code>docs/standards/</code>) y cada paquete incorpora los suyos:</p>
+<pre class="text"><code>packages/api/CLAUDE.md   -&gt;  @../../docs/standards/api-style.md   @../../docs/standards/errors.md
+packages/web/CLAUDE.md   -&gt;  @../../docs/standards/web-a11y.md</code></pre>
+<pre class="text"><code>launched in packages/api: ['docs/standards/api-style.md', 'docs/standards/errors.md']
+launched in packages/web: ['docs/standards/web-a11y.md']</code></pre>
+<p><em>Salida real del Ejemplo 2.</em> El paquete web nunca carga las reglas de asignación de errores, y el paquete de la API nunca carga las de accesibilidad. Compara las dos maneras de hacerlo mal:</p>
+<ul>
+<li><strong>Importar todo en todas partes</strong> (un archivo raíz que importa cada archivo de estándares). Cada sesión carga todos los estándares, y las instrucciones que importan compiten con las que no.</li>
+<li><strong>Copiar el texto en cada archivo de paquete.</strong> Las copias se desfasan: alguien actualiza <code>api-style.md</code> y la versión pegada en <code>packages/api/CLAUDE.md</code> queda vieja. Un import mantiene una sola fuente.</li>
+</ul>
+<p>Elegir qué necesita cada paquete es un <strong>criterio que exige conocimiento del dominio</strong>: quien mantiene el código sabe que el paquete de facturación debe seguir la asignación de errores y las reglas de idempotencia, y que el sitio de marketing no. Ninguna herramienta puede inferirlo a partir de los nombres de archivo.</p>
+</section>
+</section>
+<section id="rules-directory" class="level2">
+<h2 class="anchored" data-anchor-id="rules-directory">El directorio .claude/rules/</h2>
+<p>Una segunda forma de evitar un monolito es un <strong>directorio de archivos por tema</strong>: <code>.claude/rules/testing.md</code>, <code>.claude/rules/api-conventions.md</code>, <code>.claude/rules/deployment.md</code> (guía §6, TS 3.1, p.&nbsp;12–13). Comportamiento documentado (consultada el 2026-11-29; discrepancia X-05):</p>
+<ul>
+<li>Las reglas se <strong>descubren de forma recursiva</strong>, así que funcionan subdirectorios como <code>.claude/rules/frontend/</code>.</li>
+<li>Un archivo de reglas <strong>sin campo <code>paths</code> se carga al iniciar</strong>, como el archivo principal. No hace falta que nadie lo importe.</li>
+<li>La misma estructura existe en el nivel de usuario, en <code>~/.claude/rules/</code>, para reglas personales que aplican a todos los proyectos. Se admiten enlaces simbólicos (<em>symlinks</em>), por ejemplo para reutilizar un mismo directorio de reglas en varios lugares.</li>
+<li>Las reglas <strong>con</strong> campo <code>paths</code> se cargan solo cuando Claude trabaja con un archivo que coincide. Eso es la <strong>carga específica por ruta, que se enseña en el TS 3.3</strong> (véase el <a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html#task-statements">mapa del dominio</a>); aquí basta saber que el campo existe, y el modelo informa de esos archivos como «path-scoped rule: not loaded at launch».</li>
+</ul>
+<pre class="text"><code>.claude/rules/api-docs.md: path-scoped rule: not loaded at launch (TS 3.3)</code></pre>
+<p><em>Salida real del Ejemplo 1 (en la lista de «waiting»).</em></p>
+<p>Un directorio de reglas tiene dos beneficios prácticos frente a un archivo grande: <strong>cada tema tiene dueño e historial</strong> (un cambio en las reglas de despliegue aparece en un <em>diff</em> (comparación línea a línea de dos versiones) pequeño de <code>deployment.md</code>), y <strong>una persona puede encontrar una regla por el nombre del archivo</strong>.</p>
+</section>
+<section id="imports-vs-rules" class="level2">
+<h2 class="anchored" data-anchor-id="imports-vs-rules">¿Imports o archivos de reglas?</h2>
+<p>Ambos dividen un conjunto grande de instrucciones, y resuelven problemas distintos.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Pregunta</th>
+<th>Import con <code>@</code></th>
+<th>Archivo de <code>.claude/rules/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>¿Hay que enumerarlo en algún lado para que se cargue?</td>
+<td>Sí: algún <code>CLAUDE.md</code> lo nombra</td>
+<td>No: un archivo sin <code>paths</code> lo encuentra el descubrimiento</td>
+</tr>
+<tr class="even">
+<td>¿Puede un documento compartirse entre varios <code>CLAUDE.md</code>?</td>
+<td>Sí, cada uno lo importa</td>
+<td>Una sola ubicación; el alcance depende de dónde esté el directorio</td>
+</tr>
+<tr class="odd">
+<td>¿Está atado a un paquete?</td>
+<td>Sí, a través del <code>CLAUDE.md</code> que lo importa</td>
+<td>No, salvo que use <code>paths</code> (TS 3.3)</td>
+</tr>
+<tr class="even">
+<td>Uso típico</td>
+<td>Un documento de estándares entre los que varios paquetes eligen</td>
+<td>Un tema que aplica a todo el repositorio: pruebas, seguridad, despliegue</td>
+</tr>
+<tr class="odd">
+<td>Riesgo</td>
+<td>Un import olvidado hace que el archivo no se cargue en silencio</td>
+<td>Un archivo de reglas que nadie sabe que existe; usa nombres claros</td>
+</tr>
+</tbody>
+</table>
+<p>Ninguna de las dos opciones reduce el costo de contexto: un archivo importado se carga junto con el archivo que lo importa, y un archivo de reglas sin <code>paths</code> se carga al iniciar.</p>
+<p>Regla práctica: <strong>usa un archivo de reglas para un tema que aplica a todo el proyecto, y un import cuando solo algunos <code>CLAUDE.md</code> necesitan un documento compartido.</strong> Se combinan bien: un archivo raíz de seis líneas, un directorio de reglas para los temas de todo el repositorio y archivos de paquete que importan los estándares de ese paquete.</p>
+<p>La guía presenta el directorio de reglas como alternativa a un archivo monolítico, y ambos son válidos. Un tercer camino es simplemente mantener un <code>CLAUDE.md</code> corto sin dividir nada; en un proyecto pequeño es la mejor opción, y dividir 60 líneas en cinco archivos hace que todo sea más difícil de encontrar.</p>
+</section>
+<section id="splitting" class="level2">
+<h2 class="anchored" data-anchor-id="splitting">Dividir un monolito</h2>
+<p>Cuando un archivo supera el objetivo (200 líneas), divídelo por temas. El procedimiento que sigue el Ejemplo 4 es seguro porque <strong>comprueba que no se pierda nada</strong>:</p>
+<ol type="1">
+<li><strong>Lee el archivo y enumera sus secciones.</strong> Los encabezados son las líneas de corte naturales.</li>
+<li><strong>Decide qué es cada sección.</strong> Una persona toma esta decisión: qué secciones son temas del equipo (pasan a ser archivos bajo <code>.claude/rules/</code>), cuáles se quedan en el archivo principal (una visión general breve y los comandos que todos necesitan), cuáles son personales (van al archivo de usuario o a <code>CLAUDE.local.md</code>) y cuáles son secretos (se borran).</li>
+<li><strong>Mueve cada tema a su propio archivo</strong>, con el nombre del tema.</li>
+<li><strong>Comprueba el resultado</strong>: ninguna línea de contenido perdida, el archivo principal muy por debajo del objetivo y cada archivo nuevo también por debajo.</li>
+<li><strong>Verifica con <code>/memory</code></strong> que se cargan las mismas instrucciones.</li>
+</ol>
+<pre class="text"><code>== the monolith: 227 lines (target: under 200; over the target: True)
+  secret-like assignments: [('CLAUDE.md', 226, 'DEPLOY_TOKEN')]
+== after the split
+  CLAUDE.md                              16 lines
+  .claude/rules/testing.md               65 lines
+  .claude/rules/api-conventions.md       64 lines
+  .claude/rules/deployment.md            41 lines
+  .claude/rules/code-style.md            31 lines
+  personal part (move to the user file or CLAUDE.local.md): 4 lines
+  original content lines lost: 0; lines added by the split: ['Topic files live in .claude/rules/: api-conventions.md, code-style.md, deployment.md, testing.md.']
+== launch sees the same instructions as before
+  every non-personal bullet still loaded: True</code></pre>
+<p><em>Salida real del Ejemplo 4 (abreviada).</em> Fíjate en lo que la división hace y no hace. <strong>Las instrucciones totales que se cargan al iniciar son las mismas</strong>, porque las reglas sin <code>paths</code> se cargan al iniciar. La ganancia es de mantenibilidad, no un contexto menor. Un contexto menor viene de las otras herramientas: archivos de nivel de directorio que se cargan bajo demanda, imports elegidos por paquete y (en el TS 3.3) reglas por ruta.</p>
+<p><em>Etiqueta: el divisor es un modelo didáctico de una refactorización, no una función de Claude Code. Los tamaños de las secciones provienen de un archivo sintético.</em></p>
+<p><strong>Cuándo dividir es la decisión equivocada:</strong> un archivo que es largo porque se repite necesita edición, no división. Un archivo que es largo porque contiene un solo tema de 300 líneas necesita que ese tema se mueva a su propio lugar y luego se recorte. El Ejemplo 4 termina mostrando que un único archivo de tema de 210 líneas sigue señalado: dividir no justifica un archivo sin foco.</p>
+</section>
+<section id="memory-command" class="level2">
+<h2 class="anchored" data-anchor-id="memory-command">El comando /memory</h2>
+<p>La herramienta de la guía para comprobar qué archivos de memoria están en juego, y para diagnosticar un comportamiento que difiere entre sesiones, es el comando <code>/memory</code>. Responde la pregunta con la que empieza todo problema de configuración: <em>¿qué archivos de memoria tiene esta sesión?</em> Úsalo antes de teorizar.</p>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Advertencia</span>Redacción de la guía y documentación actual
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Para el examen:</strong> <code>/memory</code> es la respuesta cuando necesitas ver qué archivos de memoria cargó de verdad una sesión, por ejemplo porque dos sesiones se comportan distinto (guía §6, TS 3.1, p.&nbsp;12–13).</p>
+<p><strong>En la documentación actual (consultada el 2026-11-29; discrepancia X-06):</strong> <code>/memory</code> lista las ubicaciones de <code>CLAUDE.md</code>, <code>CLAUDE.local.md</code> y otros archivos de memoria en los alcances de usuario y de proyecto, abre en tu editor el archivo que selecciones (creándolo si no existe) y activa o desactiva la memoria automática (<em>auto memory</em>). La documentación no lo describe como un informe exacto de lo que cargó la sesión actual. En la práctica, úsalo para ver qué archivos existen y dónde, y luego léelos y compáralos.</p>
+</div>
+</div>
+<p>El Ejemplo 3 imprime un informe que modela la idea. <strong>Es un modelo didáctico:</strong> su formato, su columna «why loaded» y su columna «who gets it» son de esta unidad y no son la salida del comando.</p>
+<pre class="text"><code>Alice /memory: launch directory packages/api
+  scope    path                                 lines  why loaded -&gt; who gets it
+  user     ~/.claude/CLAUDE.md                      4  launch -&gt; only you, all projects, not shared
+  project  CLAUDE.md                                9  launch (parent directory) -&gt; the team, through version control
+  project  packages/api/CLAUDE.md                   4  launch -&gt; the team, through version control
+  project  docs/standards/api-style.md              3  import from packages/api/CLAUDE.md -&gt; the team, through version control
+  not loaded:
+    packages/web/CLAUDE.md: its directory has not been touched yet (loads when a file there is read, written or edited)</code></pre>
+<p><em>Salida real del Ejemplo 3 (abreviada).</em> Al leer un informe así compruebas cuatro cosas (en el comando real, los archivos y alcances que lista; lo demás lo confirmas leyéndolos): <strong>si el archivo que esperas está en la lista</strong>, <strong>en qué alcance</strong>, <strong>quién más tiene ese alcance</strong> y <strong>si se omitió algo</strong> (un import faltante, una regla por ruta, un directorio aún no tocado).</p>
+</section>
+<section id="diagnosis" class="level2">
+<h2 class="anchored" data-anchor-id="diagnosis">Diagnóstico de problemas de configuración</h2>
+<p>La guía pide saber rastrear por qué una configuración no llega a alguien; el caso típico es una instrucción guardada en un archivo de nivel de usuario y no en el del proyecto, que quien se incorpora nunca recibe (guía §6, TS 3.1, p.&nbsp;13). El método es siempre el mismo: <strong>compara lo que está cargado para la persona que obtiene el comportamiento con lo que está cargado para la que no</strong>, y encuentra el archivo que difiere.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Cómo comprobarlo</th>
+<th>Corrección</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Un compañero nuevo no sigue una regla que el resto del equipo sí sigue</td>
+<td>La regla vive en el archivo de usuario o en el <code>CLAUDE.local.md</code> de alguien</td>
+<td><code>/memory</code> en ambas máquinas: el archivo con la regla está en el alcance <code>user</code> o <code>local</code></td>
+<td>Mueve la regla al archivo del proyecto o a un archivo de reglas y confírmala</td>
+</tr>
+<tr class="even">
+<td>El comportamiento difiere entre dos sesiones de la misma persona</td>
+<td>Un directorio de lanzamiento distinto, así que se cargan archivos distintos; o un archivo de subdirectorio que aún no se ha tocado</td>
+<td><code>/memory</code> en cada sesión: compara las listas y el directorio de lanzamiento</td>
+<td>Pon la regla donde se cargue en ambas, o lanza desde el mismo lugar</td>
+</tr>
+<tr class="odd">
+<td>Una regla de <code>packages/web/CLAUDE.md</code> parece ignorada al trabajar en el paquete de la API</td>
+<td>El archivo se carga solo cuando Claude trabaja en ese subárbol</td>
+<td><code>/memory</code> lo muestra en «not loaded»</td>
+<td>Es lo correcto: la regla es para el paquete web. Si el paquete de la API también la necesita, súbela o impórtala</td>
+</tr>
+<tr class="even">
+<td>Un archivo de estándares importado no tiene efecto</td>
+<td>La ruta del import es incorrecta (es relativa al archivo que <em>importa</em>), el archivo está a más de cuatro saltos o el import está dentro de un fragmento de código</td>
+<td><code>/memory</code>: el archivo no aparece. Relee la ruta desde el directorio del archivo que importa</td>
+<td>Corrige la ruta, aplana la cadena, saca la <code>@</code> de las comillas invertidas</td>
+</tr>
+<tr class="odd">
+<td>Un import a un archivo fuera del proyecto no hace nada</td>
+<td>Está esperando aprobación</td>
+<td>El cuadro de aprobación, o <code>/memory</code>: el archivo no aparece</td>
+<td>Apruébalo, o copia el contenido al repositorio si el equipo lo necesita</td>
+</tr>
+<tr class="even">
+<td>Un archivo de reglas no se carga al iniciar</td>
+<td>Tiene un campo <code>paths</code>, o está fuera de <code>.claude/rules/</code></td>
+<td>Abre el encabezado del archivo; revisa el directorio</td>
+<td>Si siempre debe aplicar, quita <code>paths</code> (el TS 3.3 explica cuándo conservarlo)</td>
+</tr>
+<tr class="odd">
+<td>Claude «a veces» ignora una línea</td>
+<td>Dos archivos dicen cosas opuestas, o la línea es vaga, o el archivo es tan largo que la línea se pierde</td>
+<td><code>/memory</code> para contradicciones y tamaño; lee las líneas lado a lado</td>
+<td>Quita un lado de la contradicción, haz la línea específica, acorta el archivo</td>
+</tr>
+<tr class="even">
+<td>La misma instrucción aparece dos veces</td>
+<td>Un import y una copia pegada, o dos archivos de reglas</td>
+<td><code>/memory</code> muestra ambas fuentes</td>
+<td>Conserva una fuente e impórtala</td>
+</tr>
+</tbody>
+</table>
+<p>La segunda mitad del Ejemplo 3 aplica la primera fila de principio a fin: mueve la regla al archivo de estándares del proyecto y muestra que ahora ambas personas la reciben, con el archivo del proyecto como fuente.</p>
+</section>
+<section id="misconceptions-modular" class="level2">
+<h2 class="anchored" data-anchor-id="misconceptions-modular">Concepciones erróneas frecuentes</h2>
+<ul>
+<li><strong>«Dividir en archivos de reglas reduce el contexto.»</strong> Las reglas sin <code>paths</code> se cargan al iniciar, así que el contexto es el mismo. La ganancia es de mantenimiento.</li>
+<li><strong>«Un import es un enlace que Claude sigue cuando quiere.»</strong> Se expande cuando el archivo se carga, hasta cuatro saltos, fuera de fragmentos y bloques de código.</li>
+<li><strong>«Las rutas de un import son relativas a donde lanzo Claude.»</strong> Son relativas al archivo que contiene el import.</li>
+<li><strong>«<code>/memory</code> arregla los problemas.»</strong> Muestra lo que está cargado y abre los archivos. La corrección es un cambio en un archivo, hecho por una persona.</li>
+<li><strong>«Más archivos significa mejor organización.»</strong> En un proyecto pequeño, un único archivo corto es más fácil de leer y mantener.</li>
+</ul>
+</section>
+<section id="check" class="level2">
+<h2 class="anchored" data-anchor-id="check">Comprueba tu comprensión</h2>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>1. Tu <code>packages/billing/CLAUDE.md</code> contiene <code>@docs/standards/idempotency.md</code>, pero el archivo de estándares no se carga cuando trabajas en el paquete de facturación. El archivo existe en <code>docs/standards/idempotency.md</code>. ¿Qué compruebas primero?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>La ruta se resuelve respecto al archivo que <em>importa</em>, así que <code>@docs/...</code> apunta a <code>packages/billing/docs/standards/idempotency.md</code>. La ruta debería ser <code>@../../docs/standards/idempotency.md</code>. Confirma con <code>/memory</code>, donde el archivo de estándares ya debería aparecer.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>2. Un CLAUDE.md de 260 líneas se divide en cinco archivos de reglas sin <code>paths</code>. Un colega espera que cada sesión empiece con un contexto menor. ¿Tiene razón?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>No.&nbsp;Las reglas sin <code>paths</code> se cargan al iniciar, así que se cargan las mismas instrucciones; lo que mejoró es que cada tema tiene su propio archivo e historial. Para reducir lo que se carga en las sesiones que no necesitan un tema, usa archivos de nivel de directorio (se cargan cuando Claude trabaja en ese subárbol), imports por paquete o reglas por ruta (TS 3.3).</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>3. Los paquetes web y de la API necesitan la misma lista de seguridad de 15 líneas. ¿Import o archivo de reglas?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Un archivo de reglas si la lista aplica a todo el repositorio (se carga al iniciar sin ningún import). Un import si solo algunos <code>CLAUDE.md</code> deben llevarla, porque cada uno nombra el documento compartido una vez y el texto vive en un solo lugar. Pegar la lista en ambos archivos de paquete es la opción que hay que rechazar: las copias se desfasan.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>4. Dos ingenieros informan comportamientos distintos con el mismo <em>prompt</em> (la misma instrucción al modelo) en el mismo repositorio. Recorre el diagnóstico.
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Ejecuta <code>/memory</code> en ambas sesiones y compara: el directorio de lanzamiento, los alcances y las listas de «not loaded». Un archivo presente en una y ausente en la otra es la causa. Los culpables habituales son una regla en un archivo de usuario o local, un directorio de lanzamiento distinto o un archivo de nivel de directorio que una sesión ha tocado y la otra no. Luego arregla el archivo, no la sesión: mueve la regla compartida al nivel de proyecto.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>5. Un repositorio tiene <code>.claude/rules/security.md</code> (sin <code>paths</code>), <code>packages/ui/CLAUDE.md</code> que importa <code>@../../docs/a11y.md</code>, y una líder cuyo archivo de usuario dice «Always run the linter». Una persona recién llegada lanza Claude dentro de <code>packages/ui</code>. ¿Qué se carga, qué falta y cómo lo confirmas?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>La persona recién llegada recibe el <code>CLAUDE.md</code> raíz (un directorio padre), las reglas de seguridad (se cargan al iniciar), <code>packages/ui/CLAUDE.md</code> y el <code>a11y.md</code> importado. Falta la regla del <em>linter</em>, porque vive en el archivo de usuario de la líder. Confírmalo con <code>/memory</code> en ambas máquinas y compara los archivos que lista cada una; la corrección es mover la regla al archivo del proyecto o a un archivo de reglas. Nota que dividir entre reglas e imports no cambió lo que se carga: ambos se cargan sin ahorro de contexto adicional.</p>
+</div>
+</div>
+</div>
+<div data-cch="section-status" data-unit="ts-3.1" data-section="modular">
+
+</div>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Volver arriba</a></main> <!-- /main -->
+<!-- Loads the shared ES module bundle relative to this page (works under any subpath). -->
+<script>
+(function () {
+  var meta = document.querySelector('meta[name="quarto:offset"]');
+  var base = meta ? meta.getAttribute("content") : "./";
+  var s = document.createElement("script");
+  s.type = "module";
+  s.src = base + "_shared/js/main.js";
+  document.body.appendChild(s);
+})();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copiado");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copiado");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/laverde97\.github\.io\/claude-certification-hub\/es\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+            // default icon
+            link.classList.add("external");
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/01-hierarchy.html" class="pagination-link" aria-label="1 · Jerarquía">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">1 · Jerarquía</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/03-implementation.html" class="pagination-link" aria-label="3 · Implementación">
+        <span class="nav-page-text">3 · Implementación</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Claude Certification Learning Hub · Learn · Build · Practice · Certify</p>
+</div>   
+    <div class="nav-footer-center">
+<p><span class="cch-disclaimer">Proyecto educativo independiente — sin afiliación ni respaldo de Anthropic.</span> <span class="cch-disclaimer">Vista previa: sin validación humana; aún no se concede ninguna licencia.</span></p>
+</div>
+    <div class="nav-footer-right">
+<p>Hecho con <a href="https://quarto.org">Quarto</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="../../../../../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

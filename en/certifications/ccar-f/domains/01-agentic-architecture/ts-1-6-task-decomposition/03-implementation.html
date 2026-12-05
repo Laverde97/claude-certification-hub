@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Python teaching models of a prompt chain, a split code review, an adaptive test plan and a pattern selector, with real outputs.">
+
+<title>3 · Implementation in Python – Claude Certification Learning Hub</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../../../">
+<link href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/04-practice.html" rel="next">
+<link href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/02-applications.html" rel="prev">
+<link href="../../../../../_shared/images/favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../../../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-7f581ddd051e9d116391552691d8b5f6.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../../../site_libs/bootstrap/bootstrap-dark-44d4052ad5df32fd5e80536bd0cde61e.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="robots" content="noindex">
+
+
+<link rel="stylesheet" href="../../../../../_shared/css/site.css">
+<meta property="og:title" content="3 · Implementation in Python – Claude Certification Learning Hub">
+<meta property="og:description" content="Python teaching models of a prompt chain, a split code review, an adaptive test plan and a pattern selector, with real outputs.">
+<meta property="og:site_name" content="Claude Certification Learning Hub">
+</head>
+
+<body class="nav-sidebar floating nav-fixed cch-unit quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../../../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — home" class="navbar-logo light-content">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — home" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../../../../index.html">
+    <span class="navbar-title">Certification Hub</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../index.html"> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/index.html"> 
+<span class="menu-text">Certifications</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="../../../../../certifications/ccar-f/study-plan/index.html" aria-current="page"> 
+<span class="menu-text">Study Plan</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/domains/index.html"> 
+<span class="menu-text">Domains</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/labs/index.html"> 
+<span class="menu-text">Labs</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/exam-simulator/index.html"> 
+<span class="menu-text">Exam Simulator</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../dashboard/index.html"> 
+<span class="menu-text">Progress</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/resources/index.html"> 
+<span class="menu-text">Resources</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../about/index.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Domains</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html">Domain 1 · Agentic architecture</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/index.html">TS 1.6 · Task decomposition</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/03-implementation.html">3 · Implementation</a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+  <div id="quarto-announcement" data-announcement-id="81d0f1d38ffe062baf8b695cdb161e14" class="alert alert-warning hidden"><div class="quarto-announcement-content">
+<p><strong>Preview · Work in progress.</strong> Content is agent-reviewed, not human-validated. Unofficial.</p>
+</div></div>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Overview</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/study-plan/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Study plan</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domains</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 1 · Agentic architecture</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.1 · Agentic loops</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/01-foundations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Foundations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Loop mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/04-production.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Production</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.2 · Coordinator–subagent</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hub-and-spoke</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Orchestration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.3 · Subagent invocation</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Configuration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Context passing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/03-parallel-and-forks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Parallelism and forks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/04-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.4 · Enforcement and handoffs</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Enforcement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Handoffs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.5 · Agent SDK hooks</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/01-hooks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hooks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Applications</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.6 · Task decomposition</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth3 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/01-patterns.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Patterns</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Applications</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/03-implementation.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.7 · Sessions</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/01-sessions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Sessions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/02-staleness.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Stale context</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 2 · Tool design and MCP</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.1 · Tool interfaces</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/01-descriptions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Descriptions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/02-boundaries.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Boundaries</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.2 · Structured errors</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Error responses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/02-recovery-and-empty.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Recovery and empty results</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.3 · Tool distribution</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Scoped tool sets</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/02-tool-choice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · tool_choice</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.4 · MCP integration</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Scopes and configuration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/02-discovery-and-resources.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Discovery and resources</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.5 · Built-in tools</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-15" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/01-search-tools.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Finding things</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/02-changing-files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Changing files</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 3 · Claude Code configuration</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.1 · CLAUDE.md hierarchy</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-17" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/01-hierarchy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hierarchy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/02-modular-organisation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Modular organisation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.2 · Commands and skills</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-18" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/01-commands-and-skills.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Commands and skills</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/02-fork-and-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Forking and judgement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.3 · Path-specific rules</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-19" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-19" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/01-path-rules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Path-scoped rules</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/02-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Judgement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.4 · Plan mode vs direct execution</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-20" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-20" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/01-choosing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Plan mode or direct execution</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/02-explore-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Explore and judgement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.5 · Iterative refinement</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-21" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-21" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Examples and tests</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/02-interview-and-batching.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Interview and batching</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.6 · CI/CD integration</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-22" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-22" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Headless runs and findings</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/02-review-quality.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Review quality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 4 · Prompt engineering</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-23" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-23" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.1 · Explicit criteria</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-24" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-24" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/01-explicit-criteria.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Explicit criteria</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/02-trust-and-severity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Trust and severity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.2 · Few-shot prompting</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-25" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-25" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/01-formats-and-ambiguity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Formats and ambiguous cases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/02-precision-and-extraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · False positives and extraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.3 · Structured output</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-26" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-26" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/01-schema-contracts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Schema contracts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/02-tool-choice-and-values.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Tool choice and values</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.4 · Validation and retry</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-27" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-27" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/01-retry-with-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Retry with feedback</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/02-self-correction-and-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Self-correction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/labs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Labs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/exam-simulator/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exam simulator</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/resources/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Resources</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active" data-toc-expanded="2">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#setup" id="toc-setup" class="nav-link active" data-scroll-target="#setup">Setup</a></li>
+  <li><a href="#ex1" id="toc-ex1" class="nav-link" data-scroll-target="#ex1">Example 1 — a prompt chain</a></li>
+  <li><a href="#ex2" id="toc-ex2" class="nav-link" data-scroll-target="#ex2">Example 2 — attention dilution</a></li>
+  <li><a href="#ex3" id="toc-ex3" class="nav-link" data-scroll-target="#ex3">Example 3 — an adaptive plan</a></li>
+  <li><a href="#ex4" id="toc-ex4" class="nav-link" data-scroll-target="#ex4">Example 4 — choosing the pattern</a></li>
+  <li><a href="#check" id="toc-check" class="nav-link" data-scroll-target="#check">Check your understanding</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Domains</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html">Domain 1 · Agentic architecture</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/index.html">TS 1.6 · Task decomposition</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/03-implementation.html">3 · Implementation</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">3 · Implementation in Python</h1>
+<p class="subtitle lead">TS 1.6 · Chains, split reviews and adaptive plans, all runnable offline</p>
+</div>
+
+<div>
+  <div class="description">
+    Python teaching models of a prompt chain, a split code review, an adaptive test plan and a pattern selector, with real outputs.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="setup" class="level2">
+<h2 class="anchored" data-anchor-id="setup">Setup</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Python</td>
+<td>3.10+; standard library only</td>
+</tr>
+<tr class="even">
+<td>Models</td>
+<td>Deterministic teaching models: <strong>no model calls</strong>. They show the structure of each pattern, not how any model behaves</td>
+</tr>
+<tr class="odd">
+<td>Data</td>
+<td>Synthetic codebase with six files and a legacy module table (<code>ts_1_6/data/codebase.json</code>)</td>
+</tr>
+<tr class="even">
+<td>Tests</td>
+<td><code>uv run pytest tests/unit/test_ts16_code.py tests/unit/test_units.py</code> (from the repository root)</td>
+</tr>
+</tbody>
+</table>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> shared/code</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> ccar_f.ts_1_6.ex1_prompt_chain</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>The attention budget is an assumption
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Example 2 limits a pass to 1,200 lines examined in depth. That number is a simplifying <strong>assumption</strong>, not a measurement of any model. The structural lesson holds regardless of the number: local and cross-file issues need different passes.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Source: decomposition.py (the shared module)
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_6/decomposition.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" data-filename="ccar_f/ts_1_6/decomposition.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Decomposition strategies as small deterministic models (no model calls).</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co">  * `prompt_chain` runs a FIXED sequence of steps; each step receives the previous output,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co">    and an optional gate per step stops the chain with a logged reason when its check fails.</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co">    This is prompt chaining: predictable, repeatable, easy to test.</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co">  * `review_single_pass` vs `review_per_file` + `integration_pass` illustrate attention</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co">    dilution with an explicit, simplified </span><span class="al">ATTENTION</span><span class="co"> BUDGET: a single pass over many files can</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">    examine only so many lines in depth. The budget, and modelling it as a cut-off by</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">    position, are teaching simplifications, not a measurement or a claimed mechanism of any</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">    model; the structural point is that local issues and cross-file issues need different</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co">    passes. The integration pass receives only the interface listing; per-file findings and</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co">    summaries go to the report.</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="co">  * `adaptive_plan` maps structure, ranks high-impact areas and re-plans when a dependency is</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co">    discovered: subtasks are generated from what each step finds.</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> re</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> typing <span class="im">import</span> Callable</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>DATA <span class="op">=</span> json.loads((Path(<span class="va">__file__</span>).parent <span class="op">/</span> <span class="st">"data"</span> <span class="op">/</span> <span class="st">"codebase.json"</span>).read_text(encoding<span class="op">=</span><span class="st">"utf-8"</span>))</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>FILES <span class="op">=</span> DATA[<span class="st">"files"</span>]</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>ATTENTION_LINES <span class="op">=</span> <span class="dv">1200</span>  <span class="co"># simplified budget of lines one pass can examine in depth (assumption)</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Prompt chaining ---------------------------------------------------------------------------</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> prompt_chain(steps: <span class="bu">list</span>, initial: <span class="bu">object</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">tuple</span>[<span class="bu">str</span>, <span class="bu">object</span>]]:</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Run fixed steps in order; each gets the previous output.</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="co">    A step is (name, fn) or (name, fn, gate). `gate(output)` returns None to continue or a</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="co">    reason string to stop: the trail then ends with ("gate failed: &lt;name&gt;", reason).</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    trail, value <span class="op">=</span> [], initial</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> step <span class="kw">in</span> steps:</span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>        name, fn, gate <span class="op">=</span> (<span class="op">*</span>step, <span class="va">None</span>) <span class="cf">if</span> <span class="bu">len</span>(step) <span class="op">==</span> <span class="dv">2</span> <span class="cf">else</span> step</span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>        value <span class="op">=</span> fn(value)</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>        trail.append((name, value))</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>        reason <span class="op">=</span> gate(value) <span class="cf">if</span> gate <span class="cf">else</span> <span class="va">None</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> reason:</span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>            trail.append((<span class="ss">f"gate failed: </span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">"</span>, reason))</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>            <span class="cf">break</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> trail</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Code review ---------------------------------------------------------------------------------</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> local_issues(path: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> [{<span class="st">"file"</span>: path, <span class="op">**</span>i} <span class="cf">for</span> i <span class="kw">in</span> FILES[path][<span class="st">"issues"</span>]]</span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> review_single_pass(paths: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""One pass over everything: issues beyond the attention budget are missed (simplified)."""</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a>    found, seen_lines <span class="op">=</span> [], <span class="dv">0</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> path <span class="kw">in</span> paths:</span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> issue <span class="kw">in</span> local_issues(path):</span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> seen_lines <span class="op">+</span> issue[<span class="st">"line"</span>] <span class="op">&lt;=</span> ATTENTION_LINES:</span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a>                found.append(issue)</span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a>        seen_lines <span class="op">+=</span> FILES[path][<span class="st">"lines"</span>]</span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> found</span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> review_per_file(paths: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Local pass per file: each file fits the budget on its own."""</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> [i <span class="cf">for</span> p <span class="kw">in</span> paths <span class="cf">for</span> i <span class="kw">in</span> local_issues(p) <span class="cf">if</span> i[<span class="st">"line"</span>] <span class="op">&lt;=</span> ATTENTION_LINES]</span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> _name(sig: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""'tax.rate(region)' -&gt; 'rate'; 'total(items, currency)' -&gt; 'total'."""</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> sig.split(<span class="st">"("</span>)[<span class="dv">0</span>].split(<span class="st">"."</span>)[<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> _module(path: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
+<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> path.rsplit(<span class="st">"/"</span>, <span class="dv">1</span>)[<span class="op">-</span><span class="dv">1</span>].removesuffix(<span class="st">".py"</span>)</span>
+<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> interface_listing(paths: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="bu">dict</span>[<span class="bu">str</span>, <span class="bu">dict</span>]:</span>
+<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""What the integration pass receives: exports and imports with arity, no code, no issues."""</span></span>
+<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {p: {<span class="st">"exports"</span>: <span class="bu">dict</span>(FILES[p][<span class="st">"exports"</span>]), <span class="st">"imports"</span>: <span class="bu">dict</span>(FILES[p][<span class="st">"imports"</span>])} <span class="cf">for</span> p <span class="kw">in</span> paths}</span>
+<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> file_summary(path: <span class="bu">str</span>, issues: <span class="bu">list</span>[<span class="bu">dict</span>]) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
+<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="ss">f"</span><span class="sc">{</span>path<span class="sc">}</span><span class="ss">: </span><span class="sc">{</span>FILES[path][<span class="st">'lines'</span>]<span class="sc">}</span><span class="ss"> lines, </span><span class="sc">{</span><span class="bu">sum</span>(i[<span class="st">'file'</span>] <span class="op">==</span> path <span class="cf">for</span> i <span class="kw">in</span> issues)<span class="sc">}</span><span class="ss"> local issues"</span></span>
+<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> integration_pass(interfaces: <span class="bu">dict</span>[<span class="bu">str</span>, <span class="bu">dict</span>]) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Cross-file pass over the interface listing: calls whose arity differs from the definition."""</span></span>
+<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a>    exports <span class="op">=</span> {(_module(p), _name(sig)): arity <span class="cf">for</span> p, itf <span class="kw">in</span> interfaces.items() <span class="cf">for</span> sig, arity <span class="kw">in</span> itf[<span class="st">"exports"</span>].items()}</span>
+<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a>    issues <span class="op">=</span> []</span>
+<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p, itf <span class="kw">in</span> interfaces.items():</span>
+<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> sig, arity <span class="kw">in</span> itf[<span class="st">"imports"</span>].items():</span>
+<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a>            key <span class="op">=</span> (sig.split(<span class="st">"."</span>)[<span class="dv">0</span>], _name(sig))          <span class="co"># imports are module-qualified: module.name(...)</span></span>
+<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> key <span class="kw">in</span> exports <span class="kw">and</span> exports[key] <span class="op">!=</span> arity:</span>
+<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a>                issues.append({<span class="st">"file"</span>: p, <span class="st">"kind"</span>: <span class="ss">f"calls </span><span class="sc">{</span>key[<span class="dv">0</span>]<span class="sc">}</span><span class="ss">.</span><span class="sc">{</span>key[<span class="dv">1</span>]<span class="sc">}</span><span class="ss"> with </span><span class="sc">{</span>arity<span class="sc">}</span><span class="ss"> args; definition takes </span><span class="sc">{</span>exports[key]<span class="sc">}</span><span class="ss">"</span>})</span>
+<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> issues</span>
+<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Adaptive investigation ----------------------------------------------------------------------</span></span>
+<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> impact(module: <span class="bu">dict</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""High impact = changes often, breaks often, poorly tested (simple, explainable score)."""</span></span>
+<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">round</span>((module[<span class="st">"churn"</span>] <span class="op">/</span> <span class="dv">10</span> <span class="op">+</span> module[<span class="st">"incidents"</span>] <span class="op">*</span> <span class="dv">2</span>) <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> module[<span class="st">"coverage"</span>]), <span class="dv">2</span>)</span>
+<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-104"><a href="#cb2-104" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> ordered_plan(modules: <span class="bu">dict</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">str</span>]:</span>
+<span id="cb2-105"><a href="#cb2-105" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Rank by impact, then put every dependency before the module that needs it."""</span></span>
+<span id="cb2-106"><a href="#cb2-106" aria-hidden="true" tabindex="-1"></a>    ranked <span class="op">=</span> <span class="bu">sorted</span>(modules, key<span class="op">=</span><span class="kw">lambda</span> m: <span class="op">-</span>impact(modules[m]))</span>
+<span id="cb2-107"><a href="#cb2-107" aria-hidden="true" tabindex="-1"></a>    plan: <span class="bu">list</span>[<span class="bu">str</span>] <span class="op">=</span> []</span>
+<span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> visit(m: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> dep <span class="kw">in</span> modules[m][<span class="st">"depends_on"</span>]:</span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> dep <span class="kw">in</span> modules <span class="kw">and</span> dep <span class="kw">not</span> <span class="kw">in</span> plan:</span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a>                visit(dep)</span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> m <span class="kw">not</span> <span class="kw">in</span> plan:</span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a>            plan.append(m)</span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> ranked:</span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a>        visit(m)</span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> plan</span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> adaptive_plan(legacy: <span class="bu">dict</span>, budget: <span class="bu">int</span> <span class="op">=</span> <span class="dv">4</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb2-121"><a href="#cb2-121" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Map -&gt; rank -&gt; plan; when testing a module reveals an untested dependency, re-plan."""</span></span>
+<span id="cb2-122"><a href="#cb2-122" aria-hidden="true" tabindex="-1"></a>    modules <span class="op">=</span> {k: <span class="bu">dict</span>(v) <span class="cf">for</span> k, v <span class="kw">in</span> legacy[<span class="st">"modules"</span>].items()}</span>
+<span id="cb2-123"><a href="#cb2-123" aria-hidden="true" tabindex="-1"></a>    log <span class="op">=</span> [{<span class="st">"step"</span>: <span class="st">"map"</span>, <span class="st">"modules"</span>: <span class="bu">len</span>(modules)},</span>
+<span id="cb2-124"><a href="#cb2-124" aria-hidden="true" tabindex="-1"></a>           {<span class="st">"step"</span>: <span class="st">"plan"</span>, <span class="st">"order"</span>: ordered_plan(modules)[:budget]}]</span>
+<span id="cb2-125"><a href="#cb2-125" aria-hidden="true" tabindex="-1"></a>    done: <span class="bu">list</span>[<span class="bu">str</span>] <span class="op">=</span> []</span>
+<span id="cb2-126"><a href="#cb2-126" aria-hidden="true" tabindex="-1"></a>    <span class="cf">while</span> <span class="bu">len</span>(done) <span class="op">&lt;</span> <span class="bu">min</span>(budget, <span class="bu">len</span>(modules)):</span>
+<span id="cb2-127"><a href="#cb2-127" aria-hidden="true" tabindex="-1"></a>        nxt <span class="op">=</span> <span class="bu">next</span>(m <span class="cf">for</span> m <span class="kw">in</span> ordered_plan(modules) <span class="cf">if</span> m <span class="kw">not</span> <span class="kw">in</span> done)</span>
+<span id="cb2-128"><a href="#cb2-128" aria-hidden="true" tabindex="-1"></a>        found <span class="op">=</span> legacy[<span class="st">"discovered_while_testing"</span>].get(nxt, [])</span>
+<span id="cb2-129"><a href="#cb2-129" aria-hidden="true" tabindex="-1"></a>        new <span class="op">=</span> [d <span class="cf">for</span> d <span class="kw">in</span> found <span class="cf">if</span> d <span class="kw">not</span> <span class="kw">in</span> modules]</span>
+<span id="cb2-130"><a href="#cb2-130" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> new:   <span class="co"># discovery changes the plan: test the dependency first</span></span>
+<span id="cb2-131"><a href="#cb2-131" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> d <span class="kw">in</span> new:</span>
+<span id="cb2-132"><a href="#cb2-132" aria-hidden="true" tabindex="-1"></a>                modules[d] <span class="op">=</span> <span class="bu">dict</span>(legacy[<span class="st">"late_modules"</span>][d])</span>
+<span id="cb2-133"><a href="#cb2-133" aria-hidden="true" tabindex="-1"></a>            modules[nxt][<span class="st">"depends_on"</span>] <span class="op">=</span> modules[nxt][<span class="st">"depends_on"</span>] <span class="op">+</span> new</span>
+<span id="cb2-134"><a href="#cb2-134" aria-hidden="true" tabindex="-1"></a>            log.append({<span class="st">"step"</span>: <span class="st">"replan"</span>, <span class="st">"reason"</span>: <span class="ss">f"</span><span class="sc">{</span>nxt<span class="sc">}</span><span class="ss"> depends on untested </span><span class="sc">{</span><span class="st">', '</span><span class="sc">.</span>join(new)<span class="sc">}</span><span class="ss">"</span>,</span>
+<span id="cb2-135"><a href="#cb2-135" aria-hidden="true" tabindex="-1"></a>                        <span class="st">"order"</span>: [m <span class="cf">for</span> m <span class="kw">in</span> ordered_plan(modules) <span class="cf">if</span> m <span class="kw">not</span> <span class="kw">in</span> done][:budget <span class="op">-</span> <span class="bu">len</span>(done)]})</span>
+<span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a>            <span class="cf">continue</span></span>
+<span id="cb2-137"><a href="#cb2-137" aria-hidden="true" tabindex="-1"></a>        done.append(nxt)</span>
+<span id="cb2-138"><a href="#cb2-138" aria-hidden="true" tabindex="-1"></a>        log.append({<span class="st">"step"</span>: <span class="st">"test"</span>, <span class="st">"module"</span>: nxt})</span>
+<span id="cb2-139"><a href="#cb2-139" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> log</span>
+<span id="cb2-140"><a href="#cb2-140" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-141"><a href="#cb2-141" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-142"><a href="#cb2-142" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> adaptive_review(paths: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb2-143"><a href="#cb2-143" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""An adaptive planner applied to a PREDICTABLE review: it plans first, then runs the steps."""</span></span>
+<span id="cb2-144"><a href="#cb2-144" aria-hidden="true" tabindex="-1"></a>    log <span class="op">=</span> [{<span class="st">"step"</span>: <span class="st">"plan"</span>, <span class="st">"generated"</span>: [<span class="ss">f"analyse </span><span class="sc">{</span>p<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> p <span class="kw">in</span> paths] <span class="op">+</span> [<span class="st">"integration pass"</span>]}]</span>
+<span id="cb2-145"><a href="#cb2-145" aria-hidden="true" tabindex="-1"></a>    log <span class="op">+=</span> [{<span class="st">"step"</span>: <span class="st">"run"</span>, <span class="st">"task"</span>: t} <span class="cf">for</span> t <span class="kw">in</span> log[<span class="dv">0</span>][<span class="st">"generated"</span>]]</span>
+<span id="cb2-146"><a href="#cb2-146" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> log</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="ex1" class="level2">
+<h2 class="anchored" data-anchor-id="ex1">Example 1 — a prompt chain</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_6/ex1_prompt_chain.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" data-filename="ccar_f/ts_1_6/ex1_prompt_chain.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 1 — prompt chaining: a fixed multi-aspect review pipeline with gates.</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_6.ex1_prompt_chain</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co">The steps are known in advance, so the workflow is a fixed chain: analyse each file</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co">individually, run a cross-file integration pass on the interface listing only (never the</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co">full files; per-file findings and summaries go to the report), then compile a report.</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co">Each step receives the previous step's output; a gate after step 1 stops the chain if a</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co">file was not analysed.</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .decomposition <span class="im">import</span> FILES, file_summary, integration_pass, interface_listing, prompt_chain, review_per_file</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>PATHS <span class="op">=</span> <span class="bu">list</span>(FILES)</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> analyse(paths: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>    local <span class="op">=</span> review_per_file(paths)</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"paths"</span>: paths, <span class="st">"local"</span>: local, <span class="st">"summaries"</span>: [file_summary(p, local) <span class="cf">for</span> p <span class="kw">in</span> paths],</span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>            <span class="st">"interfaces"</span>: interface_listing(paths)}</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> all_files_analysed(expected: <span class="bu">list</span>[<span class="bu">str</span>]):</span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> gate(out: <span class="bu">dict</span>):</span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>        missing <span class="op">=</span> [p <span class="cf">for</span> p <span class="kw">in</span> expected <span class="cf">if</span> p <span class="kw">not</span> <span class="kw">in</span> out[<span class="st">"paths"</span>]]</span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="ss">f"not analysed: </span><span class="sc">{</span><span class="st">', '</span><span class="sc">.</span>join(missing)<span class="sc">}</span><span class="ss">"</span> <span class="cf">if</span> missing <span class="cf">else</span> <span class="va">None</span></span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gate</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> chain(paths: <span class="bu">list</span>[<span class="bu">str</span>], expected: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="bu">list</span>:</span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> prompt_chain([</span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>        (<span class="st">"1 per-file analysis"</span>, analyse, all_files_analysed(expected)),</span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>        (<span class="st">"2 cross-file integration"</span>, <span class="kw">lambda</span> s: {<span class="op">**</span>s, <span class="st">"cross"</span>: integration_pass(s[<span class="st">"interfaces"</span>])}),</span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>        (<span class="st">"3 report"</span>, <span class="kw">lambda</span> s: <span class="ss">f"</span><span class="sc">{</span><span class="bu">len</span>(s[<span class="st">'local'</span>])<span class="sc">}</span><span class="ss"> local issues, </span><span class="sc">{</span><span class="bu">len</span>(s[<span class="st">'cross'</span>])<span class="sc">}</span><span class="ss"> cross-file issues"</span>),</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>    ], paths)</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>    trail <span class="op">=</span> chain(PATHS, PATHS)</span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> name, value <span class="kw">in</span> trail:</span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="bu">isinstance</span>(value, <span class="bu">dict</span>):</span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>            value <span class="op">=</span> {k: <span class="bu">len</span>(v) <span class="cf">for</span> k, v <span class="kw">in</span> value.items()}</span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[step </span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">] </span><span class="sc">{</span>value<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> issue <span class="kw">in</span> trail[<span class="dv">1</span>][<span class="dv">1</span>][<span class="st">"cross"</span>]:</span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[cross-file] </span><span class="sc">{</span>issue[<span class="st">'file'</span>]<span class="sc">}</span><span class="ss">: </span><span class="sc">{</span>issue[<span class="st">'kind'</span>]<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> name, value <span class="kw">in</span> chain(PATHS[:<span class="op">-</span><span class="dv">1</span>], PATHS)[<span class="op">-</span><span class="dv">1</span>:]:       <span class="co"># one file left out: the gate stops the chain</span></span>
+<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[</span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">] </span><span class="sc">{</span>value<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Expected output (real run):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_6.ex1_prompt_chain
+[step 1 per-file analysis] {'paths': 6, 'local': 8, 'summaries': 6, 'interfaces': 6}
+[step 2 cross-file integration] {'paths': 6, 'local': 8, 'summaries': 6, 'interfaces': 6, 'cross': 2}
+[step 3 report] 8 local issues, 2 cross-file issues
+[cross-file] billing/invoice.py: calls tax.rate with 1 args; definition takes 2
+[cross-file] api/routes.py: calls refund.refund with 2 args; definition takes 1
+[gate failed: 1 per-file analysis] not analysed: jobs/nightly.py</code></pre>
+</div>
+<p><strong>What to notice:</strong></p>
+<ul>
+<li><code>prompt_chain</code> feeds each step’s output to the next, and a step can carry a gate.</li>
+<li>Step 1 analyses 6 files and finds 8 local issues. It builds 6 per-file summaries and 6 interface listings (exports and imports with arity; no code, no issues).</li>
+<li>Step 2, the integration pass, receives <strong>only the interface listings</strong>. It adds 2 cross-file issues (calls whose argument count does not match the definition). Step 3 reports both kinds: 8 local and 2 cross-file.</li>
+<li>The gate after step 1 (“all files analysed”) passes in the full run. In the last output line one file is left out, so the gate fails, the chain stops and the log shows <code>not analysed: jobs/nightly.py</code>.</li>
+</ul>
+</section>
+<section id="ex2" class="level2">
+<h2 class="anchored" data-anchor-id="ex2">Example 2 — attention dilution</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_6/ex2_attention_dilution.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" data-filename="ccar_f/ts_1_6/ex2_attention_dilution.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 2 — one pass over a large review vs per-file passes plus an integration pass.</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_6.ex2_attention_dilution</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co">The single pass reviews 2,200 lines at once. With the simplified attention budget used in</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co">this unit (1,200 lines examined in depth per pass), issues late in the review are missed,</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="co">and interface mismatches between files are not looked for at all. Per-file passes keep each</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="co">file within the budget; a separate integration pass looks only at interfaces.</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .decomposition <span class="im">import</span> ATTENTION_LINES, FILES, integration_pass, interface_listing, local_issues, review_per_file, review_single_pass</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>PATHS <span class="op">=</span> <span class="bu">list</span>(FILES)</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    total_local <span class="op">=</span> <span class="bu">sum</span>(<span class="bu">len</span>(local_issues(p)) <span class="cf">for</span> p <span class="kw">in</span> PATHS)</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    cross <span class="op">=</span> integration_pass(interface_listing(PATHS))</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    total_cross <span class="op">=</span> <span class="bu">len</span>(cross)</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>    lines <span class="op">=</span> <span class="bu">sum</span>(FILES[p][<span class="st">"lines"</span>] <span class="cf">for</span> p <span class="kw">in</span> PATHS)</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[review] </span><span class="sc">{</span><span class="bu">len</span>(PATHS)<span class="sc">}</span><span class="ss"> files, </span><span class="sc">{</span>lines<span class="sc">}</span><span class="ss"> lines; attention budget per pass = </span><span class="sc">{</span>ATTENTION_LINES<span class="sc">}</span><span class="ss"> lines (assumption)"</span>)</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>    single <span class="op">=</span> review_single_pass(PATHS)</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>    single_pass_steps <span class="op">=</span> {<span class="st">"local review"</span>: <span class="va">True</span>, <span class="st">"interface comparison"</span>: <span class="va">False</span>}   <span class="co"># what a single pass does</span></span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>    single_cross <span class="op">=</span> integration_pass(interface_listing(PATHS)) <span class="cf">if</span> single_pass_steps[<span class="st">"interface comparison"</span>] <span class="cf">else</span> []</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[single pass        ] local issues found </span><span class="sc">{</span><span class="bu">len</span>(single)<span class="sc">}</span><span class="ss">/</span><span class="sc">{</span>total_local<span class="sc">}</span><span class="ss">, cross-file </span><span class="sc">{</span><span class="bu">len</span>(single_cross)<span class="sc">}</span><span class="ss">/</span><span class="sc">{</span>total_cross<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>    per_file <span class="op">=</span> review_per_file(PATHS)</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[per-file + integr. ] local issues found </span><span class="sc">{</span><span class="bu">len</span>(per_file)<span class="sc">}</span><span class="ss">/</span><span class="sc">{</span>total_local<span class="sc">}</span><span class="ss">, "</span></span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>          <span class="ss">f"cross-file </span><span class="sc">{</span><span class="bu">len</span>(cross)<span class="sc">}</span><span class="ss">/</span><span class="sc">{</span>total_cross<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>    missed <span class="op">=</span> [<span class="ss">f"</span><span class="sc">{</span>i[<span class="st">'file'</span>]<span class="sc">}</span><span class="ss">:</span><span class="sc">{</span>i[<span class="st">'line'</span>]<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> i <span class="kw">in</span> local_issues_all() <span class="cf">if</span> i <span class="kw">not</span> <span class="kw">in</span> single]</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[missed by single pass] </span><span class="sc">{</span><span class="st">', '</span><span class="sc">.</span>join(missed)<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> local_issues_all() <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">dict</span>]:</span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> [i <span class="cf">for</span> p <span class="kw">in</span> PATHS <span class="cf">for</span> i <span class="kw">in</span> local_issues(p)]</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Expected output (real run):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_6.ex2_attention_dilution
+[review] 6 files, 2200 lines; attention budget per pass = 1200 lines (assumption)
+[single pass        ] local issues found 5/8, cross-file 0/2
+[per-file + integr. ] local issues found 8/8, cross-file 2/2
+[missed by single pass] api/routes.py:455, api/auth.py:150, jobs/nightly.py:290</code></pre>
+</div>
+<p><strong>What to notice:</strong></p>
+<ul>
+<li>With the assumed budget, the single pass over 2,200 lines finds 5 of 8 local issues. Per-file passes plus an integration pass find 8 of 8 and 2 of 2.</li>
+<li>The single pass’s cross-file count is 0 because a single pass has no interface step: the code sets that flag, and the count is derived from it, so nothing compares imports with exports.</li>
+<li>The three missed local issues are the ones that sit beyond the assumed budget. The cut-off by position is a modelling simplification, and the budget is an assumption.</li>
+</ul>
+</section>
+<section id="ex3" class="level2">
+<h2 class="anchored" data-anchor-id="ex3">Example 3 — an adaptive plan</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_6/ex3_adaptive_plan.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" data-filename="ccar_f/ts_1_6/ex3_adaptive_plan.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 3 — adaptive decomposition of an open-ended task.</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_6.ex3_adaptive_plan</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="co">Task: "put an untested legacy service under tests". There is no fixed list of steps. The</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="co">agent first maps the structure, ranks high-impact areas (churn, incidents, low coverage),</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co">orders the plan by dependencies, and re-plans when testing `payments` reveals an untested</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="co">`clock` dependency that was not in the initial map.</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .decomposition <span class="im">import</span> DATA, adaptive_plan, impact</span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>LEGACY <span class="op">=</span> DATA[<span class="st">"legacy"</span>]</span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>    scores <span class="op">=</span> {m: impact(v) <span class="cf">for</span> m, v <span class="kw">in</span> LEGACY[<span class="st">"modules"</span>].items()}</span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">"[impact] "</span> <span class="op">+</span> <span class="st">", "</span>.join(<span class="ss">f"</span><span class="sc">{</span>m<span class="sc">}</span><span class="ss">=</span><span class="sc">{</span>s<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> m, s <span class="kw">in</span> <span class="bu">sorted</span>(scores.items(), key<span class="op">=</span><span class="kw">lambda</span> kv: <span class="op">-</span>kv[<span class="dv">1</span>])))</span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> event <span class="kw">in</span> adaptive_plan(LEGACY):</span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[</span><span class="sc">{</span>event[<span class="st">'step'</span>]<span class="sc">}</span><span class="ss">] "</span> <span class="op">+</span> <span class="st">", "</span>.join(<span class="ss">f"</span><span class="sc">{</span>k<span class="sc">}</span><span class="ss">=</span><span class="sc">{</span>v<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> k, v <span class="kw">in</span> event.items() <span class="cf">if</span> k <span class="op">!=</span> <span class="st">"step"</span>))</span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Predict before you read on
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The initial plan does not contain <code>clock</code>. Where in the run will it appear, and why?</p>
+</div>
+</div>
+<p><strong>Expected output (real run):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_6.ex3_adaptive_plan
+[impact] payments=15.96, auth=7.0, ledger=5.2, reporting=3.0, admin_ui=0.45
+[map] modules=5
+[plan] order=['ledger', 'payments', 'auth', 'reporting']
+[test] module=ledger
+[replan] reason=payments depends on untested clock, order=['clock', 'payments', 'auth']
+[test] module=clock
+[test] module=payments
+[test] module=auth</code></pre>
+</div>
+<p>The impact score is <code>(churn / 10 + incidents * 2) * (1 - coverage)</code>, so <code>payments</code> ranks first at 15.96. The initial plan puts <code>ledger</code> first because <code>payments</code> depends on it. After <code>ledger</code>, the next module is <code>payments</code>, and testing it reveals <code>clock</code>. The <code>replan</code> event records the reason and the new order, and <code>clock</code> is tested before <code>payments</code>. The budget of 4 modules stops the run.</p>
+</section>
+<section id="ex4" class="level2">
+<h2 class="anchored" data-anchor-id="ex4">Example 4 — choosing the pattern</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_6/ex4_choose_pattern.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9" data-filename="ccar_f/ts_1_6/ex4_choose_pattern.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 4 — choosing the decomposition pattern, and what goes wrong with the other one.</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_6.ex4_choose_pattern</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="co">  A. fixed chain on an open-ended task: the pre-written plan never includes `clock`, which is</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="co">     only discovered while testing `payments`;</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="co">  B. adaptive decomposition on a predictable review: it generates the same steps the fixed</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="co">     chain already has, plus a planning step on every run (and, with a real model, a plan</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="co">     that can vary between runs);</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="co">  C. the selection rule: chain when the aspects are known up front, adaptive when what to do</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="co">     next depends on what is found.</span></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .decomposition <span class="im">import</span> DATA, FILES, adaptive_plan, adaptive_review, ordered_plan</span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>LEGACY <span class="op">=</span> DATA[<span class="st">"legacy"</span>]</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>TASKS <span class="op">=</span> {</span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>    <span class="st">"security + style + tests review of a PR"</span>: {<span class="st">"aspects_known_up_front"</span>: <span class="va">True</span>, <span class="st">"next_step_depends_on_findings"</span>: <span class="va">False</span>},</span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>    <span class="st">"put an untested legacy service under tests"</span>: {<span class="st">"aspects_known_up_front"</span>: <span class="va">False</span>, <span class="st">"next_step_depends_on_findings"</span>: <span class="va">True</span>},</span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>    <span class="st">"nightly migration report with fixed sections"</span>: {<span class="st">"aspects_known_up_front"</span>: <span class="va">True</span>, <span class="st">"next_step_depends_on_findings"</span>: <span class="va">False</span>},</span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>    <span class="st">"investigate intermittent checkout failures"</span>: {<span class="st">"aspects_known_up_front"</span>: <span class="va">False</span>, <span class="st">"next_step_depends_on_findings"</span>: <span class="va">True</span>},</span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> choose(task: <span class="bu">dict</span>) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> task[<span class="st">"next_step_depends_on_findings"</span>]:</span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"dynamic adaptive decomposition"</span></span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> task[<span class="st">"aspects_known_up_front"</span>]:</span>
+<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"prompt chaining (fixed sequential pipeline)"</span></span>
+<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="st">"map the task first, then decide"</span></span>
+<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-36"><a href="#cb9-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a>    fixed <span class="op">=</span> ordered_plan(LEGACY[<span class="st">"modules"</span>])[:<span class="dv">4</span>]</span>
+<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a>    adaptive_tested <span class="op">=</span> [e[<span class="st">"module"</span>] <span class="cf">for</span> e <span class="kw">in</span> adaptive_plan(LEGACY) <span class="cf">if</span> e[<span class="st">"step"</span>] <span class="op">==</span> <span class="st">"test"</span>]</span>
+<span id="cb9-40"><a href="#cb9-40" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[A fixed plan, open-ended task] tested=</span><span class="sc">{</span>fixed<span class="sc">}</span><span class="ss">; 'clock' covered: </span><span class="sc">{</span><span class="st">'clock'</span> <span class="kw">in</span> fixed<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-41"><a href="#cb9-41" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[  adaptive plan, same task   ] tested=</span><span class="sc">{</span>adaptive_tested<span class="sc">}</span><span class="ss">; 'clock' covered: </span><span class="sc">{</span><span class="st">'clock'</span> <span class="kw">in</span> adaptive_tested<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-42"><a href="#cb9-42" aria-hidden="true" tabindex="-1"></a>    review <span class="op">=</span> adaptive_review(<span class="bu">list</span>(FILES))</span>
+<span id="cb9-43"><a href="#cb9-43" aria-hidden="true" tabindex="-1"></a>    runs <span class="op">=</span> [e[<span class="st">"task"</span>] <span class="cf">for</span> e <span class="kw">in</span> review <span class="cf">if</span> e[<span class="st">"step"</span>] <span class="op">==</span> <span class="st">"run"</span>]</span>
+<span id="cb9-44"><a href="#cb9-44" aria-hidden="true" tabindex="-1"></a>    chain_steps <span class="op">=</span> [<span class="ss">f"analyse </span><span class="sc">{</span>p<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> p <span class="kw">in</span> FILES] <span class="op">+</span> [<span class="st">"integration pass"</span>]</span>
+<span id="cb9-45"><a href="#cb9-45" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[B adaptive on a predictable review] steps identical to the chain: </span><span class="sc">{</span>runs <span class="op">==</span> chain_steps<span class="sc">}</span><span class="ss">; "</span></span>
+<span id="cb9-46"><a href="#cb9-46" aria-hidden="true" tabindex="-1"></a>          <span class="ss">f"extra planning events: </span><span class="sc">{</span><span class="bu">sum</span>(e[<span class="st">'step'</span>] <span class="op">==</span> <span class="st">'plan'</span> <span class="cf">for</span> e <span class="kw">in</span> review)<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-47"><a href="#cb9-47" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> name, task <span class="kw">in</span> TASKS.items():</span>
+<span id="cb9-48"><a href="#cb9-48" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[C choose] </span><span class="sc">{</span>name<span class="sc">:&lt;46}</span><span class="ss"> -&gt; </span><span class="sc">{</span>choose(task)<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-49"><a href="#cb9-49" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-50"><a href="#cb9-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-51"><a href="#cb9-51" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb9-52"><a href="#cb9-52" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Expected output (real run):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_6.ex4_choose_pattern
+[A fixed plan, open-ended task] tested=['ledger', 'payments', 'auth', 'reporting']; 'clock' covered: False
+[  adaptive plan, same task   ] tested=['ledger', 'clock', 'payments', 'auth']; 'clock' covered: True
+[B adaptive on a predictable review] steps identical to the chain: True; extra planning events: 1
+[C choose] security + style + tests review of a PR        -&gt; prompt chaining (fixed sequential pipeline)
+[C choose] put an untested legacy service under tests     -&gt; dynamic adaptive decomposition
+[C choose] nightly migration report with fixed sections   -&gt; prompt chaining (fixed sequential pipeline)
+[C choose] investigate intermittent checkout failures     -&gt; dynamic adaptive decomposition</code></pre>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Case</th>
+<th>What happened</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A — fixed plan, open-ended task</td>
+<td>The pre-written plan tests <code>ledger</code>, <code>payments</code>, <code>auth</code>, <code>reporting</code>; <code>clock</code> is not covered</td>
+<td>A chain cannot follow a discovery</td>
+</tr>
+<tr class="even">
+<td>Adaptive plan, same task</td>
+<td><code>clock</code> is covered</td>
+<td>Adaptivity covers the unexpected</td>
+</tr>
+<tr class="odd">
+<td>B — adaptive on a predictable review</td>
+<td>An adaptive planner runs on the review and generates exactly the chain’s steps, plus 1 planning event</td>
+<td>Adaptivity here adds a planning step and no new coverage</td>
+</tr>
+<tr class="even">
+<td>C — selection rule</td>
+<td><code>choose()</code> uses both criteria (aspects known up front; next step depends on findings): chain, adaptive, or “map the task first, then decide” when neither applies</td>
+<td>The selector is a few lines; the judgement is the criterion</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="check" class="level2">
+<h2 class="anchored" data-anchor-id="check">Check your understanding</h2>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>1. In Example 1, why does the chain report 2 cross-file issues that step 1 did not?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Step 2 compares interfaces across files (imports against exports). Each file is consistent on its own, so a per-file step cannot see the mismatch.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>2. How would you test the adaptive planner without a model?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Use a scenario with a known discovery, as the tests do: assert that <code>clock</code> appears in the plan, that it comes before <code>payments</code>, and that a <code>replan</code> event with the reason exists.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>3. What do these examples not tell you?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>How a real model behaves. They are deterministic teaching models, so they show structure (which pass sees what, when a plan changes), not measured model performance.</p>
+</div>
+</div>
+</div>
+<div data-cch="section-status" data-unit="ts-1.6" data-section="implementation">
+
+</div>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->
+<!-- Loads the shared ES module bundle relative to this page (works under any subpath). -->
+<script>
+(function () {
+  var meta = document.querySelector('meta[name="quarto:offset"]');
+  var base = meta ? meta.getAttribute("content") : "./";
+  var s = document.createElement("script");
+  s.type = "module";
+  s.src = base + "_shared/js/main.js";
+  document.body.appendChild(s);
+})();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/laverde97\.github\.io\/claude-certification-hub\/en\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+            // default icon
+            link.classList.add("external");
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/02-applications.html" class="pagination-link" aria-label="2 · Applications">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">2 · Applications</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/04-practice.html" class="pagination-link" aria-label="4 · Practice">
+        <span class="nav-page-text">4 · Practice</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Claude Certification Learning Hub · Learn · Build · Practice · Certify</p>
+</div>   
+    <div class="nav-footer-center">
+<p><span class="cch-disclaimer">Independent educational project — not affiliated with or endorsed by Anthropic.</span> <span class="cch-disclaimer">Preview: not human-validated; no license granted yet.</span></p>
+</div>
+    <div class="nav-footer-right">
+<p>Built with <a href="https://quarto.org">Quarto</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="../../../../../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

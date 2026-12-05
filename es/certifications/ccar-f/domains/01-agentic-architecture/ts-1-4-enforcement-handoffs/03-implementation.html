@@ -1,0 +1,2331 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="es" xml:lang="es"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Implementación en Python de una compuerta de prerrequisitos en un ejecutor de herramientas, un módulo que resuelve solicitudes con varios asuntos y un resumen de traspaso estructurado, con salidas reales.">
+
+<title>3 · Implementación en Python – Claude Certification Learning Hub</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../../../">
+<link href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/04-practice.html" rel="next">
+<link href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.html" rel="prev">
+<link href="../../../../../_shared/images/favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../../../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-7f581ddd051e9d116391552691d8b5f6.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../../../site_libs/bootstrap/bootstrap-dark-44d4052ad5df32fd5e80536bd0cde61e.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No se han encontrado resultados",
+    "search-matching-documents-text": "documentos encontrados",
+    "search-copy-link-title": "Copiar el enlace en la búsqueda",
+    "search-hide-matches-text": "Ocultar resultados adicionales",
+    "search-more-match-text": "resultado adicional en este documento",
+    "search-more-matches-text": "resultados adicionales en este documento",
+    "search-clear-button-title": "Borrar",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancelar",
+    "search-submit-button-title": "Enviar",
+    "search-label": "Buscar"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="robots" content="noindex">
+
+
+<link rel="stylesheet" href="../../../../../_shared/css/site.css">
+<meta property="og:title" content="3 · Implementación en Python – Claude Certification Learning Hub">
+<meta property="og:description" content="Implementación en Python de una compuerta de prerrequisitos en un ejecutor de herramientas, un módulo que resuelve solicitudes con varios asuntos y un resumen de traspaso estructurado, con salidas reales.">
+<meta property="og:site_name" content="Claude Certification Learning Hub">
+</head>
+
+<body class="nav-sidebar floating nav-fixed cch-unit quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../../../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — inicio" class="navbar-logo light-content">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — inicio" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../../../../index.html">
+    <span class="navbar-title">Certification Hub</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Buscar"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Navegación de palanca" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../index.html"> 
+<span class="menu-text">Inicio</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/index.html"> 
+<span class="menu-text">Certificaciones</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="../../../../../certifications/ccar-f/study-plan/index.html" aria-current="page"> 
+<span class="menu-text">Plan de estudio</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/domains/index.html"> 
+<span class="menu-text">Dominios</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/labs/index.html"> 
+<span class="menu-text">Laboratorios</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/exam-simulator/index.html"> 
+<span class="menu-text">Simulador</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../dashboard/index.html"> 
+<span class="menu-text">Progreso</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/resources/index.html"> 
+<span class="menu-text">Recursos</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../about/index.html"> 
+<span class="menu-text">Acerca de</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Alternar modo oscuro"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Alternar barra lateral" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Dominios</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html">Dominio 1 · Arquitectura agéntica</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/index.html">TS 1.4 · Imposición y traspasos</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/03-implementation.html">3 · Implementación</a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Alternar barra lateral" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+  <div id="quarto-announcement" data-announcement-id="331580893cdfb342e3b9faae4bcb846f" class="alert alert-warning hidden"><div class="quarto-announcement-content">
+<p><strong>Vista previa · En construcción.</strong> Contenido revisado por agentes, sin validación humana. No oficial.</p>
+</div></div>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Visión general</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/study-plan/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Plan de estudio</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominios</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 1 · Arquitectura agéntica</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.1 · Bucles agénticos</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/01-foundations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Fundamentos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Mecánica del bucle</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/04-production.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Producción</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.2 · Coordinador–subagente</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hub-and-spoke</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Orquestación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.3 · Invocación de subagentes</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Configuración</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Paso de contexto</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/03-parallel-and-forks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Paralelismo y bifurcaciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/04-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.4 · Imposición y traspasos</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth3 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Imposición</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Traspasos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/03-implementation.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.5 · Hooks del Agent SDK</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/01-hooks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hooks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Aplicaciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.6 · Descomposición de tareas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/01-patterns.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Patrones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Aplicaciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.7 · Sesiones</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/01-sessions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Sesiones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/02-staleness.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Contexto obsoleto</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 2 · Diseño de herramientas y MCP</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.1 · Interfaces de herramientas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/01-descriptions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Descripciones</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/02-boundaries.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Límites</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.2 · Errores estructurados</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Respuestas de error</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/02-recovery-and-empty.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Recuperación y resultados vacíos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.3 · Distribución de herramientas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Conjuntos acotados</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/02-tool-choice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · tool_choice</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.4 · Integración MCP</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Ámbitos y configuración</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/02-discovery-and-resources.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Descubrimiento y recursos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.5 · Herramientas integradas</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-15" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/01-search-tools.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Encontrar cosas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/02-changing-files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Cambiar archivos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 3 · Configuración de Claude Code</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.1 · Jerarquía de CLAUDE.md</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-17" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/01-hierarchy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Jerarquía</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/02-modular-organisation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Organización modular</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.2 · Comandos y skills</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-18" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/01-commands-and-skills.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Comandos y skills</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/02-fork-and-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Bifurcación y criterio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.3 · Reglas con alcance por ruta</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-19" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-19" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/01-path-rules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Reglas con alcance por ruta</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/02-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Criterio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.4 · Modo de planificación o ejecución directa</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-20" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-20" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/01-choosing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Modo de planificación o ejecución directa</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/02-explore-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Explore y criterio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.5 · Refinamiento iterativo</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-21" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-21" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Ejemplos y pruebas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/02-interview-and-batching.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Entrevista y agrupación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.6 · Integración en CI/CD</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-22" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-22" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Ejecuciones sin interfaz y hallazgos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/02-review-quality.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Calidad de la revisión</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dominio 4 · Ingeniería de prompts</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-23" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-23" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.1 · Criterios explícitos</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-24" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-24" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/01-explicit-criteria.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Criterios explícitos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/02-trust-and-severity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Confianza y severidad</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.2 · Few-shot prompting</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-25" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-25" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/01-formats-and-ambiguity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Formatos y casos ambiguos</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/02-precision-and-extraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Falsos positivos y extracción</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.3 · Structured output</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-26" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-26" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/01-schema-contracts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Contratos de esquema</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/02-tool-choice-and-values.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Herramienta y valores</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.4 · Validación y reintento</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-27" role="navigation" aria-expanded="false" aria-label="Alternar sección">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-27" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/01-retry-with-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Reintento</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/02-self-correction-and-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Autocorrección</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementación</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Práctica</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/labs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Laboratorios</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/exam-simulator/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Simulador de examen</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/resources/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Recursos</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active" data-toc-expanded="2">
+    <h2 id="toc-title">En esta página</h2>
+   
+  <ul>
+  <li><a href="#setup" id="toc-setup" class="nav-link active" data-scroll-target="#setup">Preparación</a></li>
+  <li><a href="#ex1" id="toc-ex1" class="nav-link" data-scroll-target="#ex1">Ejemplo 1 — regla solo en el prompt frente a compuerta</a></li>
+  <li><a href="#ex2" id="toc-ex2" class="nav-link" data-scroll-target="#ex2">Ejemplo 2 — qué comprueba la compuerta</a></li>
+  <li><a href="#ex3" id="toc-ex3" class="nav-link" data-scroll-target="#ex3">Ejemplo 3 — una solicitud con varios asuntos</a></li>
+  <li><a href="#ex4" id="toc-ex4" class="nav-link" data-scroll-target="#ex4">Ejemplo 4 — un traspaso estructurado</a></li>
+  <li><a href="#check" id="toc-check" class="nav-link" data-scroll-target="#check">Comprueba tu comprensión</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Dominios</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html">Dominio 1 · Arquitectura agéntica</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/index.html">TS 1.4 · Imposición y traspasos</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/03-implementation.html">3 · Implementación</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">3 · Implementación en Python</h1>
+<p class="subtitle lead">TS 1.4 · Una compuerta de prerrequisitos, una investigación en paralelo y un traspaso validado, todo ejecutable sin conexión</p>
+</div>
+
+<div>
+  <div class="description">
+    Implementación en Python de una compuerta de prerrequisitos en un ejecutor de herramientas, un módulo que resuelve solicitudes con varios asuntos y un resumen de traspaso estructurado, con salidas reales.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="setup" class="level2">
+<h2 class="anchored" data-anchor-id="setup">Preparación</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Elemento</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Python</td>
+<td>3.10+; solo biblioteca estándar</td>
+</tr>
+<tr class="even">
+<td>Modelos</td>
+<td>Los turnos del modelo están <strong>guionados</strong> (el cliente simulado del TS 1.1); sin llamadas a un modelo</td>
+</tr>
+<tr class="odd">
+<td>Datos</td>
+<td>Clientes y pedidos sintéticos (<code>ts_1_4/data/support.json</code>) y un límite de política de 500 para reembolsos sin intervención humana</td>
+</tr>
+<tr class="even">
+<td>Pruebas</td>
+<td><code>uv run pytest tests/unit/test_ts14_code.py tests/unit/test_units.py</code> (desde la raíz del repositorio)</td>
+</tr>
+</tbody>
+</table>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> shared/code</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> ccar_f.ts_1_4.ex1_prompt_vs_gate</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Nota</span>Qué demuestran las pruebas
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Demuestran que <strong>una llamada bloqueada nunca se ejecuta</strong> y que los elementos de la solicitud con varios asuntos se investigan <strong>en paralelo</strong> (una barrera de hilos exige que todos los elementos estén en ejecución a la vez). La ejecución solo con prompt del Ejemplo 1 es una ejecución guionada que ilustra un modo de fallo que un prompt no puede descartar; no es una tasa de fallo medida.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Nota</span>Código fuente: workflow.py (el módulo compartido)
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_4/workflow.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" data-filename="ccar_f/ts_1_4/workflow.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Enforcement and handoff patterns for a multi-step support workflow (mock mode).</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co">  * `Workflow` runs a Messages-API-style loop over scripted model turns (TS 1.1 mock client)</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co">    and executes tools through `execute()`, where PROGRAMMATIC PREREQUISITES are enforced:</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co">    `process_refund` refuses to run unless this session has already verified the customer through `get_customer` and</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co">    `lookup_order` has returned an order owned by that customer, and it is blocked when the</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co">    amount exceeds the order total or the policy limit an agent may approve (the case must</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">    be escalated to a human). A blocked call returns a structured `is_error` result naming</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">    what is missing; it is never executed.</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">  * `enforce=False` gives the prompt-only variant: the same rule lives only in the system</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co">    prompt. The scripted model that skips verification shows the failure mode a prompt</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co">    cannot rule out (prompt compliance is probabilistic; this script is one such run, not</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="co">    a measurement of a rate).</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co">  * `HandoffSummary` is the structured escalation record a human agent receives instead of</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">    the transcript.</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> concurrent.futures <span class="im">import</span> ThreadPoolExecutor</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> dataclasses <span class="im">import</span> asdict, dataclass, field</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> typing <span class="im">import</span> Optional</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ..ts_1_1.mock_client <span class="im">import</span> MOCK_MODEL, MockAnthropic, Turn</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>DATA <span class="op">=</span> json.loads((Path(<span class="va">__file__</span>).parent <span class="op">/</span> <span class="st">"data"</span> <span class="op">/</span> <span class="st">"support.json"</span>).read_text(encoding<span class="op">=</span><span class="st">"utf-8"</span>))</span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>SYSTEM <span class="op">=</span> (<span class="st">"You are a support agent. Always verify the customer with get_customer and confirm the "</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>          <span class="st">"order belongs to them with lookup_order before calling process_refund."</span>)</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Tools (synthetic) ----------------------------------------------------------------------------</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> get_customer(email: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    c <span class="op">=</span> DATA[<span class="st">"customers"</span>].get(email)</span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"found"</span>: <span class="va">False</span>} <span class="cf">if</span> c <span class="kw">is</span> <span class="va">None</span> <span class="cf">else</span> {<span class="st">"found"</span>: <span class="va">True</span>, <span class="op">**</span>c}</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> lookup_order(order_id: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    o <span class="op">=</span> DATA[<span class="st">"orders"</span>].get(order_id)</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"found"</span>: <span class="va">False</span>} <span class="cf">if</span> o <span class="kw">is</span> <span class="va">None</span> <span class="cf">else</span> {<span class="st">"found"</span>: <span class="va">True</span>, <span class="st">"order_id"</span>: order_id, <span class="op">**</span>o}</span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> process_refund(order_id: <span class="bu">str</span>, amount: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"refunded"</span>: <span class="va">True</span>, <span class="st">"order_id"</span>: order_id, <span class="st">"amount"</span>: amount}</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>TOOLS <span class="op">=</span> {<span class="st">"get_customer"</span>: get_customer, <span class="st">"lookup_order"</span>: lookup_order, <span class="st">"process_refund"</span>: process_refund}</span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Programmatic prerequisites -----------------------------------------------------------------------</span></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="at">@dataclass</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> State:</span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""What the application (not the model) knows has actually happened in this session."""</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a>    verified_customer_id: Optional[<span class="bu">str</span>] <span class="op">=</span> <span class="va">None</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a>    orders_seen: <span class="bu">dict</span> <span class="op">=</span> field(default_factory<span class="op">=</span><span class="bu">dict</span>)   <span class="co"># order_id -&gt; {"owner": customer_id, "total": amount}</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a>    executed: <span class="bu">list</span> <span class="op">=</span> field(default_factory<span class="op">=</span><span class="bu">list</span>)      <span class="co"># tool names actually executed</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> missing_prerequisites(name: <span class="bu">str</span>, args: <span class="bu">dict</span>, state: State) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">str</span>]:</span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> name <span class="op">!=</span> <span class="st">"process_refund"</span>:</span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> []</span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a>    missing <span class="op">=</span> []</span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> state.verified_customer_id <span class="kw">is</span> <span class="va">None</span>:</span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a>        missing.append(<span class="st">"get_customer must return a verified customer first"</span>)</span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a>    order <span class="op">=</span> state.orders_seen.get(args.get(<span class="st">"order_id"</span>))</span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> order <span class="kw">is</span> <span class="va">None</span>:</span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a>        missing.append(<span class="st">"lookup_order must return this order first"</span>)</span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:</span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> state.verified_customer_id <span class="kw">and</span> order[<span class="st">"owner"</span>] <span class="op">!=</span> state.verified_customer_id:</span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a>            missing.append(<span class="st">"the order does not belong to the verified customer"</span>)</span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> args.get(<span class="st">"amount"</span>, <span class="dv">0</span>) <span class="op">&gt;</span> order[<span class="st">"total"</span>]:</span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>            missing.append(<span class="st">"the amount exceeds the order total"</span>)</span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>    limit <span class="op">=</span> DATA[<span class="st">"policy"</span>][<span class="st">"refund_limit_without_human"</span>]</span>
+<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> args.get(<span class="st">"amount"</span>, <span class="dv">0</span>) <span class="op">&gt;</span> limit:</span>
+<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a>        missing.append(<span class="ss">f"refunds above </span><span class="sc">{</span>limit<span class="sc">:.0f}</span><span class="ss"> need a human: escalate with a handoff summary"</span>)</span>
+<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> missing</span>
+<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> record(name: <span class="bu">str</span>, result: <span class="bu">dict</span>, state: State) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a>    state.executed.append(name)</span>
+<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> name <span class="op">==</span> <span class="st">"get_customer"</span> <span class="kw">and</span> result.get(<span class="st">"found"</span>) <span class="kw">and</span> result.get(<span class="st">"verified"</span>):</span>
+<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a>        state.verified_customer_id <span class="op">=</span> result[<span class="st">"customer_id"</span>]</span>
+<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> name <span class="op">==</span> <span class="st">"lookup_order"</span> <span class="kw">and</span> result.get(<span class="st">"found"</span>):</span>
+<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a>        state.orders_seen[result[<span class="st">"order_id"</span>]] <span class="op">=</span> {<span class="st">"owner"</span>: result[<span class="st">"customer_id"</span>], <span class="st">"total"</span>: result[<span class="st">"total"</span>]}</span>
+<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> execute(name: <span class="bu">str</span>, args: <span class="bu">dict</span>, state: State, enforce: <span class="bu">bool</span>) <span class="op">-&gt;</span> <span class="bu">tuple</span>[<span class="bu">dict</span>, <span class="bu">bool</span>]:</span>
+<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Run one tool call. Returns (content, is_error). Blocked calls are never executed."""</span></span>
+<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> enforce:</span>
+<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a>        missing <span class="op">=</span> missing_prerequisites(name, args, state)</span>
+<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> missing:</span>
+<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> {<span class="st">"blocked"</span>: name, <span class="st">"missing_prerequisites"</span>: missing,</span>
+<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"next_step"</span>: <span class="st">"complete the prerequisites, then retry"</span>}, <span class="va">True</span></span>
+<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> TOOLS[name](<span class="op">**</span>args)</span>
+<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a>    record(name, result, state)</span>
+<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> result, <span class="va">False</span></span>
+<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a><span class="at">@dataclass</span></span>
+<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Workflow:</span>
+<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a>    enforce: <span class="bu">bool</span> <span class="op">=</span> <span class="va">True</span></span>
+<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a>    max_turns: <span class="bu">int</span> <span class="op">=</span> <span class="dv">10</span></span>
+<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a>    state: State <span class="op">=</span> field(default_factory<span class="op">=</span>State)</span>
+<span id="cb2-104"><a href="#cb2-104" aria-hidden="true" tabindex="-1"></a>    trace: <span class="bu">list</span> <span class="op">=</span> field(default_factory<span class="op">=</span><span class="bu">list</span>)</span>
+<span id="cb2-105"><a href="#cb2-105" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-106"><a href="#cb2-106" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> run(<span class="va">self</span>, request: <span class="bu">str</span>, script: <span class="bu">list</span>[Turn]) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb2-107"><a href="#cb2-107" aria-hidden="true" tabindex="-1"></a>        client <span class="op">=</span> MockAnthropic(script)</span>
+<span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a>        messages: <span class="bu">list</span>[<span class="bu">dict</span>] <span class="op">=</span> [{<span class="st">"role"</span>: <span class="st">"user"</span>, <span class="st">"content"</span>: request}]</span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(<span class="va">self</span>.max_turns):        <span class="co"># safeguard; normal end is end_turn</span></span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a>            r <span class="op">=</span> client.messages.create(model<span class="op">=</span>MOCK_MODEL, max_tokens<span class="op">=</span><span class="dv">4000</span>, system<span class="op">=</span>SYSTEM,</span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a>                                       tools<span class="op">=</span>[{<span class="st">"name"</span>: n, <span class="st">"input_schema"</span>: {<span class="st">"type"</span>: <span class="st">"object"</span>}} <span class="cf">for</span> n <span class="kw">in</span> TOOLS],</span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a>                                       messages<span class="op">=</span>messages)</span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a>            messages.append({<span class="st">"role"</span>: <span class="st">"assistant"</span>, <span class="st">"content"</span>: r.content})</span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> r.stop_reason <span class="op">==</span> <span class="st">"end_turn"</span>:</span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> {<span class="st">"status"</span>: <span class="st">"completed"</span>, <span class="st">"answer"</span>: <span class="st">""</span>.join(b.text <span class="cf">for</span> b <span class="kw">in</span> r.content <span class="cf">if</span> b.<span class="bu">type</span> <span class="op">==</span> <span class="st">"text"</span>),</span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a>                        <span class="st">"executed"</span>: <span class="va">self</span>.state.executed, <span class="st">"trace"</span>: <span class="va">self</span>.trace}</span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> r.stop_reason <span class="op">!=</span> <span class="st">"tool_use"</span>:</span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> {<span class="st">"status"</span>: <span class="st">"needs_human"</span>, <span class="st">"stop_reason"</span>: r.stop_reason, <span class="st">"trace"</span>: <span class="va">self</span>.trace}</span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a>            results <span class="op">=</span> []</span>
+<span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> b <span class="kw">in</span> r.content:</span>
+<span id="cb2-121"><a href="#cb2-121" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> b.<span class="bu">type</span> <span class="op">!=</span> <span class="st">"tool_use"</span>:</span>
+<span id="cb2-122"><a href="#cb2-122" aria-hidden="true" tabindex="-1"></a>                    <span class="cf">continue</span></span>
+<span id="cb2-123"><a href="#cb2-123" aria-hidden="true" tabindex="-1"></a>                content, is_error <span class="op">=</span> execute(b.name, b.<span class="bu">input</span>, <span class="va">self</span>.state, <span class="va">self</span>.enforce)</span>
+<span id="cb2-124"><a href="#cb2-124" aria-hidden="true" tabindex="-1"></a>                <span class="va">self</span>.trace.append({<span class="st">"tool"</span>: b.name, <span class="st">"status"</span>: <span class="st">"blocked"</span> <span class="cf">if</span> is_error <span class="cf">else</span> <span class="st">"ok"</span>})</span>
+<span id="cb2-125"><a href="#cb2-125" aria-hidden="true" tabindex="-1"></a>                results.append({<span class="st">"type"</span>: <span class="st">"tool_result"</span>, <span class="st">"tool_use_id"</span>: b.<span class="bu">id</span>, <span class="st">"content"</span>: json.dumps(content),</span>
+<span id="cb2-126"><a href="#cb2-126" aria-hidden="true" tabindex="-1"></a>                                <span class="op">**</span>({<span class="st">"is_error"</span>: <span class="va">True</span>} <span class="cf">if</span> is_error <span class="cf">else</span> {})})</span>
+<span id="cb2-127"><a href="#cb2-127" aria-hidden="true" tabindex="-1"></a>            messages.append({<span class="st">"role"</span>: <span class="st">"user"</span>, <span class="st">"content"</span>: results})</span>
+<span id="cb2-128"><a href="#cb2-128" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">"status"</span>: <span class="st">"needs_human"</span>, <span class="st">"reason"</span>: <span class="st">"turn limit"</span>, <span class="st">"trace"</span>: <span class="va">self</span>.trace}</span>
+<span id="cb2-129"><a href="#cb2-129" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-130"><a href="#cb2-130" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-131"><a href="#cb2-131" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Multi-concern requests ------------------------------------------------------------------------------</span></span>
+<span id="cb2-132"><a href="#cb2-132" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> investigate(concern: <span class="bu">dict</span>, shared: <span class="bu">dict</span>) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb2-133"><a href="#cb2-133" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""One concern, investigated with the shared context (customer record fetched once)."""</span></span>
+<span id="cb2-134"><a href="#cb2-134" aria-hidden="true" tabindex="-1"></a>    kind, order <span class="op">=</span> concern[<span class="st">"kind"</span>], DATA[<span class="st">"orders"</span>].get(concern.get(<span class="st">"order_id"</span>, <span class="st">""</span>), {})</span>
+<span id="cb2-135"><a href="#cb2-135" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="st">"order_id"</span> <span class="kw">in</span> concern <span class="kw">and</span> order.get(<span class="st">"customer_id"</span>) <span class="op">!=</span> shared[<span class="st">"customer"</span>][<span class="st">"customer_id"</span>]:</span>
+<span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">"concern"</span>: kind, <span class="st">"order_id"</span>: concern[<span class="st">"order_id"</span>], <span class="st">"finding"</span>: <span class="st">"order not owned by this customer"</span>,</span>
+<span id="cb2-137"><a href="#cb2-137" aria-hidden="true" tabindex="-1"></a>                <span class="st">"action"</span>: <span class="st">"ask the customer to confirm the order number"</span>}</span>
+<span id="cb2-138"><a href="#cb2-138" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> kind <span class="op">==</span> <span class="st">"damaged item"</span>:</span>
+<span id="cb2-139"><a href="#cb2-139" aria-hidden="true" tabindex="-1"></a>        limit <span class="op">=</span> DATA[<span class="st">"policy"</span>][<span class="st">"refund_limit_without_human"</span>]</span>
+<span id="cb2-140"><a href="#cb2-140" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="kw">not</span> order.get(<span class="st">"damaged"</span>):</span>
+<span id="cb2-141"><a href="#cb2-141" aria-hidden="true" tabindex="-1"></a>            action <span class="op">=</span> <span class="st">"no refund: the order is not recorded as damaged"</span></span>
+<span id="cb2-142"><a href="#cb2-142" aria-hidden="true" tabindex="-1"></a>        <span class="cf">else</span>:</span>
+<span id="cb2-143"><a href="#cb2-143" aria-hidden="true" tabindex="-1"></a>            action <span class="op">=</span> <span class="st">"refund"</span> <span class="cf">if</span> order.get(<span class="st">"total"</span>, <span class="dv">0</span>) <span class="op">&lt;=</span> limit <span class="cf">else</span> <span class="st">"escalate: above refund limit"</span></span>
+<span id="cb2-144"><a href="#cb2-144" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">"concern"</span>: kind, <span class="st">"order_id"</span>: concern[<span class="st">"order_id"</span>], <span class="st">"finding"</span>: <span class="ss">f"damaged=</span><span class="sc">{</span>order<span class="sc">.</span>get(<span class="st">'damaged'</span>)<span class="sc">}</span><span class="ss">"</span>, <span class="st">"action"</span>: action}</span>
+<span id="cb2-145"><a href="#cb2-145" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> kind <span class="op">==</span> <span class="st">"address change"</span>:</span>
+<span id="cb2-146"><a href="#cb2-146" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">"concern"</span>: kind, <span class="st">"finding"</span>: <span class="ss">f"current address: </span><span class="sc">{</span>shared[<span class="st">'customer'</span>][<span class="st">'address'</span>]<span class="sc">}</span><span class="ss">"</span>, <span class="st">"action"</span>: <span class="st">"update address"</span>}</span>
+<span id="cb2-147"><a href="#cb2-147" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> kind <span class="op">==</span> <span class="st">"missing points"</span>:</span>
+<span id="cb2-148"><a href="#cb2-148" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">"concern"</span>: kind, <span class="st">"order_id"</span>: concern[<span class="st">"order_id"</span>], <span class="st">"finding"</span>: <span class="ss">f"points_awarded=</span><span class="sc">{</span>order<span class="sc">.</span>get(<span class="st">'points_awarded'</span>)<span class="sc">}</span><span class="ss">"</span>,</span>
+<span id="cb2-149"><a href="#cb2-149" aria-hidden="true" tabindex="-1"></a>                <span class="st">"action"</span>: <span class="st">"award points"</span> <span class="cf">if</span> <span class="kw">not</span> order.get(<span class="st">"points_awarded"</span>) <span class="cf">else</span> <span class="st">"no action: points already awarded"</span>}</span>
+<span id="cb2-150"><a href="#cb2-150" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"concern"</span>: kind, <span class="st">"finding"</span>: <span class="st">"unknown concern"</span>, <span class="st">"action"</span>: <span class="st">"ask the customer"</span>}</span>
+<span id="cb2-151"><a href="#cb2-151" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-152"><a href="#cb2-152" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-153"><a href="#cb2-153" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> resolve_multi_concern(email: <span class="bu">str</span>, concerns: <span class="bu">list</span>[<span class="bu">dict</span>]) <span class="op">-&gt;</span> <span class="bu">dict</span>:</span>
+<span id="cb2-154"><a href="#cb2-154" aria-hidden="true" tabindex="-1"></a>    shared <span class="op">=</span> {<span class="st">"customer"</span>: get_customer(email)}                     <span class="co"># fetched ONCE, shared by every item</span></span>
+<span id="cb2-155"><a href="#cb2-155" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">not</span> (shared[<span class="st">"customer"</span>].get(<span class="st">"found"</span>) <span class="kw">and</span> shared[<span class="st">"customer"</span>].get(<span class="st">"verified"</span>)):</span>
+<span id="cb2-156"><a href="#cb2-156" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">"customer_id"</span>: <span class="va">None</span>, <span class="st">"items"</span>: [], <span class="st">"resolution"</span>: <span class="st">"verify the customer before investigating"</span>}</span>
+<span id="cb2-157"><a href="#cb2-157" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> ThreadPoolExecutor(max_workers<span class="op">=</span><span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">len</span>(concerns))) <span class="im">as</span> pool:   <span class="co"># independent items in parallel</span></span>
+<span id="cb2-158"><a href="#cb2-158" aria-hidden="true" tabindex="-1"></a>        items <span class="op">=</span> <span class="bu">list</span>(pool.<span class="bu">map</span>(<span class="kw">lambda</span> c: investigate(c, shared), concerns))</span>
+<span id="cb2-159"><a href="#cb2-159" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"customer_id"</span>: shared[<span class="st">"customer"</span>][<span class="st">"customer_id"</span>], <span class="st">"items"</span>: items,</span>
+<span id="cb2-160"><a href="#cb2-160" aria-hidden="true" tabindex="-1"></a>            <span class="st">"resolution"</span>: <span class="st">"; "</span>.join(<span class="ss">f"</span><span class="sc">{</span>i[<span class="st">'concern'</span>]<span class="sc">}</span><span class="ss">: </span><span class="sc">{</span>i[<span class="st">'action'</span>]<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> i <span class="kw">in</span> items)}</span>
+<span id="cb2-161"><a href="#cb2-161" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-162"><a href="#cb2-162" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-163"><a href="#cb2-163" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Structured handoff -------------------------------------------------------------------------------------</span></span>
+<span id="cb2-164"><a href="#cb2-164" aria-hidden="true" tabindex="-1"></a><span class="at">@dataclass</span></span>
+<span id="cb2-165"><a href="#cb2-165" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> HandoffSummary:</span>
+<span id="cb2-166"><a href="#cb2-166" aria-hidden="true" tabindex="-1"></a>    customer_id: <span class="bu">str</span></span>
+<span id="cb2-167"><a href="#cb2-167" aria-hidden="true" tabindex="-1"></a>    issue: <span class="bu">str</span></span>
+<span id="cb2-168"><a href="#cb2-168" aria-hidden="true" tabindex="-1"></a>    root_cause: <span class="bu">str</span></span>
+<span id="cb2-169"><a href="#cb2-169" aria-hidden="true" tabindex="-1"></a>    actions_taken: <span class="bu">list</span>[<span class="bu">str</span>]</span>
+<span id="cb2-170"><a href="#cb2-170" aria-hidden="true" tabindex="-1"></a>    refund_amount: Optional[<span class="bu">float</span>]</span>
+<span id="cb2-171"><a href="#cb2-171" aria-hidden="true" tabindex="-1"></a>    recommended_action: <span class="bu">str</span></span>
+<span id="cb2-172"><a href="#cb2-172" aria-hidden="true" tabindex="-1"></a>    open_questions: <span class="bu">list</span>[<span class="bu">str</span>] <span class="op">=</span> field(default_factory<span class="op">=</span><span class="bu">list</span>)</span>
+<span id="cb2-173"><a href="#cb2-173" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-174"><a href="#cb2-174" aria-hidden="true" tabindex="-1"></a>    REQUIRED <span class="op">=</span> (<span class="st">"customer_id"</span>, <span class="st">"issue"</span>, <span class="st">"root_cause"</span>, <span class="st">"recommended_action"</span>)</span>
+<span id="cb2-175"><a href="#cb2-175" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-176"><a href="#cb2-176" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> problems(<span class="va">self</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[<span class="bu">str</span>]:</span>
+<span id="cb2-177"><a href="#cb2-177" aria-hidden="true" tabindex="-1"></a>        out <span class="op">=</span> [<span class="ss">f"missing </span><span class="sc">{</span>k<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> k <span class="kw">in</span> <span class="va">self</span>.REQUIRED <span class="cf">if</span> <span class="kw">not</span> <span class="bu">getattr</span>(<span class="va">self</span>, k)]</span>
+<span id="cb2-178"><a href="#cb2-178" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="st">"refund"</span> <span class="kw">in</span> <span class="va">self</span>.issue.lower() <span class="kw">and</span> <span class="va">self</span>.refund_amount <span class="kw">is</span> <span class="va">None</span>:</span>
+<span id="cb2-179"><a href="#cb2-179" aria-hidden="true" tabindex="-1"></a>            out.append(<span class="st">"missing refund_amount"</span>)                    <span class="co"># required whenever money is involved</span></span>
+<span id="cb2-180"><a href="#cb2-180" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> out</span>
+<span id="cb2-181"><a href="#cb2-181" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-182"><a href="#cb2-182" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> to_json(<span class="va">self</span>) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
+<span id="cb2-183"><a href="#cb2-183" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> json.dumps(asdict(<span class="va">self</span>), ensure_ascii<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb2-184"><a href="#cb2-184" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-185"><a href="#cb2-185" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-186"><a href="#cb2-186" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> compile_handoff(customer_id: <span class="bu">str</span>, item: <span class="bu">dict</span>, order: <span class="bu">dict</span>, executed: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> HandoffSummary:</span>
+<span id="cb2-187"><a href="#cb2-187" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Build the handoff from what the workflow actually found and did (not from memory)."""</span></span>
+<span id="cb2-188"><a href="#cb2-188" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> HandoffSummary(</span>
+<span id="cb2-189"><a href="#cb2-189" aria-hidden="true" tabindex="-1"></a>        customer_id<span class="op">=</span>customer_id,</span>
+<span id="cb2-190"><a href="#cb2-190" aria-hidden="true" tabindex="-1"></a>        issue<span class="op">=</span><span class="ss">f"</span><span class="sc">{</span>item[<span class="st">'order_id'</span>]<span class="sc">}</span><span class="ss"> </span><span class="sc">{</span>item[<span class="st">'concern'</span>]<span class="sc">}</span><span class="ss">; customer requests a refund"</span>,</span>
+<span id="cb2-191"><a href="#cb2-191" aria-hidden="true" tabindex="-1"></a>        root_cause<span class="op">=</span><span class="ss">f"lookup_order shows </span><span class="sc">{</span>item[<span class="st">'finding'</span>]<span class="sc">}</span><span class="ss"> for </span><span class="sc">{</span>item[<span class="st">'order_id'</span>]<span class="sc">}</span><span class="ss">"</span>,</span>
+<span id="cb2-192"><a href="#cb2-192" aria-hidden="true" tabindex="-1"></a>        actions_taken<span class="op">=</span>[<span class="ss">f"ran </span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> name <span class="kw">in</span> executed],</span>
+<span id="cb2-193"><a href="#cb2-193" aria-hidden="true" tabindex="-1"></a>        refund_amount<span class="op">=</span>order[<span class="st">"total"</span>],</span>
+<span id="cb2-194"><a href="#cb2-194" aria-hidden="true" tabindex="-1"></a>        recommended_action<span class="op">=</span>(<span class="ss">f"approve or decline a refund of </span><span class="sc">{</span>order[<span class="st">'total'</span>]<span class="sc">:.2f}</span><span class="ss"> "</span></span>
+<span id="cb2-195"><a href="#cb2-195" aria-hidden="true" tabindex="-1"></a>                            <span class="ss">f"(above the </span><span class="sc">{</span>DATA[<span class="st">'policy'</span>][<span class="st">'refund_limit_without_human'</span>]<span class="sc">:.0f}</span><span class="ss"> agent limit)"</span>),</span>
+<span id="cb2-196"><a href="#cb2-196" aria-hidden="true" tabindex="-1"></a>        open_questions<span class="op">=</span>[<span class="st">"does the customer prefer a replacement?"</span>])</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="ex1" class="level2">
+<h2 class="anchored" data-anchor-id="ex1">Ejemplo 1 — regla solo en el prompt frente a compuerta</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_4/ex1_prompt_vs_gate.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" data-filename="ccar_f/ts_1_4/ex1_prompt_vs_gate.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 1 — prompt guidance vs a programmatic prerequisite.</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_4.ex1_prompt_vs_gate</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co">The system prompt says "verify the customer before refunding". The scripted model in this</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co">run skips verification and calls process_refund first. With the rule only in the prompt,</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co">the refund is executed. With the prerequisite enforced in code, the call is blocked with a</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co">structured error, the model verifies, and only then is the refund executed. A prompt makes</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co">compliance likely; only code makes it guaranteed. (One scripted run, not a measured rate.)</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ..ts_1_1.mock_client <span class="im">import</span> TextBlock, ToolUseBlock, Turn</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .workflow <span class="im">import</span> Workflow</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>REQUEST <span class="op">=</span> <span class="st">"Order BR-5001 arrived damaged. Please refund it. I'm ana@example.org."</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> prompt_only_run() <span class="op">-&gt;</span> <span class="bu">list</span>[Turn]:</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""The model skips verification; nothing stops the refund, so the run ends after it."""</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> [Turn([ToolUseBlock(<span class="st">"t1"</span>, <span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>, <span class="st">"amount"</span>: <span class="fl">180.0</span>})], <span class="st">"tool_use"</span>),</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>            Turn([TextBlock(<span class="st">"Your refund of 180.00 for BR-5001 is on its way."</span>)], <span class="st">"end_turn"</span>)]</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> gated_run() <span class="op">-&gt;</span> <span class="bu">list</span>[Turn]:</span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""The same first move; the gate blocks it, so the model verifies and retries."""</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> [</span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>        Turn([ToolUseBlock(<span class="st">"t1"</span>, <span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>, <span class="st">"amount"</span>: <span class="fl">180.0</span>})], <span class="st">"tool_use"</span>),</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        Turn([ToolUseBlock(<span class="st">"t2"</span>, <span class="st">"get_customer"</span>, {<span class="st">"email"</span>: <span class="st">"ana@example.org"</span>}),</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>              ToolUseBlock(<span class="st">"t3"</span>, <span class="st">"lookup_order"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>})], <span class="st">"tool_use"</span>),</span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>        Turn([ToolUseBlock(<span class="st">"t4"</span>, <span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>, <span class="st">"amount"</span>: <span class="fl">180.0</span>})], <span class="st">"tool_use"</span>),</span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>        Turn([TextBlock(<span class="st">"Your refund of 180.00 for BR-5001 is on its way."</span>)], <span class="st">"end_turn"</span>),</span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>    ]</span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> enforce, script <span class="kw">in</span> ((<span class="va">False</span>, prompt_only_run()), (<span class="va">True</span>, gated_run())):</span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>        wf <span class="op">=</span> Workflow(enforce<span class="op">=</span>enforce)</span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>        wf.run(REQUEST, script)</span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>        label <span class="op">=</span> <span class="st">"code-enforced prerequisite"</span> <span class="cf">if</span> enforce <span class="cf">else</span> <span class="st">"prompt-only rule          "</span></span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[</span><span class="sc">{</span>label<span class="sc">}</span><span class="ss">] tool calls=</span><span class="sc">{</span>[<span class="ss">f'</span><span class="sc">{</span>t[<span class="st">'tool'</span>]<span class="sc">}</span><span class="ss">:</span><span class="sc">{</span>t[<span class="st">'status'</span>]<span class="sc">}</span><span class="ss">'</span> <span class="cf">for</span> t <span class="kw">in</span> wf.trace]<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[</span><span class="sc">{</span>label<span class="sc">}</span><span class="ss">] customer verified at end of run: </span><span class="sc">{</span>wf<span class="sc">.</span>state<span class="sc">.</span>verified_customer_id <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span><span class="sc">}</span><span class="ss">; executed=</span><span class="sc">{</span>wf<span class="sc">.</span>state<span class="sc">.</span>executed<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Salida esperada (ejecución real):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_4.ex1_prompt_vs_gate
+[prompt-only rule          ] tool calls=['process_refund:ok']
+[prompt-only rule          ] customer verified at end of run: False; executed=['process_refund']
+[code-enforced prerequisite] tool calls=['process_refund:blocked', 'get_customer:ok', 'lookup_order:ok', 'process_refund:ok']
+[code-enforced prerequisite] customer verified at end of run: True; executed=['get_customer', 'lookup_order', 'process_refund']</code></pre>
+</div>
+<p><strong>Qué observar:</strong></p>
+<ul>
+<li>Ambas ejecuciones empiezan con el mismo movimiento guionado: <code>process_refund</code> antes de cualquier verificación.</li>
+<li>Solo con prompt: la llamada se ejecuta (<code>process_refund:ok</code>) y el cliente no queda verificado al final de la ejecución (<code>False</code>, <code>executed=['process_refund']</code>). El prompt del sistema contenía la regla; nada la imponía.</li>
+<li>Con compuerta: la primera llamada es <code>process_refund:blocked</code>, el modelo ejecuta entonces <code>get_customer</code> y <code>lookup_order</code>, y el reembolso reintentado se ejecuta y el cliente queda verificado al final (<code>True</code>, <code>executed=['get_customer', 'lookup_order', 'process_refund']</code>).</li>
+</ul>
+</section>
+<section id="ex2" class="level2">
+<h2 class="anchored" data-anchor-id="ex2">Ejemplo 2 — qué comprueba la compuerta</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_4/ex2_prerequisites.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" data-filename="ccar_f/ts_1_4/ex2_prerequisites.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 2 — what the prerequisite gate checks, call by call.</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_4.ex2_prerequisites</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co">The gate checks facts the APPLICATION recorded (not what the model claims): a verified</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co">customer id from get_customer, an order from lookup_order owned by that customer, an amount</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="co">no larger than the order total, and an amount within the limit an agent may approve.</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .workflow <span class="im">import</span> State, execute</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>CALLS <span class="op">=</span> [</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5002"</span>, <span class="st">"amount"</span>: <span class="fl">75.0</span>}),</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"get_customer"</span>, {<span class="st">"email"</span>: <span class="st">"ana@example.org"</span>}),</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5002"</span>, <span class="st">"amount"</span>: <span class="fl">75.0</span>}),</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"lookup_order"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5002"</span>}),</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5002"</span>, <span class="st">"amount"</span>: <span class="fl">75.0</span>}),</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"lookup_order"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>}),</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>, <span class="st">"amount"</span>: <span class="fl">900.0</span>}),</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>, <span class="st">"amount"</span>: <span class="fl">180.0</span>}),</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"lookup_order"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5003"</span>}),</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5003"</span>, <span class="st">"amount"</span>: <span class="fl">950.0</span>}),</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>]</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>    state <span class="op">=</span> State()</span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> name, args <span class="kw">in</span> CALLS:</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>        content, is_error <span class="op">=</span> execute(name, args, state, enforce<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>        detail <span class="op">=</span> <span class="st">"; "</span>.join(content[<span class="st">"missing_prerequisites"</span>]) <span class="cf">if</span> is_error <span class="cf">else</span> <span class="st">"executed"</span></span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[</span><span class="sc">{</span>name<span class="sc">:&lt;14}</span><span class="ss"> </span><span class="sc">{</span>args<span class="sc">.</span>get(<span class="st">'order_id'</span>, args.get(<span class="st">'email'</span>))<span class="sc">}</span><span class="ss">] </span><span class="sc">{</span><span class="st">'BLOCKED: '</span> <span class="cf">if</span> is_error <span class="cf">else</span> <span class="st">''</span><span class="sc">}{</span>detail<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Salida esperada (ejecución real):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_4.ex2_prerequisites
+[process_refund BR-5002] BLOCKED: get_customer must return a verified customer first; lookup_order must return this order first
+[get_customer   ana@example.org] executed
+[process_refund BR-5002] BLOCKED: lookup_order must return this order first
+[lookup_order   BR-5002] executed
+[process_refund BR-5002] BLOCKED: the order does not belong to the verified customer
+[lookup_order   BR-5001] executed
+[process_refund BR-5001] BLOCKED: the amount exceeds the order total; refunds above 500 need a human: escalate with a handoff summary
+[process_refund BR-5001] executed
+[lookup_order   BR-5003] executed
+[process_refund BR-5003] BLOCKED: refunds above 500 need a human: escalate with a handoff summary</code></pre>
+</div>
+<p><strong>Qué observar:</strong></p>
+<ul>
+<li>La compuerta lee <code>State</code>, que <code>record()</code> llena a partir de resultados reales de herramientas. Nunca lee el texto del modelo.</li>
+<li>El primer reembolso nombra los dos prerrequisitos faltantes. Después de <code>get_customer</code>, solo falta el pedido.</li>
+<li>BR-5002 se bloquea incluso después de que <code>lookup_order</code> tiene éxito: <code>the order does not belong to the verified customer</code>. La existencia no es pertenencia.</li>
+<li>La compuerta también comprueba el monto. BR-5001 pertenece al cliente verificado, pero el primer intento (900,00) se bloquea por dos motivos a la vez: excede el total del pedido (180,00) y excede el límite de 500. El reembolso reintentado (180,00) se ejecuta.</li>
+<li>BR-5003 (950,00) está dentro del total de su pedido, así que se bloquea solo por el límite, con <code>refunds above 500 need a human: escalate with a handoff summary</code>, así que el límite lo impone la compuerta y no solo el prompt.</li>
+</ul>
+</section>
+<section id="ex3" class="level2">
+<h2 class="anchored" data-anchor-id="ex3">Ejemplo 3 — una solicitud con varios asuntos</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_4/ex3_multi_concern.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" data-filename="ccar_f/ts_1_4/ex3_multi_concern.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 3 — a multi-concern request: decompose, investigate in parallel, resolve once.</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_4.ex3_multi_concern</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="co">"BR-5001 arrived damaged, I moved house, and I never got points for BR-5001." Three distinct</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="co">items. The customer record is fetched once and shared; the items are investigated in</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co">parallel; the customer gets one unified resolution instead of three partial replies.</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .workflow <span class="im">import</span> resolve_multi_concern</span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>CONCERNS <span class="op">=</span> [</span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"kind"</span>: <span class="st">"damaged item"</span>, <span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>},</span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"kind"</span>: <span class="st">"address change"</span>},</span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"kind"</span>: <span class="st">"missing points"</span>, <span class="st">"order_id"</span>: <span class="st">"BR-5001"</span>},</span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a>]</span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> resolve_multi_concern(<span class="st">"ana@example.org"</span>, CONCERNS)</span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> item <span class="kw">in</span> result[<span class="st">"items"</span>]:</span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[item] </span><span class="sc">{</span>item[<span class="st">'concern'</span>]<span class="sc">:&lt;15}</span><span class="ss"> finding: </span><span class="sc">{</span>item[<span class="st">'finding'</span>]<span class="sc">:&lt;45}</span><span class="ss"> action: </span><span class="sc">{</span>item[<span class="st">'action'</span>]<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[resolution for </span><span class="sc">{</span>result[<span class="st">'customer_id'</span>]<span class="sc">}</span><span class="ss">] </span><span class="sc">{</span>result[<span class="st">'resolution'</span>]<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a>    big <span class="op">=</span> resolve_multi_concern(<span class="st">"ana@example.org"</span>, [{<span class="st">"kind"</span>: <span class="st">"damaged item"</span>, <span class="st">"order_id"</span>: <span class="st">"BR-5003"</span>}])</span>
+<span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[policy] BR-5003 (950.00): </span><span class="sc">{</span>big[<span class="st">'items'</span>][<span class="dv">0</span>][<span class="st">'action'</span>]<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-30"><a href="#cb7-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-31"><a href="#cb7-31" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Salida esperada (ejecución real):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_4.ex3_multi_concern
+[item] damaged item    finding: damaged=True                                  action: refund
+[item] address change  finding: current address: Cra 7 # 45-10, Bogotá        action: update address
+[item] missing points  finding: points_awarded=False                          action: award points
+[resolution for C-100] damaged item: refund; address change: update address; missing points: award points
+[policy] BR-5003 (950.00): escalate: above refund limit</code></pre>
+</div>
+<p><strong>Qué observar:</strong></p>
+<ul>
+<li><code>resolve_multi_concern</code> obtiene el cliente <strong>una sola vez</strong> (<code>shared</code>) y ejecuta los tres elementos en un grupo de hilos.</li>
+<li>Una sola línea de resolución cubre todos los elementos de <code>C-100</code>.</li>
+<li><code>resolve_multi_concern</code> se niega a investigar si el cliente no está verificado y, para un pedido que no es del cliente, devuelve <code>ask the customer to confirm the order number</code>.</li>
+<li>BR-5003 suma 950,00, por encima del límite de 500 de los datos de política, así que su acción es <code>escalate: above refund limit</code>.</li>
+</ul>
+</section>
+<section id="ex4" class="level2">
+<h2 class="anchored" data-anchor-id="ex4">Ejemplo 4 — un traspaso estructurado</h2>
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>ccar_f/ts_1_4/ex4_handoff.py</strong></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9" data-filename="ccar_f/ts_1_4/ex4_handoff.py"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Example 4 — escalating to a human with a structured handoff summary.</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="co">Run: python3 -m ccar_f.ts_1_4.ex4_handoff</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="co">The refund for BR-5003 (950.00) exceeds the limit an agent may approve: the gate blocks it,</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="co">so the case goes to a human who does NOT have the conversation transcript. A one-line note</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="co">forces them to start over; a structured summary compiled from what the workflow actually</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="co">found and did (customer id, issue, root cause, actions taken, refund amount, recommended</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="co">action) lets them act at once. The check reports which required fields are missing.</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> __future__ <span class="im">import</span> annotations</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> .workflow <span class="im">import</span> DATA, HandoffSummary, State, compile_handoff, execute, resolve_multi_concern</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> main(argv: <span class="bu">list</span>[<span class="bu">str</span>]) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>    state <span class="op">=</span> State()</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> name, args <span class="kw">in</span> ((<span class="st">"get_customer"</span>, {<span class="st">"email"</span>: <span class="st">"ana@example.org"</span>}), (<span class="st">"lookup_order"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5003"</span>}),</span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>                       (<span class="st">"process_refund"</span>, {<span class="st">"order_id"</span>: <span class="st">"BR-5003"</span>, <span class="st">"amount"</span>: <span class="fl">950.0</span>})):</span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>        content, blocked <span class="op">=</span> execute(name, args, state, enforce<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> blocked:</span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>            <span class="bu">print</span>(<span class="ss">f"[gate] </span><span class="sc">{</span>name<span class="sc">}</span><span class="ss"> blocked: </span><span class="sc">{</span><span class="st">'; '</span><span class="sc">.</span>join(content[<span class="st">'missing_prerequisites'</span>])<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>    item <span class="op">=</span> resolve_multi_concern(<span class="st">"ana@example.org"</span>, [{<span class="st">"kind"</span>: <span class="st">"damaged item"</span>, <span class="st">"order_id"</span>: <span class="st">"BR-5003"</span>}])[<span class="st">"items"</span>][<span class="dv">0</span>]</span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>    good <span class="op">=</span> compile_handoff(state.verified_customer_id, item, DATA[<span class="st">"orders"</span>][<span class="st">"BR-5003"</span>], state.executed)</span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a>    vague <span class="op">=</span> HandoffSummary(customer_id<span class="op">=</span><span class="st">""</span>, issue<span class="op">=</span><span class="st">"customer wants a refund, see chat"</span>, root_cause<span class="op">=</span><span class="st">""</span>,</span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>                           actions_taken<span class="op">=</span>[], refund_amount<span class="op">=</span><span class="va">None</span>, recommended_action<span class="op">=</span><span class="st">""</span>)</span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> label, h <span class="kw">in</span> ((<span class="st">"one-line note"</span>, vague), (<span class="st">"compiled     "</span>, good)):</span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"[</span><span class="sc">{</span>label<span class="sc">}</span><span class="ss">] problems: </span><span class="sc">{</span><span class="st">', '</span><span class="sc">.</span>join(h.problems()) <span class="kw">or</span> <span class="st">'none'</span><span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"[handoff json] </span><span class="sc">{</span>good<span class="sc">.</span>to_json()<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="va">__name__</span> <span class="op">==</span> <span class="st">"__main__"</span>:</span>
+<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a>    main(sys.argv[<span class="dv">1</span>:])</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Salida esperada (ejecución real):</strong></p>
+<div class="cch-output">
+<pre class="text"><code>$ python3 -m ccar_f.ts_1_4.ex4_handoff
+[gate] process_refund blocked: refunds above 500 need a human: escalate with a handoff summary
+[one-line note] problems: missing customer_id, missing root_cause, missing recommended_action, missing refund_amount
+[compiled     ] problems: none
+[handoff json] {"customer_id": "C-100", "issue": "BR-5003 damaged item; customer requests a refund", "root_cause": "lookup_order shows damaged=True for BR-5003", "actions_taken": ["ran get_customer", "ran lookup_order"], "refund_amount": 950.0, "recommended_action": "approve or decline a refund of 950.00 (above the 500 agent limit)", "open_questions": ["does the customer prefer a replacement?"]}</code></pre>
+</div>
+<p><strong>Qué observar:</strong></p>
+<ul>
+<li>El ejemplo ejecuta primero la compuerta sobre BR-5003: <code>process_refund</code> se bloquea por encima del límite de 500 y el mensaje indica escalar con un resumen de traspaso.</li>
+<li>Luego <code>compile_handoff</code> construye el resumen a partir de lo que el flujo encontró e hizo; la causa raíz dice <code>lookup_order shows damaged=True for BR-5003</code>, nada más.</li>
+<li><code>HandoffSummary.problems()</code> informa de los campos obligatorios faltantes por su nombre: a la nota de una línea le faltan <code>customer_id</code>, <code>root_cause</code>, <code>recommended_action</code> y <code>refund_amount</code>. <code>refund_amount</code> es obligatorio siempre que el problema involucre un reembolso.</li>
+<li>El resumen compilado no tiene problemas y se serializa a JSON con el monto del reembolso (<code>950.0</code>), las acciones realizadas y una pregunta abierta.</li>
+<li>El límite en <code>recommended_action</code> proviene de los datos de política, no de un literal en el texto.</li>
+</ul>
+</section>
+<section id="check" class="level2">
+<h2 class="anchored" data-anchor-id="check">Comprueba tu comprensión</h2>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>1. En el Ejemplo 1, ¿por qué la ejecución solo con prompt termina con <code>verified=False</code>?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Porque el modelo guionado omitió la verificación y nada en el código la comprobó. El prompt contenía la regla; el ejecutor no la impuso.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>2. ¿Cómo probarías que una llamada bloqueada nunca se ejecuta?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Ejecuta la llamada bloqueada y comprueba que el nombre de la herramienta no está en <code>state.executed</code> y que el resultado tiene <code>is_error</code> activado, como hacen las pruebas.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>3. ¿Qué no te dicen estos ejemplos?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Con qué frecuencia un modelo real omite un paso. Los turnos del modelo están guionados, así que muestran estructura (qué bloquea la compuerta, qué recibe el agente humano), no el comportamiento medido de un modelo.</p>
+</div>
+</div>
+</div>
+<div data-cch="section-status" data-unit="ts-1.4" data-section="implementation">
+
+</div>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Volver arriba</a></main> <!-- /main -->
+<!-- Loads the shared ES module bundle relative to this page (works under any subpath). -->
+<script>
+(function () {
+  var meta = document.querySelector('meta[name="quarto:offset"]');
+  var base = meta ? meta.getAttribute("content") : "./";
+  var s = document.createElement("script");
+  s.type = "module";
+  s.src = base + "_shared/js/main.js";
+  document.body.appendChild(s);
+})();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copiado");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copiado");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/laverde97\.github\.io\/claude-certification-hub\/es\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+            // default icon
+            link.classList.add("external");
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.html" class="pagination-link" aria-label="2 · Traspasos">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">2 · Traspasos</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/04-practice.html" class="pagination-link" aria-label="4 · Práctica">
+        <span class="nav-page-text">4 · Práctica</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Claude Certification Learning Hub · Learn · Build · Practice · Certify</p>
+</div>   
+    <div class="nav-footer-center">
+<p><span class="cch-disclaimer">Proyecto educativo independiente — sin afiliación ni respaldo de Anthropic.</span> <span class="cch-disclaimer">Vista previa: sin validación humana; aún no se concede ninguna licencia.</span></p>
+</div>
+    <div class="nav-footer-right">
+<p>Hecho con <a href="https://quarto.org">Quarto</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="../../../../../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

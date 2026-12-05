@@ -1,0 +1,2058 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="How false positives in one category lower the trust placed in accurate categories, how to disable a noisy category temporarily and bring it back against a precision bar, how one concrete code example per severity level makes classification consistent, with anti-patterns, failure symptoms and diagnosis.">
+
+<title>2 · Trust, triage and severity – Claude Certification Learning Hub</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../../../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../../../">
+<link href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html" rel="next">
+<link href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/01-explicit-criteria.html" rel="prev">
+<link href="../../../../../_shared/images/favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../../../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-7f581ddd051e9d116391552691d8b5f6.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../../../../site_libs/quarto-html/quarto-syntax-highlighting-d7f9e0bbd46fa8704bce9646c2f1d645.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../../../site_libs/bootstrap/bootstrap-dark-44d4052ad5df32fd5e80536bd0cde61e.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../../../site_libs/bootstrap/bootstrap-ba53247fa1b746c32a3d7a9f1db64f7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="robots" content="noindex">
+
+
+<link rel="stylesheet" href="../../../../../_shared/css/site.css">
+<meta property="og:title" content="2 · Trust, triage and severity – Claude Certification Learning Hub">
+<meta property="og:description" content="How false positives in one category lower the trust placed in accurate categories, how to disable a noisy category temporarily and bring it back against a precision bar, how one concrete code example per severity level makes classification consistent, with anti-patterns, failure symptoms and diagnosis.">
+<meta property="og:site_name" content="Claude Certification Learning Hub">
+</head>
+
+<body class="nav-sidebar floating nav-fixed cch-unit quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../../../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — home" class="navbar-logo light-content">
+    <img src="../../../../../_shared/images/logo.svg" alt="Claude Certification Learning Hub — home" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../../../../index.html">
+    <span class="navbar-title">Certification Hub</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../index.html"> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/index.html"> 
+<span class="menu-text">Certifications</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="../../../../../certifications/ccar-f/study-plan/index.html" aria-current="page"> 
+<span class="menu-text">Study Plan</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/domains/index.html"> 
+<span class="menu-text">Domains</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/labs/index.html"> 
+<span class="menu-text">Labs</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/exam-simulator/index.html"> 
+<span class="menu-text">Exam Simulator</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../dashboard/index.html"> 
+<span class="menu-text">Progress</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../certifications/ccar-f/resources/index.html"> 
+<span class="menu-text">Resources</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../../../about/index.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Domains</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/index.html">Domain 4 · Prompt engineering</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/index.html">TS 4.1 · Explicit criteria</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/02-trust-and-severity.html">2 · Trust and severity</a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+  <div id="quarto-announcement" data-announcement-id="81d0f1d38ffe062baf8b695cdb161e14" class="alert alert-warning hidden"><div class="quarto-announcement-content">
+<p><strong>Preview · Work in progress.</strong> Content is agent-reviewed, not human-validated. Unofficial.</p>
+</div></div>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Overview</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/study-plan/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Study plan</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domains</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 1 · Agentic architecture</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.1 · Agentic loops</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/01-foundations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Foundations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Loop mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/04-production.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Production</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-1-agentic-loops/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.2 · Coordinator–subagent</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/01-architecture.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hub-and-spoke</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/02-orchestration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Orchestration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-2-coordinator-subagent/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.3 · Subagent invocation</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/01-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Configuration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/02-context-passing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Context passing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/03-parallel-and-forks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Parallelism and forks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/04-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-3-subagent-invocation/05-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.4 · Enforcement and handoffs</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Enforcement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Handoffs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.5 · Agent SDK hooks</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/01-hooks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hooks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Applications</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-5-agent-sdk-hooks/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.6 · Task decomposition</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/01-patterns.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Patterns</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/02-applications.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Applications</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-6-task-decomposition/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 1.7 · Sessions</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/01-sessions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Sessions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/02-staleness.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Stale context</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-7-session-management/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 2 · Tool design and MCP</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.1 · Tool interfaces</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/01-descriptions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Descriptions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/02-boundaries.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Boundaries</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-1-tool-interfaces/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.2 · Structured errors</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Error responses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/02-recovery-and-empty.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Recovery and empty results</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-2-structured-errors/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.3 · Tool distribution</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/01-scoped-tool-sets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Scoped tool sets</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/02-tool-choice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · tool_choice</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-3-tool-distribution/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.4 · MCP integration</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/01-scopes-and-configuration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Scopes and configuration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/02-discovery-and-resources.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Discovery and resources</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-4-mcp-integration/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 2.5 · Built-in tools</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-15" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/01-search-tools.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Finding things</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/02-changing-files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Changing files</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/02-tool-design-mcp/ts-2-5-built-in-tools/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 3 · Claude Code configuration</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.1 · CLAUDE.md hierarchy</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-17" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/01-hierarchy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Hierarchy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/02-modular-organisation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Modular organisation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-1-claude-md/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.2 · Commands and skills</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-18" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/01-commands-and-skills.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Commands and skills</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/02-fork-and-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Forking and judgement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-2-commands-skills/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.3 · Path-specific rules</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-19" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-19" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/01-path-rules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Path-scoped rules</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/02-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Judgement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-3-path-rules/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.4 · Plan mode vs direct execution</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-20" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-20" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/01-choosing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Plan mode or direct execution</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/02-explore-judgement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Explore and judgement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-4-plan-mode/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.5 · Iterative refinement</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-21" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-21" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/01-examples-and-tests.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Examples and tests</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/02-interview-and-batching.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Interview and batching</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-5-iterative-refinement/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 3.6 · CI/CD integration</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-22" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-22" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Headless runs and findings</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/02-review-quality.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Review quality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Domain 4 · Prompt engineering</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-23" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-23" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.1 · Explicit criteria</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-24" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-24" class="collapse list-unstyled sidebar-section depth3 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/01-explicit-criteria.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Explicit criteria</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/02-trust-and-severity.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">2 · Trust and severity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.2 · Few-shot prompting</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-25" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-25" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/01-formats-and-ambiguity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Formats and ambiguous cases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/02-precision-and-extraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · False positives and extraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-2-few-shot/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.3 · Structured output</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-26" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-26" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/01-schema-contracts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Schema contracts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/02-tool-choice-and-values.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Tool choice and values</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-3-structured-output/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">TS 4.4 · Validation and retry</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-27" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-27" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/01-retry-with-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Retry with feedback</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/02-self-correction-and-feedback.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Self-correction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/03-implementation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Implementation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-4-validation-retry/04-practice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Practice</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/labs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Labs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/exam-simulator/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exam simulator</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../../certifications/ccar-f/resources/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Resources</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active" data-toc-expanded="2">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#trust" id="toc-trust" class="nav-link active" data-scroll-target="#trust">Trust is shared across categories</a></li>
+  <li><a href="#disable" id="toc-disable" class="nav-link" data-scroll-target="#disable">Switching a category off while you repair it</a></li>
+  <li><a href="#severity" id="toc-severity" class="nav-link" data-scroll-target="#severity">Severity levels with a code example each</a></li>
+  <li><a href="#anti-patterns" id="toc-anti-patterns" class="nav-link" data-scroll-target="#anti-patterns">Anti-patterns and their fixes</a></li>
+  <li><a href="#diagnosis" id="toc-diagnosis" class="nav-link" data-scroll-target="#diagnosis">Failure symptoms and diagnosis</a></li>
+  <li><a href="#check" id="toc-check" class="nav-link" data-scroll-target="#check">Check your understanding</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/index.html">Domains</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/index.html">Domain 4 · Prompt engineering</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/index.html">TS 4.1 · Explicit criteria</a></li><li class="breadcrumb-item"><a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/02-trust-and-severity.html">2 · Trust and severity</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">2 · Trust, triage and severity</h1>
+<p class="subtitle lead">TS 4.1 · What a noisy category costs the accurate ones, disabling it while its prompt is repaired, severity levels with a code example each, anti-patterns and diagnosis</p>
+</div>
+
+<div>
+  <div class="description">
+    How false positives in one category lower the trust placed in accurate categories, how to disable a noisy category temporarily and bring it back against a precision bar, how one concrete code example per severity level makes classification consistent, with anti-patterns, failure symptoms and diagnosis.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="trust" class="level2">
+<h2 class="anchored" data-anchor-id="trust">Trust is shared across categories</h2>
+<p>Developers do not keep a separate opinion of each category of finding. They form one opinion of “the reviewer”, and they form it from the comments they meet. The guide’s third knowledge item states the consequence: a category with a <strong>high false-positive rate undermines confidence in the categories that are accurate</strong> (K3, guide p.&nbsp;16).</p>
+<p><em>Label: guide-backed. The model that makes it countable is an original explanation with teaching choices, not a measurement of any team.</em></p>
+<p>Example 2 keeps one fact fixed: the bug and security findings are all correct (10 a week, precision 1.00) in every scenario. A single <strong>trust</strong> level T per team starts at 0.80 and each week moves halfway towards the precision of what was posted that week. The share of real findings that people act on is T. Those are all teaching choices.</p>
+<pre class="text"><code>== A. bugs and security only (explicit prompt)
+  week  trust  bug/security findings acted on
+     1   0.80    8.0
+     6   0.99    9.9
+== B. the same, plus comments with the vague prompt
+  week  trust  bug/security findings acted on
+     1   0.80    8.0
+     6   0.61    6.1
+== C. the same as B with the comment category disabled
+     6   0.99    9.9</code></pre>
+<p><em>Real output of Example 2 (abridged).</em> The 10 accurate findings a week are the same in A, B and C. In B the comment category (20 more reports a week, 8 of them real) drags the posted precision to 0.60, trust settles near 0.61, and only about 6 of the 10 accurate findings are acted on, against 9.9 in A and C. The bugs did not get worse; the reviewer around them did.</p>
+<p>Alert fatigue is how this looks from the inside: people skim, then stop reading, then dismiss all of it. Its symptoms are in the table at the end of the page.</p>
+<p><strong>The opposite case.</strong> If the noisy category is read by a different audience than the accurate one (a documentation team that reads comment findings, an engineering team that reads bug findings), trust is not shared, and the noise costs less. The guide’s point applies when one group reads everything in one pull request, which is the normal case.</p>
+</section>
+<section id="disable" class="level2">
+<h2 class="anchored" data-anchor-id="disable">Switching a category off while you repair it</h2>
+<p>Once you know which category is noisy, the guide’s skill is to <strong>temporarily disable</strong> it to restore trust, <strong>while improving its prompt</strong> (S2). Disabling is not deleting. It is a controlled pause with an owner, a measurement and an exit condition.</p>
+<p><em>Label: guide-backed for the temporary disabling. The rules below (a disable rule, a shadow trial, a re-enable bar) are an original explanation, and their numbers are teaching choices.</em></p>
+<ol type="1">
+<li><strong>Find the category.</strong> Measure precision per category on labelled cases. A category with posted precision under 0.60 is disabled (a teaching choice).</li>
+<li><strong>Pause it, still run it.</strong> It stops posting, and it keeps running in a <strong>shadow</strong> mode: its output is compared with the labelled cases and shown to nobody.</li>
+<li><strong>Repair the prompt against the labels.</strong> Try a new prompt in the shadow mode and measure it.</li>
+<li><strong>Re-enable on a bar.</strong> Bring the category back when the shadow precision is at least 0.80 (a teaching choice), and watch the first weeks.</li>
+</ol>
+<p>Example 3 runs this over eight weeks, and first applies S1 (report bugs and security, skip style and local patterns):</p>
+<pre class="text"><code>  week  posted  correct  precision  trust  real findings acted on  stage
+     1      40       18       0.45   0.80                    14.4  every category, vague prompt
+     3      30       18       0.60   0.54                     9.7  report bugs and security, skip style and patterns; comments still vague
+     5      10       10       1.00   0.58                     5.8  comments disabled; shadow trial of the confidence prompt
+     6      10       10       1.00   0.79                     7.9  comments disabled; shadow trial of the explicit prompt
+     7      18       17       0.94   0.90                    15.2  comments re-enabled with the explicit prompt
+== shadow trial, confidence prompt: precision 0.40; re-enable at 0.80? False
+== shadow trial, explicit prompt: precision 0.88; re-enable at 0.80? True</code></pre>
+<p><em>Real output of Example 3 (abridged).</em> The confidence prompt fails the bar in the shadow trial (0.40), the explicit prompt passes (0.88), and the category returns in week 7 with precision 0.94 overall. Trust climbs from 0.54 to 0.90 and what people act on reaches 15.2 findings, above the 14.4 of week 1, with one fewer correct finding posted but higher trust (0.90 against 0.80).</p>
+<p><strong>What disabling costs.</strong> Week 5 acts on 5.8 real findings, fewer than the 10.2 of week 4: the 8 comments that really contradict the code are not posted while the category is off. That is the price, and it is why the pause must be short and have an exit condition. Over the eight weeks the model gives 90.2 real findings acted on for triage and repair, 77.4 for leaving the vague prompt on everything and 77.8 for disabling the category and never repairing it. Disabling without repairing is barely better than doing nothing, and the difference between the two is the repair.</p>
+<p><strong>The opposite choice wins</strong> in two cases. When the category carries real risk (a security category is a poor candidate for being switched off), keep it posting at lower visibility (a summary line and not an inline comment) while it is repaired. And when the noise comes from one rule inside a category, remove that rule instead of the category.</p>
+</section>
+<section id="severity" class="level2">
+<h2 class="anchored" data-anchor-id="severity">Severity levels with a code example each</h2>
+<p>Once findings are posted, their <strong>severity</strong> decides what gets fixed first and what blocks a merge, so it has to mean the same thing every time. Skill S3 answers this: <strong>spell out what each level means and show code that belongs to it</strong>, so that classification stays consistent (guide p.&nbsp;16). A definition like “critical means very serious” is an adjective, and each run or reviewer fixes its own line between “serious” and “very serious”.</p>
+<p><em>Label: guide-backed. The model of why examples help is an <strong>illustrative assumption</strong>; the findings, the impact figures and the lines are teaching choices.</em></p>
+<p>Example 4 has 12 findings with a perceived impact from 0 to 10, and two mock classifiers, A (severe) and B (lenient), that each draw their own lines between four levels when they are given adjectives only. With one concrete example per level they place a finding with the nearest example, so they share the lines. The four examples are:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Example (the anchor)</th>
+<th>What the example says</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>critical</td>
+<td><code>query = "SELECT * FROM users WHERE id = " + request.args["id"]</code> on a public endpoint</td>
+<td>Input from outside reaches a query: data loss or disclosure, no precondition</td>
+</tr>
+<tr class="even">
+<td>high</td>
+<td><code>balance -= amount</code> with no check that <code>amount &lt;= balance</code></td>
+<td>Wrong state under valid use, with a business cost</td>
+</tr>
+<tr class="odd">
+<td>medium</td>
+<td><code>except Exception: pass</code> around a payment retry</td>
+<td>Failure hidden, damage possible and not certain</td>
+</tr>
+<tr class="even">
+<td>low</td>
+<td>a log line that prints the wrong variable</td>
+<td>Wrong but harmless</td>
+</tr>
+</tbody>
+</table>
+<pre class="text"><code>== adjectives only ('critical = very serious')
+  agreement between A and B: 50%
+  agreement of A across three runs: 75%
+  agreement of A with the team's rubric: 58%
+== one concrete code example per level
+  agreement between A and B: 100%
+  agreement of A across three runs: 92%
+  agreement of A with the team's rubric: 100%</code></pre>
+<p><em>Real output of Example 4 (abridged).</em> With adjectives alone, the two classifiers agree on 6 of 12 findings, and one classifier agrees with its own other runs on 75 %. With one example per level they agree on all 12, and across runs on 92 %: two findings sit close enough to a line that a small drift flips them. The model does not claim that examples make classification perfect; it shows the mechanism, and the residual is the honest part.</p>
+<p>Three habits make the examples work.</p>
+<ul>
+<li><strong>State the effect in the level, not only the code.</strong> “Critical: outside input reaches a query” is something a reviewer can apply to code unlike the example. A bare snippet invites matching on surface features.</li>
+<li><strong>Choose examples near the lines, not at the extremes.</strong> The cases that flip between runs are the borderline ones, so the anchor for “high” should look like a typical borderline case and not like the worst one imaginable.</li>
+<li><strong>Do not leave a rule that code can apply to the prompt.</strong> If “reachable from a public endpoint” decides critical, a script can check reachability and set the level; the prompt then only needs to classify the rest (<a href="../../../../../certifications/ccar-f/domains/01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.html#enforcement-vs-guidance">guidance and enforcement, TS 1.4</a>). A severity field with fixed values is already in the findings schema of <a href="../../../../../certifications/ccar-f/domains/03-claude-code/ts-3-6-ci-cd/01-headless-and-findings.html#structured">TS 3.6</a>.</li>
+</ul>
+</section>
+<section id="anti-patterns" class="level2">
+<h2 class="anchored" data-anchor-id="anti-patterns">Anti-patterns and their fixes</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Anti-pattern</th>
+<th>Why it hurts</th>
+<th>Fix</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>“Check that X is accurate”</strong></td>
+<td>Each run chooses what accurate means</td>
+<td>A condition that names the contradiction or the pattern</td>
+<td>Two readers agree on a new case</td>
+</tr>
+<tr class="even">
+<td><strong>“Be conservative” as the precision fix</strong></td>
+<td>It removes confident and unsure findings alike</td>
+<td>A categorical report and skip list</td>
+<td>Precision on labelled cases rises, not only volume falls</td>
+</tr>
+<tr class="odd">
+<td><strong>A confidence threshold applied blindly</strong></td>
+<td>It drops real findings the reviewer is less sure of</td>
+<td>Measure whether confidence separates true from false</td>
+<td>Recall is reported next to precision</td>
+</tr>
+<tr class="even">
+<td><strong>No skip list</strong></td>
+<td>Correct but unwanted observations (style, local patterns) are reported</td>
+<td>Name what to skip</td>
+<td>None of the skipped categories appears</td>
+</tr>
+<tr class="odd">
+<td><strong>Leaving a noisy category on while it is repaired</strong></td>
+<td>Every run lowers trust in the accurate ones</td>
+<td>Disable it, and measure the new prompt in shadow</td>
+<td>Trust and acted-on findings recover</td>
+</tr>
+<tr class="even">
+<td><strong>Disabling with no exit</strong></td>
+<td>The category never returns, and its real findings stay lost</td>
+<td>An owner, a bar and a date</td>
+<td>A re-enable bar is written down</td>
+</tr>
+<tr class="odd">
+<td><strong>Judging a new prompt on a few cases</strong></td>
+<td>One lucky run passes it</td>
+<td>A fixed set of labelled cases, rerun for every change</td>
+<td>The set is the same before and after</td>
+</tr>
+<tr class="even">
+<td><strong>Severity by adjective</strong></td>
+<td>Two runs give two answers</td>
+<td>One concrete example per level</td>
+<td>Agreement between runs is measured</td>
+</tr>
+<tr class="odd">
+<td><strong>Examples that are all the worst case</strong></td>
+<td>Borderline findings flip</td>
+<td>Examples near the lines</td>
+<td>The anchor for “high” is typical</td>
+</tr>
+<tr class="even">
+<td><strong>The audit prompt on every pull request</strong></td>
+<td>Wide, low-precision output in a daily gate</td>
+<td>Keep the wide prompt for audits</td>
+<td>Audit output never posts to a pull request</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="diagnosis" class="level2">
+<h2 class="anchored" data-anchor-id="diagnosis">Failure symptoms and diagnosis</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>First check</th>
+<th>Likely cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Alert fatigue</strong>: comments are skimmed, then ignored</td>
+<td>Resolved against dismissed comments, per category</td>
+<td>One category is mostly false positives</td>
+<td>Measure per category; disable the noisy one; write the skip list</td>
+</tr>
+<tr class="even">
+<td><strong>Accurate findings get ignored too</strong></td>
+<td>Is the ignored category accurate by itself?</td>
+<td>Trust is shared with a noisy neighbour</td>
+<td>Fix or pause the neighbour</td>
+</tr>
+<tr class="odd">
+<td><strong>The reviewer is “more careful” and still noisy</strong></td>
+<td>Did precision rise, or only volume fall?</td>
+<td>A confidence or conservatism instruction</td>
+<td>Replace it with criteria</td>
+</tr>
+<tr class="even">
+<td><strong>Real findings disappear after a prompt change</strong></td>
+<td>Recall on labelled cases</td>
+<td>A threshold or a skip list too wide</td>
+<td>Re-test on cases; narrow the skip list</td>
+</tr>
+<tr class="odd">
+<td><strong>Inconsistent severities</strong> (the same issue is “high” on Monday and “medium” on Tuesday)</td>
+<td>Do the levels have examples?</td>
+<td>Adjectives only</td>
+<td>One concrete example per level</td>
+</tr>
+<tr class="even">
+<td><strong>Two reviewers disagree about severity</strong></td>
+<td>Do both see the same definitions?</td>
+<td>Each uses its own lines</td>
+<td>Share the examples and compare agreement</td>
+</tr>
+<tr class="odd">
+<td><strong>A disabled category never returns</strong></td>
+<td>Is there an owner and a bar?</td>
+<td>Pause without an exit</td>
+<td>Name both, and schedule the shadow trial</td>
+</tr>
+<tr class="even">
+<td><strong>The explicit prompt misses a new kind of defect</strong></td>
+<td>When was the last wide sweep?</td>
+<td>Criteria only find what they name</td>
+<td>Audit periodically and add the category</td>
+</tr>
+</tbody>
+</table>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>What the exam asks
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>For this task statement the exam tests three ideas and three practices (guide p.&nbsp;16): a criterion that names a condition beats a request to review carefully; asking for caution or certainty does not raise precision, because it does not say which kind of finding is unwanted; and noise in one kind of finding makes readers discount the others. In practice: write down which kinds are published and which are left out, pause the noisy kind while its prompt is fixed, and anchor each severity level with a code snippet. When a question describes developers ignoring a reviewer that is often right, look for the noisy category and a pause. When it offers a confidence threshold or “be more careful” as a precision fix, expect it to be a distractor. When severities vary between runs, the answer is concrete examples per level.</p>
+</div>
+</div>
+</section>
+<section id="check" class="level2">
+<h2 class="anchored" data-anchor-id="check">Check your understanding</h2>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>1. A review bot’s security comments are nearly always correct, but developers have started ignoring them. Its comments on test-file conventions are mostly wrong. What do you do first, and why?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Measure precision per category, then pause the test-convention category and keep the security one posting. Trust is shared: the wrong convention comments teach developers to skim everything, so the accurate security comments are acted on less than their own precision deserves. While the category is paused, run it in shadow against labelled cases, improve its prompt, and set a bar to bring it back. Do not raise a confidence threshold: it would also remove security findings the bot was less sure about.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>2. A team disables its noisy comment category in March and nobody touches it again. In June a contradicting docstring causes an incident. What went wrong in the process?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The pause had no owner, no bar and no date. Disabling restores trust at the price of the real findings the category would have posted, so it only makes sense as a short step before a repaired prompt returns. The team should have run the category in shadow, improved its prompt against labelled cases, and re-enabled it once it met a written precision bar. Disabling and forgetting is barely better than leaving the noise on.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>3. A prompt defines severity as “critical = must fix now, high = should fix soon, medium = could fix, low = optional”, and the same unvalidated-input finding is critical in one run and high in the next. What do you change?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The definitions are adjectives about urgency, so each run draws its own lines. Give each level one concrete code example, with the effect in words (for critical, outside input reaching a query with no precondition), and chosen near the boundaries. Measure agreement between runs on a set of findings before and after. Where a rule can be checked by code (reachable from a public endpoint), compute the level and keep the prompt for the rest.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>4. A reviewer posts fifteen comments on every pull request, and a manager proposes keeping only the top three by confidence. What do you say?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>A cap cuts volume and does not change precision: the three most confident comments can still be the confident wrong ones. Ask which categories the fifteen comments fall into and which are not worth posting, write the report and skip lists, and cap the count after that if the pull requests still collect too many. A cap on top of explicit criteria is reasonable. A cap in place of them hides the noise and the missed findings together.</p>
+</div>
+</div>
+</div>
+<p>The examples of this page are run in <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html#ex2">Implementation in Python</a>.</p>
+<div data-cch="section-status" data-unit="ts-4.1" data-section="trust-severity">
+
+</div>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a></main> <!-- /main -->
+<!-- Loads the shared ES module bundle relative to this page (works under any subpath). -->
+<script>
+(function () {
+  var meta = document.querySelector('meta[name="quarto:offset"]');
+  var base = meta ? meta.getAttribute("content") : "./";
+  var s = document.createElement("script");
+  s.type = "module";
+  s.src = base + "_shared/js/main.js";
+  document.body.appendChild(s);
+})();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/laverde97\.github\.io\/claude-certification-hub\/en\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+            // default icon
+            link.classList.add("external");
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/01-explicit-criteria.html" class="pagination-link" aria-label="1 · Explicit criteria">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">1 · Explicit criteria</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../../../certifications/ccar-f/domains/04-prompt-engineering/ts-4-1-explicit-criteria/03-implementation.html" class="pagination-link" aria-label="3 · Implementation">
+        <span class="nav-page-text">3 · Implementation</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Claude Certification Learning Hub · Learn · Build · Practice · Certify</p>
+</div>   
+    <div class="nav-footer-center">
+<p><span class="cch-disclaimer">Independent educational project — not affiliated with or endorsed by Anthropic.</span> <span class="cch-disclaimer">Preview: not human-validated; no license granted yet.</span></p>
+</div>
+    <div class="nav-footer-right">
+<p>Built with <a href="https://quarto.org">Quarto</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="../../../../../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>
