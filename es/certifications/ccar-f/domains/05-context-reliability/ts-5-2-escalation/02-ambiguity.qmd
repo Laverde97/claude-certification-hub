@@ -1,0 +1,82 @@
+---
+title: "2 · Ambigüedad"
+subtitle: "TS 5.2 · Consultas con varias coincidencias, qué pedir y qué lleva un traspaso"
+description: "Qué hacer cuando una herramienta devuelve más de un candidato: pedir el identificador que los distingue en lugar de elegir con una heurística, cómo preguntar sin pedir de más ni revelar datos, y qué debe llevar un traspaso a una persona."
+body-classes: cch-unit
+---
+
+## Varias coincidencias {#multiple-matches}
+
+Una consulta por nombre, por apellido o por el nombre de una función suele devolver más de un registro. Cuando más de uno podría ser el que el cliente quiere decir, el agente no sabe **sobre qué registro trata la petición**, y toda acción siguiente es una acción sobre una suposición.
+
+La respuesta de la guía es pedir al cliente algo que separe los registros, no seleccionar uno con una regla práctica. El motivo es la forma del riesgo. Una suposición acertada ahorra una pregunta. Una errónea ejecuta la acción sobre el registro de otra persona, puede mostrar los datos de esa persona al lector equivocado y hay que encontrarla y deshacerla después. Los costos son desiguales, y una heurística no lo cambia: solo decide cuál de las suposiciones erróneas es más probable. Traspasar el caso a una persona tampoco es la respuesta a una ambigüedad que el cliente puede despejar en una línea.
+
+El Ejemplo 3 sigue una consulta al directorio por «A. Mendoza», que devuelve dos inquilinos en edificios distintos. La persona que escribe es la de Mill Court, algo que el agente no sabe.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex3_matches.md >}}
+
+### Antipatrón: elegir con una heurística {#ap-heuristic}
+
+**El fallo.** La heurística de «la primera coincidencia» reserva una reparación de caldera en Quay House, unidad 4B, que es de otro hogar. Quien lo pidió no recibe nada y un desconocido recibe una visita. La heurística de «el contrato más reciente» reserva la unidad correcta en esta ejecución, y la salida lo marca como *right, by luck* (acierto por suerte).
+
+**El diagnóstico.** Ninguna heurística sabe nada de quién escribe. La segunda solo parece mejor porque su resultado coincide con la verdad oculta en este único caso; si cambian los datos falla de la misma manera. Una heurística que acierta a veces es difícil de detectar precisamente porque acierta a veces.
+
+**La corrección.** El agente encuentra un campo en el que todas las coincidencias difieren, hace una pregunta sobre él, acota las coincidencias con la respuesta y actúa solo cuando queda una. En la salida, «Which unit is yours?» devuelve «12A», queda una coincidencia y la reserva cae en el lugar correcto.
+
+Importa una regla sobre *cuántas*: la pregunta hace falta cuando más de un candidato podría ser el objetivo. Una búsqueda que devuelve catorce líneas con la palabra «timeout» no necesita una pregunta si solo una de ellas es la función que nombró el desarrollador. La ambigüedad es del **objetivo**, no del tamaño del resultado.
+
+::: {.callout-note}
+## La misma regla en un agente de exploración de código
+
+A un agente de exploración construido con el Agent SDK se le pide subir un *timeout* en `load_config`, y Grep encuentra una función con ese nombre en `billing/settings.py` y en `reports/settings.py`. La estructura es la del Ejemplo 3 con rutas en lugar de inquilinos: dos destinos válidos y ninguna forma de saber por la petición cuál se quería. El agente pregunta, nombrando ambas rutas. Heurísticas como «el archivo más importado» o «el archivo cambiado más recientemente» miden popularidad y actividad, no intención. En una exploración de solo lectura, donde una suposición errónea cuesta una consulta y no se cambia nada, algunos equipos dejan que el agente declare su supuesto y continúe. Es un intercambio válido solo para exploración; para cualquier acción que cambie algo, y para el examen, la respuesta es preguntar.
+:::
+
+## Qué pedir {#what-to-ask}
+
+La redacción de la guía habla de pedir «identificadores adicionales». Cuál y cuántos es una decisión de diseño con sus propios modos de fallo.
+
+- **Pide un campo que separe las coincidencias.** La función `discriminating_fields` devuelve los campos cuyo valor difiere en todas las coincidencias: unidad, edificio y contrato en el ejemplo. Pedir cualquiera de ellos lo resuelve. Pedir algo que las coincidencias comparten (la ciudad, cuando los tres inquilinos viven en la misma) no resuelve nada y cuesta un turno.
+- **Prefiere lo que el cliente sabe sin buscarlo.** Un número de unidad es más fácil de dar que una referencia de contrato. Una regla como «pide el primer campo discriminante que el cliente probablemente conozca» convierte la lista en una pregunta.
+- **No pidas de más.** Las líneas de pedir de más de la salida muestran el daño: el cliente debe buscar tres valores (unidad, edificio y contrato) cuando la tarea usa uno, y los otros dos se recogen para nada. Exigirlos todos «por seguridad» agrega fricción y, en datos personales, recoge más de lo que la tarea necesita.
+- **No reveles para preguntar.** Las líneas de revelar candidatos de la salida lo muestran: «Is it the one in Quay House, unit 4B or the one in Mill Court, unit 12A?» lee los edificios y las unidades de dos inquilinos a quien haya escrito como «A. Mendoza», que quizá no sea ninguno de los dos. Haz una pregunta abierta sobre un campo («¿qué unidad?») y compara tú la respuesta. Cuando las coincidencias solo difieren en un campo sensible, pide el valor propio del cliente y no enumeres candidatos.
+- **Verifica antes de actuar.** Si la respuesta coincide con un registro, el agente puede continuar. Si no coincide con ninguno, las coincidencias no eran del cliente, y el agente vuelve a preguntar o traspasa. La función `narrow` del modelo devuelve la lista filtrada, y el agente actúa solo cuando queda exactamente una.
+
+Las dos últimas líneas del Ejemplo 3 cubren los casos incómodos. Cuando las coincidencias comparten número de unidad, el agente pregunta por un campo que aún difiere (el edificio). Cuando ningún campo difiere, los registros no pueden distinguirse con nada de lo que tiene el modelo, y el agente pide algo ajeno a los campos listados, o traspasa el caso si eso también falla.
+
+Una observación más sobre los conteos. **Una coincidencia no es prueba de identidad.** Si la descripción del propio cliente discrepa del único registro (otro edificio, por ejemplo), el agente confirma un dato antes de actuar.
+
+## Qué lleva un traspaso {#handoff-package}
+
+El [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.qmd) es dueño del protocolo de traspaso y de su resumen completo. Esta sección es una **explicación original**, más allá de la redacción de la guía para este task statement, y se limita a lo que debe transmitir la *decisión* de escalar: la persona recibe un caso que lleva un tiempo en marcha, y una nota con unos pocos campos le ahorra empezar de nuevo.
+
+| Campo | Qué contiene | Para qué está |
+|---|---|---|
+| `why_escalated` | el disparador: petición, vacío, excepción o falta de avance | la persona sabe qué tipo de decisión se espera |
+| `request` | lo que pidió el cliente | la persona no necesita volver a preguntarlo |
+| `verified` | datos confirmados en los sistemas, con su fuente | la persona puede apoyarse en ellos sin repetir la consulta |
+| `already_tried` | qué hizo el agente y qué encontró | evita trabajo duplicado y preguntas repetidas |
+| `customer_expects` | lo que se le dijo al cliente o espera | la persona no contradice una promesa |
+
+El bloque de datos del caso del [TS 5.1](../ts-5-1-conversation-context/02-persistent-facts.qmd#case-facts) es la fuente natural de estos campos, y por eso aquella unidad va primero. Mantén la nota pequeña y sin secretos: pasa identificadores y datos que la persona necesita, no credenciales ni registros completos. Cómo se informa un fallo entre agentes es el tema del siguiente task statement y aquí no se trata.
+
+Cuando el cliente exigió una persona, la nota se arma con lo que **ya se sabe**, sin consultas nuevas, como en [la sección de la petición](01-when-to-hand-over.qmd#demand). El agente también le dice al cliente qué ocurre a continuación («I am passing you to a colleague now, with the details so far»), para que el traspaso no sea silencioso.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Dos coincidencias difieren en la inicial del segundo nombre y en el código postal. El cliente acaba de decir que no recuerda los datos de la cuenta. ¿Qué debe pedir el agente?
+Pedir el código postal, u otro campo que el cliente pueda dar sin buscar nada, y no la inicial del segundo nombre, que quizá no ofrezca y podría resultarle invasiva. Cualquiera de los dos campos separa las coincidencias; la elección depende de lo que este cliente puede dar con facilidad.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Una consulta devuelve exactamente un registro, pero el cliente dice que su dirección está en otra ciudad. ¿Puede continuar el agente?
+Todavía no. Una coincidencia no es confirmación, porque el único resultado puede pertenecer a otra persona con el mismo nombre. El agente pide al cliente que confirme un dato del registro, como la unidad o el edificio, sin leer en voz alta la dirección del registro, y continúa solo si coincide.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un agente de búsqueda de código encuentra 14 líneas con la palabra «timeout» ante una petición de subir el *timeout* de `fetch_invoice`. ¿Debe preguntar cuál?
+No. Solo uno de los resultados es la función que nombró el desarrollador; los demás son ruido de búsqueda. Hace falta una pregunta cuando más de un resultado podría ser el objetivo, como ocurre con dos funciones llamadas `fetch_invoice`. Preguntar ante cada resultado grande enseña a los usuarios a ignorar las preguntas del agente.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="ambiguity"}
+:::

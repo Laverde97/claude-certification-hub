@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 — TS 5.2
+
+- TS 5.2 (when to escalate or ask for clarification), EN/ES, with 12 original questions. Agent-reviewed only.
+
 ## 2026-12-06 — TS 5.1 (Domain 5 begins)
 
 - TS 5.1 (keeping key facts through long conversations), EN/ES, with 12 original questions, and the Domain 5 index. Agent-reviewed only.

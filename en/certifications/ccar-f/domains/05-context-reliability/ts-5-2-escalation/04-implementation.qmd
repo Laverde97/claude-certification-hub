@@ -1,0 +1,159 @@
+---
+title: "4 · Implementation in Python"
+subtitle: "TS 5.2 · A decision model, three failing proxies, a lookup with several matches, a handoff note, a prompt audit and a mock approval gate, all offline"
+description: "Python teaching model for escalation and clarification: criteria-based decisions against three proxies, an explicit request and a repeated preference, matches narrowed by a separating field, a policy table with gaps, a handoff note, a prompt audit and a mock of the SDK's approval gate, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `directory.py` (tenants, policy table, call counting), `cases.py` (labelled cases), `triage.py` (decisions and proxies), `matches.py` (heuristics and narrowing), `handoff.py` (note), `prompt.py` (criteria and audit), `gate.py` (mock approval gate) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts52_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_2.ex1_proxies
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an agent. A case is a dictionary of facts that a reading step is *assumed* to have taken from the message, so the model does not read language. The sentiment and confidence values, the cases and the expected actions are invented. The gate is a mock of the documented SDK behaviour, written from the documentation and **not run against the SDK**. The tests prove that the functions do what the pages say, not how any model decides or how often.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: directory.py (tenants, policy table, call counter)
+
+{{< include /_generated/code/ccar_f/ts_5_2/directory.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: cases.py (labelled cases)
+
+{{< include /_generated/code/ccar_f/ts_5_2/cases.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: matches.py (heuristics and narrowing)
+
+{{< include /_generated/code/ccar_f/ts_5_2/matches.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: handoff.py (note)
+
+{{< include /_generated/code/ccar_f/ts_5_2/handoff.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: prompt.py (criteria and audit)
+
+{{< include /_generated/code/ccar_f/ts_5_2/prompt.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: gate.py (mock approval gate)
+
+{{< include /_generated/code/ccar_f/ts_5_2/gate.md >}}
+:::
+
+## Example 1 — Criteria against three proxies {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_2/ex1_proxies.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex1_proxies.md >}}
+
+**What to notice:**
+
+- The `criteria` column matches every label, but the labels were written from the same criteria, so this is a consistency check and not evidence that the criteria are right.
+- Each proxy errs in both directions: needless handoffs (`escalate *` where `resolve` was expected) and missed ones.
+- c11 is the one case two proxies get right. It was built with both an angry tone and an uncovered request, so the match is a coincidence of the invented inputs.
+
+## Example 2 — A demand, a preference and a repeated offer {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_2/ex2_demand.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex2_demand.md >}}
+
+**What to notice:**
+
+- Part A counts backend calls, 3 against 0. The three are arbitrary lookups chosen for the demonstration.
+- Part B depends on the `offered_before` argument. In a real system it comes from the stored case facts.
+- Part D calls `decide` without it. The three identical lines are the symptom of a missing fact, not of a wrong rule.
+
+## Example 3 — Several matches {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_2/ex3_matches.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex3_matches.md >}}
+
+**What to notice:**
+
+- The "newest lease" heuristic picks the right record by luck. Swap the two tenants' leases and it picks the wrong one.
+- `discriminating_fields` lists fields that differ for every match. It does not rank them by how easy they are for a customer to give; that is a design rule on the page.
+- The line "When no field differs" is the case where the agent has nothing in the record to ask about.
+
+## Example 4 — A request the policy does not mention {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_2/ex4_policy.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex4_policy.md >}}
+
+**What to notice:**
+
+- `improvise` and `refuse` are both one-line functions. Their ease is part of why they happen.
+- The only difference between the full note and the bare one is which questions remain for the person.
+- The last line is the control case: a covered request with six steps still resolves.
+
+## Example 5 — A prompt and its audit {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_2/ex5_prompt.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex5_prompt.md >}}
+
+**What to notice:**
+
+- `audit` compares the set of demonstrated situations with `REQUIRED`. It says nothing about whether the model will follow an example.
+- The thin prompt's two examples are consistent with its rule; that is why the audit is needed.
+
+## Example 6 — A mock approval gate {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_2/ex6_gate.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex6_gate.md >}}
+
+**What to notice:**
+
+- The limits (1 to 4 questions, 2 to 4 options, a header of at most 12 characters) and the subagent restriction come from the documentation consulted on 2026-12-06. The mock does not call the SDK, so it cannot show how the SDK words a rejection.
+- A deny result carries a message. In the documented flow Claude reads that message, which is why it should say what to do next.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 1 the `criteria` column matches all eleven labels. Why is that not a result?
+The labels were written from the same criteria, so agreement shows the code is consistent with the page, nothing more. A real test uses labels made independently by reviewers, from real transcripts.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 2, where would `offered_before` come from in a real system?
+From a fact stored with the case and rebuilt into every request, such as `offered_resolution: true`, set by your code when the agent makes the offer. See [TS 5.1](../ts-5-1-conversation-context/02-persistent-facts.qmd#case-facts).
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="implementation"}
+:::

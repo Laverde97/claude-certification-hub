@@ -213,3 +213,7 @@ Quality-assured by independent agents; no human validation. Eligible by scenario
 ## TS 5.1 (q-0272 to q-0283), 2026-12-06
 
 Quality-assured by independent agents; no human validation. q-0281 is complementary and not simulator-eligible. Details: `_docs/reviews/ts-5.1.md`. Simulator scenario-coverage risk record unchanged.
+
+## TS 5.2 (q-0284 to q-0295), 2026-12-06
+
+Quality-assured by independent agents; no human validation. q-0293 is complementary and not simulator-eligible. Details: `_docs/reviews/ts-5.2.md`. Simulator scenario-coverage risk record unchanged.

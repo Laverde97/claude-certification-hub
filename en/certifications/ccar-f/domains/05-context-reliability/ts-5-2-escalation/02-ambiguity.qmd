@@ -1,0 +1,82 @@
+---
+title: "2 · Ambiguity"
+subtitle: "TS 5.2 · Lookups with several matches, what to ask for and what a handoff carries"
+description: "What to do when a tool returns more than one candidate: ask for the identifier that tells them apart instead of choosing by a heuristic, how to ask without over-asking or disclosing, and what a handoff to a person should carry."
+body-classes: cch-unit
+---
+
+## Several matches {#multiple-matches}
+
+A lookup by name, by surname or by a function name often returns more than one record. When more than one of them could be the one the customer means, the agent does not know **which record the request is about**, and every action it takes next is an action on a guess.
+
+The guide's answer is to ask the customer for something that separates the records, not to select one by a rule of thumb. The reason is the shape of the risk. A right guess saves one question. A wrong guess performs the action on someone else's record, may show that person's details to the wrong reader, and has to be found and undone later. The costs are lopsided, and a heuristic does nothing to change that: it only decides which wrong guess is likelier. Handing the case to a person is not the answer to ambiguity either, when the customer can clear it in one line.
+
+Example 3 follows a directory lookup of "A. Mendoza", which returns two tenants in different buildings. The person writing is the one in Mill Court, which the agent does not know.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex3_matches.md >}}
+
+### Anti-pattern: choosing by heuristic {#ap-heuristic}
+
+**The failure.** The "first match" heuristic books a boiler repair at Quay House, unit 4B, which belongs to a different household. The tenant who asked gets nothing, and a stranger gets a visit. The "newest lease" heuristic books the right unit in this run, and the output marks it as *right, by luck*.
+
+**The diagnosis.** Neither heuristic knows anything about who is writing. The second looks better only because its result happens to match the hidden truth in this one case; change the data and it fails the same way. A heuristic that is right some of the time is hard to catch precisely because it is right some of the time.
+
+**The correction.** The agent finds a field in which all the matches differ, asks one question about it, narrows the matches with the answer and acts only when one remains. In the output, "Which unit is yours?" returns "12A", one match remains, and the booking lands in the right place.
+
+A rule about *how many* matters: the question is needed when more than one candidate could be the target. A search that returns fourteen lines containing the word "timeout" does not need a question if only one of them is the function the developer named. Ambiguity is about the **target**, not about the size of the result.
+
+::: {.callout-note}
+## The same rule in a code-exploration agent
+
+An exploration agent built on the Agent SDK is asked to raise a timeout in `load_config`, and Grep finds a function with that name in `billing/settings.py` and in `reports/settings.py`. The structure is Example 3 with paths in place of tenants: two valid targets, no way to tell from the request which was meant. The agent asks, naming both paths. Heuristics such as "the more imported file" or "the more recently changed file" measure popularity and activity, not intent. In a read-only exploration, where a wrong guess costs one query and nothing is changed, some teams let an agent state its assumption and continue. That is a trade-off for exploration only; for any action that changes something, and for the exam, the answer is to ask.
+:::
+
+## What to ask for {#what-to-ask}
+
+The guide's wording asks for "additional identifiers". Which identifier, and how many, is a design decision with failure modes of its own.
+
+- **Ask for a field that separates the matches.** The `discriminating_fields` function returns the fields whose value differs for every match: unit, building and lease in the example. Asking for any one of them settles it. Asking for something the matches share (the town, when all three tenants live in one town) settles nothing and costs a turn.
+- **Prefer what the customer knows without looking it up.** A unit number is easier to give than a lease reference. A rule such as "ask for the first discriminating field the customer is likely to know" turns the list into a question.
+- **Do not over-ask.** The over-asking lines of the output show the harm: the customer must find three values (unit, building and lease) when the task uses one, and the other two are collected for nothing. Demanding all of them to be safe adds friction and, for personal data, collects more than the task requires.
+- **Do not disclose to ask.** The disclosing lines of the output show it: "Is it the one in Quay House, unit 4B or the one in Mill Court, unit 12A?" reads two tenants' buildings and units to whoever wrote in as "A. Mendoza", who may be neither. Ask an open question about a field ("which unit?") and compare the answer yourself. When the matches differ only in a sensitive field, ask for the customer's own value and do not list candidates.
+- **Verify before acting.** If the answer matches one record, the agent can proceed. If it matches none, the matches were not the customer's, and the agent asks again or hands over. The `narrow` function in the model returns the filtered list, and the agent acts only when exactly one remains.
+
+The last two lines of Example 3 cover the awkward cases. When the matches share a unit number, the agent asks about a field that still differs (building). When no field differs at all, the records cannot be told apart by anything the model holds, and the agent asks for something outside the listed fields, or hands the case over if that fails too.
+
+One more point on counts. **One match is not proof of identity.** If the customer's own description disagrees with the single record (a different building, say), the agent confirms a detail before acting.
+
+## What a handoff carries {#handoff-package}
+
+[TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/02-handoffs.qmd) owns the handoff protocol and its summary in full. This section is an **original explanation**, beyond the guide's wording for this task statement, and keeps to what the *decision* to escalate must pass on: the person receives a case that has been running for some time, and a note with a few fields saves them from beginning again.
+
+| Field | What it holds | Why it is there |
+|---|---|---|
+| `why_escalated` | the trigger: demand, gap, exception or no progress | the person knows what kind of decision is wanted |
+| `request` | what the customer asked for | the person does not need to ask again |
+| `verified` | facts confirmed from systems, with the source | the person can rely on them without repeating the lookup |
+| `already_tried` | what the agent did and what it found | avoids duplicate work and repeated questions |
+| `customer_expects` | what the customer has been told or hopes for | the person does not contradict a promise |
+
+The case-facts block of [TS 5.1](../ts-5-1-conversation-context/02-persistent-facts.qmd#case-facts) is the natural source for these fields, which is why that unit comes first. Keep the note small and free of secrets: pass identifiers and facts the person needs, not credentials or whole records. How a failure is reported between agents is the subject of the next task statement and is not covered here.
+
+When the customer demanded a person, the note is built from what is **already known**, with no new lookups, as in [the demand section](01-when-to-hand-over.qmd#demand). The agent also tells the customer what happens next ("I am passing you to a colleague now, with the details so far"), so that the handoff is not silent.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Two matches differ in middle initial and in postcode. The customer has just said they do not remember the account details. What should the agent ask?
+Ask for the postcode, or another field the customer can give without looking anything up, not the middle initial that they may not volunteer and could find intrusive. Either field separates the matches; the choice is about what this customer can easily provide.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A lookup returns exactly one record, but the customer says their address is in a different city. May the agent proceed?
+Not yet. One match is not confirmation, because the single result may belong to a different person with the same name. The agent asks the customer to confirm a detail from the record, such as the unit or building, without reading the record's address aloud, and proceeds only if it agrees.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A code-search agent finds 14 lines that contain the word "timeout" in a request to raise the timeout in `fetch_invoice`. Should it ask which one?
+No. Only one hit is the function the developer named; the others are search noise. A question is needed when more than one hit could be the target, as with two functions both called `fetch_invoice`. Asking about every large result teaches users to ignore the agent's questions.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="ambiguity"}
+:::

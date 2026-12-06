@@ -1,0 +1,122 @@
+---
+title: "3 · Criteria in the prompt, and the platform"
+subtitle: "TS 5.2 · Escalation criteria with examples, testing them, and the Agent SDK's approval and clarification channels"
+description: "How to write escalation criteria with worked examples into a system prompt, how to audit which situations the examples leave uncovered, when a rule belongs in code instead, and what the Agent SDK and the Messages API provide for approvals, clarifying questions and tool errors."
+body-classes: cch-unit
+---
+
+## Criteria with examples {#prompt-criteria}
+
+"Escalate difficult cases" is an instruction the model has to interpret, and every interpretation is plausible. It may take difficult to mean long, or loud, or unfamiliar. The fix for ambiguity in a prompt is the one [TS 4.1](../../04-prompt-engineering/ts-4-1-explicit-criteria/index.qmd) and [TS 4.2](../../04-prompt-engineering/ts-4-2-few-shot/index.qmd) develop: **state the criteria explicitly and show them in worked examples**. For escalation the examples matter more than usual, because the decision has three outcomes and the hard cases sit on the boundaries.
+
+A good escalation section has two parts:
+
+1. **Criteria** that name each trigger in terms the agent can check: an explicit request for a person; a policy that is silent or needs an exception; no progress after a stated number of failed attempts; and, for the opposite direction, when to resolve (a covered request however long, a frustrated customer with a fix in reach) and when to ask (several matches).
+2. **Examples** that show each outcome, including pairs that look alike and fall on opposite sides: a frustrated customer who is offered a fix next to one who demands a person; a long covered request next to a short uncovered one.
+
+Example 5 builds two versions of the section for the tenant helpdesk and audits them.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex5_prompt.md >}}
+
+### Anti-pattern: a thin prompt {#ap-thin}
+
+**The failure.** The first prompt has one rule ("complex or upset") and two examples. The audit reports seven situations with no example at all, and both examples it does have teach escalating where the criteria say to resolve: an angry request for a covered receipt, and a long covered request. A model that follows them will repeat Example 1's proxy errors from c01 and c03.
+
+**The diagnosis.** The prompt encodes the proxies, not the criteria. Its examples are consistent with its rule, which is exactly the problem: they show the wrong rule well.
+
+**The correction.** The second prompt has five rules and seven examples, one for each trigger and each "do not escalate" case, and the audit finds no gaps. The `audit` function only checks that each situation is *demonstrated*. It cannot tell whether the examples are good, and a listed example does not guarantee the model will follow it. That has to be tested on cases, as in [the proxy test](01-when-to-hand-over.qmd#test-proxy).
+
+### Choosing examples {#choosing-examples}
+
+- **One example per outcome and per trigger**, so that no situation is left to inference.
+- **Boundary pairs.** The pair that shows the difference between a demand and frustration teaches more than two clear-cut cases.
+- **A reason with each example.** "Escalate: policy is silent on tenants' own contractors" teaches the criterion, not just the label.
+- **Cases from your own logs.** Examples made up in the abstract miss the phrasing real customers use.
+- **Keep the set small enough to maintain.** Each example is a place where a policy change must be copied.
+
+### Prompt or code? {#prompt-or-code}
+
+Criteria in a prompt are guidance, and the model may apply them inconsistently. Some of them can be turned into checks that code makes for certain.
+
+| Kind of rule | Where it fits | Why |
+|---|---|---|
+| A number the application can compare (an amount above a limit) | code, in a gate or hook ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd), [TS 1.5](../../01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.qmd)) | a prompt cannot guarantee that it is followed |
+| A count of failures of one step | code | the loop knows the count; the model does not keep one reliably |
+| Whether the policy covers a request in the customer's own words | prompt criteria with examples | a judgement about language that a lookup cannot make |
+| Whether the customer clearly asked for a person | prompt criteria with examples | needs reading, though a keyword list can serve as a backstop |
+
+The costs are symmetrical: code is reliable and rigid, and a prompt is flexible and unreliable. Put in code what can be checked mechanically, and teach the rest.
+
+## What the platform provides {#platform}
+
+This section is *docs-backed* and **complementary** (consulted 2026-12-06; discrepancy X-25). The guide's scenario treats a handoff as a decision the agent makes and a tool of your own carries out. The documentation describes other channels for involving a person during a run.
+
+| Channel | What it does | Limits to know |
+|---|---|---|
+| `canUseTool` callback (Agent SDK) | fires when a tool call needs approval that nothing earlier in the permission flow has decided; your code returns allow or deny | runs after hooks, deny rules, ask rules, the permission mode and allow rules; a call approved earlier never reaches it; in `dontAsk` mode it is not called and the call is denied |
+| `AskUserQuestion` tool | Claude asks the user clarifying questions with multiple-choice options; the request reaches `canUseTool` and your answers go back as `answers` | 1 to 4 questions per call, 2 to 4 options each; a header of at most 12 characters; **not currently available in subagents**; you cannot add your own questions to this flow |
+| Deny with a message | a denial carries a message that Claude sees and may use to change course | the message is how the callback tells Claude why |
+| Pending without a limit | the callback can stay pending indefinitely | if a person may take longer than your process can run, a `PreToolUse` hook can return a `defer` decision so the process can exit and resume later |
+| `is_error` on a tool result | marks a failed tool call; Claude may call the tool again or tell the user | limit how many retries your loop allows; write messages that say what went wrong and what to try |
+
+Sources: [Handle approvals and user input](https://code.claude.com/docs/en/agent-sdk/user-input), [Configure permissions](https://code.claude.com/docs/en/agent-sdk/permissions), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls).
+
+Example 6 runs a **mock** of that gate, not the SDK. It checks the documented limits on a clarifying question and returns allow or deny results loosely modelled on the documented ones (the real allow result carries `updatedInput`, and in a subagent the tool is simply unavailable).
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex6_gate.md >}}
+
+Four things follow for design.
+
+- **Questions have a shape.** A question with five options is rejected in the mock, as the documented limit implies; shape what you ask for it to fit. This is the cost of structured questions: free text is possible only when your own interface offers it.
+- **A subagent cannot ask the user itself.** In a coordinator and subagent design (as in the research scenario) the subagent returns the ambiguity, with what distinguishes the candidates, to the coordinator, and the coordinator asks. That makes the ambiguity part of the subagent's result contract, which connects to [TS 5.1](../ts-5-1-conversation-context/03-aggregated-inputs.qmd#metadata).
+- **Check what reaches the callback.** An approval rule placed in `canUseTool` is silently skipped for calls an earlier step approved. To check those as well, use a hook.
+- **A callback is not a handoff.** It lets a person approve or answer inside a running session. Transferring a case to a person's queue, with a note, is something your application defines, and is the decision this unit has been about.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** the escalation criteria, the preference for asking over choosing, and the handling of explicit requests are what is tested. Treat the SDK channels above as background.
+
+**In the current documentation** (consulted 2026-12-06; discrepancy X-25), the SDK has first-class channels for approvals and clarifying questions, and they carry the limits in the table, including the one about subagents. Nothing in them contradicts the guide: they say how a person joins a run, not when to involve one.
+:::
+
+## Anti-patterns at a glance {#anti-patterns}
+
+Every item below is worked through, with output, on the page named in the last column.
+
+| Anti-pattern | Why it fails | Correction | Worked on |
+|---|---|---|---|
+| Escalate on tone | calm gaps are missed, upset covered cases are transferred | criteria from policy, explicit request, progress | [page 1](01-when-to-hand-over.qmd#proxies) |
+| Escalate on self-reported confidence | the number is the model's report, not a measure of coverage | criteria; test any proxy on labelled cases | [page 1](01-when-to-hand-over.qmd#proxies) |
+| Escalate on task length | covered long requests are transferred, short uncovered ones are not | coverage, not length | [page 1](01-when-to-hand-over.qmd#proxies) |
+| Investigate before honouring a request | the customer waits for what they declined | hand over with what is known | [page 1](01-when-to-hand-over.qmd#ap-investigate) |
+| Offer the fix over and over | the offer is not in the request | keep the offer in the case facts | [page 1](01-when-to-hand-over.qmd#ap-repeat) |
+| Improvise where the policy is silent | a commitment nobody with authority made | escalate and say why | [page 1](01-when-to-hand-over.qmd#ap-silence) |
+| Refuse because the policy is silent | invents a rule | escalate and say why | [page 1](01-when-to-hand-over.qmd#ap-silence) |
+| Hand over with a bare note | the person asks the customer everything again | pass reason, facts, attempts and expectation | [page 1](01-when-to-hand-over.qmd#ap-bare) |
+| Choose among matches by heuristic | the action lands on the wrong record | ask for the separating field | [page 2](02-ambiguity.qmd#ap-heuristic) |
+| Ask for every identifier | the customer must find values the task never uses | ask for the one that separates | [page 2](02-ambiguity.qmd#what-to-ask) |
+| Read the candidates back in order to ask | shows other people's details to whoever wrote in | open question about one field | [page 2](02-ambiguity.qmd#what-to-ask) |
+| Offer a menu ("fix or person?") | an extra turn, and an invitation to escalate that nobody made | offer the fix itself | [page 1](01-when-to-hand-over.qmd#frustration) |
+| Hedge ("probably fine") where the policy is silent | still sets an expectation staff must undo | escalate and say why | [page 1](01-when-to-hand-over.qmd#ap-silence) |
+| A prompt with one vague rule | the examples teach the proxy | criteria and boundary examples | this page |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team finds that the agent sometimes transfers a covered request and sometimes answers an uncovered one. They add a second model to review each decision. Is that the first thing to try?
+Probably not. A reviewer adds a call to every case and catches some errors, but the agent still lacks the criteria it is missing. Start by making the criteria and the boundary examples explicit and testing them on labelled cases. A second reviewer is worth considering afterwards, for the cases the criteria cannot settle.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A prompt says "escalate if a goodwill credit is above 400" and the model occasionally approves 430. Where should the rule live?
+In code. An amount is a number the application can compare, so a gate or hook can block the action and say why, and the model never has to apply the rule correctly. The prompt can keep a sentence that explains the limit so that the agent behaves sensibly when blocked. See [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. An approval rule is written only inside the `canUseTool` callback, yet a call it should have stopped went through. What is the likely cause, and what catches it?
+An earlier step in the permission flow (an allow rule or the permission mode) had already approved the call, so it never reached the callback. Check such calls with a hook, which is the first step in the flow and can deny a call outright.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="criteria"}
+:::

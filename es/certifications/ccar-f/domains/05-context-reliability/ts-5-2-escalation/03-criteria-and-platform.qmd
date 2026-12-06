@@ -1,0 +1,122 @@
+---
+title: "3 · Criterios en el prompt y la plataforma"
+subtitle: "TS 5.2 · Criterios de escalamiento con ejemplos, cómo probarlos y los canales de aprobación y aclaración del Agent SDK"
+description: "Cómo escribir en un system prompt criterios de escalamiento con ejemplos resueltos, cómo auditar qué situaciones dejan sin cubrir los ejemplos, cuándo una regla pertenece al código y qué ofrecen el Agent SDK y la Messages API para aprobaciones, preguntas aclaratorias y errores de herramientas."
+body-classes: cch-unit
+---
+
+## Criterios con ejemplos {#prompt-criteria}
+
+«Escala los casos difíciles» es una instrucción que el modelo debe interpretar, y toda interpretación es plausible. Puede entender difícil como largo, o ruidoso, o poco habitual. El remedio para la ambigüedad en un prompt es el que desarrollan el [TS 4.1](../../04-prompt-engineering/ts-4-1-explicit-criteria/index.qmd) y el [TS 4.2](../../04-prompt-engineering/ts-4-2-few-shot/index.qmd): **enunciar los criterios de forma explícita y mostrarlos en ejemplos resueltos**. En el escalamiento los ejemplos pesan más que de costumbre, porque la decisión tiene tres desenlaces y los casos difíciles están en las fronteras.
+
+Una buena sección de escalamiento tiene dos partes:
+
+1. **Criterios** que nombran cada disparador en términos que el agente puede comprobar: una petición explícita de una persona; una política que calla o exige una excepción; falta de avance tras un número declarado de intentos fallidos; y, en la dirección opuesta, cuándo resolver (una petición cubierta por larga que sea, un cliente frustrado con un arreglo al alcance) y cuándo preguntar (varias coincidencias).
+2. **Ejemplos** que muestran cada desenlace, incluidos pares que se parecen y caen en lados opuestos: un cliente frustrado al que se ofrece un arreglo junto a uno que exige una persona; una petición larga y cubierta junto a una corta y no cubierta.
+
+El Ejemplo 5 arma dos versiones de la sección para la mesa de ayuda de inquilinos y las audita.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex5_prompt.md >}}
+
+### Antipatrón: un prompt delgado {#ap-thin}
+
+**El fallo.** El primer prompt tiene una sola regla («complejo o molesto») y dos ejemplos. La auditoría informa siete situaciones sin ningún ejemplo, y los dos ejemplos que tiene enseñan a escalar donde los criterios dicen resolver: una petición airada de un recibo cubierto y una petición larga y cubierta. Un modelo que los siga repetirá los errores de indicadores del Ejemplo 1 en c01 y c03.
+
+**El diagnóstico.** El prompt codifica los indicadores, no los criterios. Sus ejemplos son coherentes con su regla, y ese es precisamente el problema: muestran bien la regla equivocada.
+
+**La corrección.** El segundo prompt tiene cinco reglas y siete ejemplos, uno por cada disparador y por cada caso de «no escalar», y la auditoría no encuentra vacíos. La función `audit` solo comprueba que cada situación esté *demostrada*. No puede decir si los ejemplos son buenos, y que un ejemplo esté en la lista no garantiza que el modelo lo siga. Eso hay que probarlo con casos, como en [la prueba de indicadores](01-when-to-hand-over.qmd#test-proxy).
+
+### Elegir los ejemplos {#choosing-examples}
+
+- **Un ejemplo por desenlace y por disparador**, para que ninguna situación quede a la inferencia.
+- **Pares de frontera.** El par que muestra la diferencia entre una petición y la frustración enseña más que dos casos obvios.
+- **Un motivo con cada ejemplo.** «Escalar: la política calla sobre los contratistas propios de los inquilinos» enseña el criterio, no solo la etiqueta.
+- **Casos de tus propios registros.** Los ejemplos inventados en abstracto pierden las frases que usan los clientes reales.
+- **Mantén el conjunto lo bastante pequeño como para mantenerlo.** Cada ejemplo es un sitio donde un cambio de política debe copiarse.
+
+### ¿Prompt o código? {#prompt-or-code}
+
+Los criterios en un prompt son una guía, y el modelo puede aplicarlos con inconsistencia. Algunos pueden convertirse en comprobaciones que el código hace con certeza.
+
+| Tipo de regla | Dónde encaja | Por qué |
+|---|---|---|
+| Un número que la aplicación puede comparar (un monto por encima de un límite) | código, en una compuerta o un *hook* ([TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd), [TS 1.5](../../01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.qmd)) | un prompt no puede garantizar que se cumpla |
+| Un conteo de fallos de un paso | código | el bucle conoce el conteo; el modelo no lo lleva de forma fiable |
+| Si la política cubre una petición dicha con las palabras del cliente | criterios en el prompt con ejemplos | es un juicio sobre lenguaje que una consulta no puede hacer |
+| Si el cliente pidió con claridad una persona | criterios en el prompt con ejemplos | requiere leer, aunque una lista de palabras clave puede servir de respaldo |
+
+Los costos son simétricos: el código es fiable y rígido, y un prompt es flexible y poco fiable. Pon en el código lo que se puede comprobar de forma mecánica y enseña el resto.
+
+## Qué ofrece la plataforma {#platform}
+
+Esta sección está *respaldada por la documentación* y es **complementaria** (consultada el 2026-12-06; discrepancia X-25). El escenario de la guía trata un traspaso como una decisión que toma el agente y que ejecuta una herramienta propia. La documentación describe otros canales para involucrar a una persona durante una ejecución.
+
+| Canal | Qué hace | Límites que conviene conocer |
+|---|---|---|
+| Función `canUseTool` (Agent SDK) | se activa cuando una llamada a una herramienta necesita una aprobación que nada anterior en el flujo de permisos ha decidido; tu código devuelve permitir o denegar | se ejecuta después de los *hooks*, las reglas de denegación, las reglas de consulta, el modo de permisos y las reglas de permiso; una llamada aprobada antes nunca la alcanza; en modo `dontAsk` no se llama y la llamada se deniega |
+| Herramienta `AskUserQuestion` | Claude hace al usuario preguntas aclaratorias con opciones múltiples; la solicitud llega a `canUseTool` y tus respuestas vuelven como `answers` | de 1 a 4 preguntas por llamada, de 2 a 4 opciones cada una; un encabezado de a lo sumo 12 caracteres; **por ahora no está disponible en subagentes**; no puedes agregar tus propias preguntas a este flujo |
+| Denegar con un mensaje | una denegación lleva un mensaje que Claude ve y puede usar para cambiar de rumbo | el mensaje es la forma en que la función le dice a Claude por qué |
+| Pendiente sin límite | la función puede quedar pendiente indefinidamente | si una persona puede tardar más de lo que tu proceso puede seguir en marcha, un *hook* `PreToolUse` puede devolver una decisión `defer` para que el proceso termine y se reanude después |
+| `is_error` en un resultado de herramienta | marca una llamada fallida; Claude puede llamar de nuevo a la herramienta o informar al usuario | limita cuántos reintentos permite tu bucle; escribe mensajes que digan qué falló y qué probar |
+
+Fuentes: [Handle approvals and user input](https://code.claude.com/docs/en/agent-sdk/user-input), [Configure permissions](https://code.claude.com/docs/en/agent-sdk/permissions), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls).
+
+El Ejemplo 6 ejecuta un **simulador** de esa compuerta, no el SDK. Comprueba los límites documentados de una pregunta aclaratoria y devuelve resultados de permitir o denegar modelados de forma aproximada sobre los documentados (el resultado real de permitir lleva `updatedInput`, y en un subagente la herramienta simplemente no está disponible).
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex6_gate.md >}}
+
+De ahí se desprenden cuatro cosas para el diseño.
+
+- **Las preguntas tienen una forma.** Una pregunta con cinco opciones se rechaza en el simulador, como implica el límite documentado; da forma a lo que preguntas para que quepa. Es el costo de las preguntas estructuradas: el texto libre es posible solo cuando tu propia interfaz lo ofrece.
+- **Un subagente no puede preguntar al usuario por sí mismo.** En un diseño con coordinador y subagentes (como en el escenario de investigación) el subagente devuelve la ambigüedad, con lo que distingue a los candidatos, al coordinador, y el coordinador pregunta. Eso hace que la ambigüedad forme parte del contrato de resultados del subagente, lo cual conecta con el [TS 5.1](../ts-5-1-conversation-context/03-aggregated-inputs.qmd#metadata).
+- **Comprueba qué llega a la función.** Una regla de aprobación puesta en `canUseTool` se omite en silencio para las llamadas que un paso anterior aprobó. Para comprobar también esas, usa un *hook*.
+- **Una función de aprobación no es un traspaso.** Permite que una persona apruebe o responda dentro de una sesión en marcha. Pasar un caso a la cola de una persona, con una nota, es algo que define tu aplicación, y es la decisión de la que ha tratado esta unidad.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** lo que se evalúa son los criterios de escalamiento, la preferencia por preguntar antes que elegir y el trato de las peticiones explícitas. Trata los canales del SDK de arriba como contexto.
+
+**En la documentación actual** (consultada el 2026-12-06; discrepancia X-25), el SDK tiene canales de primera clase para aprobaciones y preguntas aclaratorias, y llevan los límites de la tabla, incluido el de los subagentes. Nada en ellos contradice a la guía: dicen cómo se une una persona a una ejecución, no cuándo involucrarla.
+:::
+
+## Antipatrones de un vistazo {#anti-patterns}
+
+Cada elemento de abajo se trabaja, con su salida, en la página que indica la última columna.
+
+| Antipatrón | Por qué falla | Corrección | Trabajado en |
+|---|---|---|---|
+| Escalar por el tono | se omiten vacíos tranquilos y se traspasan casos cubiertos pero molestos | criterios a partir de la política, la petición explícita y el avance | [página 1](01-when-to-hand-over.qmd#proxies) |
+| Escalar por la confianza autodeclarada | el número es un informe del modelo, no una medida de cobertura | criterios; probar cualquier indicador con casos etiquetados | [página 1](01-when-to-hand-over.qmd#proxies) |
+| Escalar por la longitud de la tarea | se traspasan peticiones largas y cubiertas, y no las cortas y no cubiertas | cobertura, no longitud | [página 1](01-when-to-hand-over.qmd#proxies) |
+| Investigar antes de atender una petición | el cliente espera lo que rechazó | traspasar con lo que se sabe | [página 1](01-when-to-hand-over.qmd#ap-investigate) |
+| Ofrecer el arreglo una y otra vez | la oferta no está en la petición | guardar la oferta en los datos del caso | [página 1](01-when-to-hand-over.qmd#ap-repeat) |
+| Improvisar donde la política calla | un compromiso que nadie con autoridad asumió | escalar y decir por qué | [página 1](01-when-to-hand-over.qmd#ap-silence) |
+| Negarse porque la política calla | inventa una regla | escalar y decir por qué | [página 1](01-when-to-hand-over.qmd#ap-silence) |
+| Traspasar con una nota vacía | la persona vuelve a preguntarle todo al cliente | pasar motivo, datos, intentos y expectativa | [página 1](01-when-to-hand-over.qmd#ap-bare) |
+| Elegir entre coincidencias con una heurística | la acción cae sobre el registro equivocado | pedir el campo que separa | [página 2](02-ambiguity.qmd#ap-heuristic) |
+| Pedir todos los identificadores | el cliente debe buscar valores que la tarea no usa | pedir el que separa | [página 2](02-ambiguity.qmd#what-to-ask) |
+| Leer los candidatos para poder preguntar | muestra datos ajenos a quien haya escrito | pregunta abierta sobre un campo | [página 2](02-ambiguity.qmd#what-to-ask) |
+| Ofrecer un menú («¿arreglo o persona?») | un turno extra y una invitación a escalar que nadie hizo | ofrecer el arreglo mismo | [página 1](01-when-to-hand-over.qmd#frustration) |
+| Dar una respuesta con reservas («probablemente bien») donde la política calla | igual crea una expectativa que el personal debe deshacer | escalar y decir por qué | [página 1](01-when-to-hand-over.qmd#ap-silence) |
+| Un prompt con una regla vaga | los ejemplos enseñan el indicador | criterios y ejemplos de frontera | esta página |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un equipo descubre que el agente a veces traspasa una petición cubierta y a veces responde una no cubierta. Agrega un segundo modelo que revise cada decisión. ¿Es lo primero que conviene probar?
+Probablemente no. Un revisor agrega una llamada a cada caso y detecta algunos errores, pero el agente sigue sin los criterios que le faltan. Empieza por hacer explícitos los criterios y los ejemplos de frontera, y pruébalos con casos etiquetados. Un segundo revisor merece considerarse después, para los casos que los criterios no pueden resolver.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un prompt dice «escala si un crédito de cortesía supera 400» y el modelo a veces aprueba 430. ¿Dónde debe vivir la regla?
+En el código. Un monto es un número que la aplicación puede comparar, así que una compuerta o un *hook* puede bloquear la acción y decir por qué, y el modelo nunca tiene que aplicar bien la regla. El prompt puede conservar una frase que explique el límite para que el agente se comporte con sensatez cuando lo bloqueen. Ver [TS 1.4](../../01-agentic-architecture/ts-1-4-enforcement-handoffs/01-enforcement.qmd).
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Una regla de aprobación está escrita solo dentro de la función `canUseTool`, pero pasó una llamada que debía detener. ¿Cuál es la causa probable y qué la detecta?
+Un paso anterior del flujo de permisos (una regla de permiso o el modo de permisos) ya había aprobado la llamada, así que nunca llegó a la función. Esas llamadas se comprueban con un *hook*, que es el primer paso del flujo y puede denegar una llamada de plano.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="criteria"}
+:::

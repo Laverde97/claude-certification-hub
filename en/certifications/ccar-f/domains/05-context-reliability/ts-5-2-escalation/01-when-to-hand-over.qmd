@@ -1,0 +1,145 @@
+---
+title: "1 · When to hand over"
+subtitle: "TS 5.2 · Triggers, a demand versus frustration, gaps in the rules and the proxies that mislead"
+description: "The situations that justify handing a case to a person, how an explicit request differs from plain frustration, what to do when the written policy is silent or needs an exception, and why sentiment, self-reported confidence and task length are poor triggers, each shown failing and corrected."
+body-classes: cch-unit
+---
+
+## The legitimate triggers {#triggers}
+
+A handoff is justified by something the agent **cannot settle by trying harder**. Three situations qualify.
+
+| Trigger | The evidence a system can check | Why the agent cannot settle it alone |
+|---|---|---|
+| The customer clearly asks for a person | the wording of the message | the choice is theirs, not the agent's |
+| The written policy is silent, ambiguous or needs an exception | the policy lookup returns no clause, or a clause that says a person must approve | only someone with authority can decide what the policy does not |
+| The agent cannot make progress | the same step failed twice for the same reason and no other route to the goal remains | more attempts repeat the same failure |
+
+Everything else that feels like a reason is not one on its own. A request that takes six steps is long, not out of policy. A tenant who writes in capitals is upset, not outside the rules. A request the agent has rarely seen is unfamiliar, not unauthorised. Each of these may still need care (an apology, a slower pace, a double check), and none of them needs a person who has authority the agent lacks.
+
+The test to apply is the one a supervisor would apply: **what would a person be able to do here that the agent cannot?** If the answer is "grant an exception", "decide what the policy leaves open" or "do what the customer asked for", hand over. If the answer is "the same thing, only slower", resolve.
+
+Example 1 uses a small invented helpdesk for a residential property manager. Its backend holds a tenant directory and a policy table in which each kind of request is *covered* (the agent may act), *needs an exception* (a rule only a person may waive) or *silent* (the policy never mentions it). The `decide` function applies the triggers in a fixed order and returns resolve, ask or escalate with a reason. The eleven cases and the action each one calls for are our own labels.
+
+{{< include /_generated/code/ccar_f/ts_5_2/triage.md >}}
+
+### A stalled case {#no-progress}
+
+An agent can be stuck without any rule being missing: a booking tool times out, and the agent tries again, and again. Tool failures return to the model as results marked as errors, and the documentation says Claude may then call the tool again, so a loop has to **limit how many retries it allows** ([handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consulted 2026-12-06). The limit is the system's, not the model's: count the failures of one step in your own code.
+
+Two details make the rule usable. First, count failures **of the same step for the same reason**; a typing mistake in an identifier fails once and is fixed by asking the customer, which is progress. Second, check whether another route exists before handing over: a different tool, a different field, a question to the customer. In the model, `MAX_FAILED_ATTEMPTS` is 2 and case c08 (three timeouts on a receipt lookup) is handed over. The same logic holds where no person is in the conversation: an extraction pipeline that gets the same validation error after each re-attempt, with nothing new to change, routes the document to a review queue (see Intermediate 3). The number is a teaching choice; a team sets its own from the cost of a failed attempt.
+
+Several tempting signals are not evidence of missing progress. **Elapsed time** also covers slow cases that are moving, and a **count of tool calls** also covers long covered requests that are advancing step by step. An agent's own estimate that it will succeed is the self-reported confidence of the [last section](#proxies) again, and it can stay high through repeated failure.
+
+## A demand versus frustration {#demand}
+
+Two customers can both be unhappy. One writes "Stop. Get me a person." The other writes "This is the second time this has broken, unbelievable." They need different handling, and the difference is whether a person was **asked for**.
+
+An explicit request is honoured at once. The agent does not look the account up first, does not ask why, and does not offer the fix it could have given. What it does is pass on what it already knows, so that the person does not start from nothing ([page 2](02-ambiguity.qmd#handoff-package)).
+
+### Anti-pattern: investigating before honouring the request {#ap-investigate}
+
+The tempting reasoning is that a fuller picture will help the person. Part A of Example 2 runs both orders for the same message.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex2_demand.md >}}
+
+**The failure.** "Investigate first" makes three backend calls before the transfer; the customer waits through all of them for something they declined to wait for. **The diagnosis.** The agent put its own judgement of what is useful ahead of the customer's stated choice, and the extra calls bought nothing the person could not read on arrival. **The correction.** Hand over with zero new calls, as in the second line of Part A. The cost of the correction is real: the agent gives up the chance to fix the problem faster than a queue would. That trade is accepted because the customer decided, and the lost time is theirs to spend.
+
+Where the line between a demand and a mild preference sits is a **policy decision**, not a fact of language. "Get me a person" is a demand. "Could I perhaps talk to someone?" may be either. The guide's rule is about explicit requests; your prompt's examples (page 3) are where your team says what it counts as explicit.
+
+## Frustration with a fix in reach {#frustration}
+
+When the customer is upset but has not asked for anyone, and the fix is within the agent's tools and authority, the agent should acknowledge the frustration and offer the fix. The offer should be the fix itself, not a menu ("the fix or a person?") that hands a decision to someone who did not ask for one; Part E of the same output shows what the menu costs: an extra turn for a customer who wanted the fix, and an invitation to ask for a person to one who only vented. It is the escalation path's first step, not a way to avoid it: if the customer repeats that they want a person, the agent hands over.
+
+Part B of Example 2 shows the sequence. In turn 1 the agent says it is sorry and offers to fix the problem. In turn 2 the customer repeats the preference and the decision is *escalate*. Part C shows the boundary: if the request is outside what the agent can settle (here, a request the policy is silent on), offering a fix would be empty, so the agent hands over in turn 1.
+
+### Anti-pattern: offering again and again {#ap-repeat}
+
+Part D of the same output removes the one thing that makes B work: the agent does not know it has already made the offer. Each turn it decides afresh, and the customer who asked three times gets three identical offers.
+
+**The failure** is visible in the three identical lines. **The diagnosis** is not the rule, which is correct, but the request: a rule that says "if the customer repeats" needs the request to contain the earlier turn, or at least a fact such as `offered_resolution: true`. This is [TS 5.1](../ts-5-1-conversation-context/01-what-gets-lost.qmd#history) applied: the request is the memory. **The correction** is to keep the offer in the case facts, outside any summary, so that it reaches every later request, as turn 2 of Part B does. Making the rule "transfer on the first mention of a person" would also stop the loop, but it deletes the offer-first behaviour the policy wanted.
+
+## When the rules are silent {#policy-gap}
+
+The second trigger needs the most care, because the agent is usually fluent enough to sound as if it knows. The written policy can relate to a request in three ways:
+
+- **Covered.** A clause says what the agent may do. Resolve, however many steps it takes.
+- **Needs an exception.** A clause sets a rule that only a person may bend (for example, moving a due date). Hand over.
+- **Silent or ambiguous.** No clause addresses the request, or two clauses point in different directions. Hand over.
+
+Example 4 follows the third case. A tenant wants to hire an electrician of their own for a socket fault. The invented policy talks only about the manager's own contractors.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex4_policy.md >}}
+
+### Anti-patterns: improvising and refusing {#ap-silence}
+
+Two opposite mistakes treat silence as if it were an answer.
+
+- **Improvising.** The agent reasons that nothing forbids the work and says yes, or softens it to "probably fine" and notes the case so that staff can reverse it later; a hedged answer still sets an expectation. The output shows both versions (the plain one and the hedged one): "Yes, you may arrange own contractor work yourself; I have noted it as approved." Confidence 0.92 and a calm tone did not make that a decision the agent was entitled to take, and the tenant now holds a commitment nobody with authority made.
+- **Refusing.** The agent reasons that the policy lists only permitted things and says no. Silence is not prohibition either; the refusal invents a rule.
+
+**The diagnosis for both** is the same: the agent decided a question that belonged to someone else. **The correction** is to escalate and to say why, as the `why_escalated` field does.
+
+### Anti-pattern: a bare handoff {#ap-bare}
+
+Escalating is not the end of the agent's job. The lower half of the output compares two notes for the same case. The bare note carries only the request, and the person must still find out why the case came, what is verified, what was already tried and what the customer expects: four questions, which the customer will hear again. The full note carries all four, and nothing is left to ask. The note is cheap to build because the agent already holds these facts (this is the case-facts block of [TS 5.1](../ts-5-1-conversation-context/02-persistent-facts.qmd#case-facts) doing a second job). The fields in the note are our design; the guide does not list them.
+
+### Not every long request is a gap {#not-a-gap}
+
+The last lines of Example 4 show a parking swap with six steps still resolving. The reverse mistake, escalating because a covered request is complicated, spends a person's time on work the agent can finish. Length and policy coverage are different axes.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** hand over on an explicit request for a person, on a policy gap or exception, and when no meaningful progress is possible. Do not hand over on tone or on the model's own stated certainty.
+
+**In the current documentation** (consulted 2026-12-06; discrepancy X-25) there is no separate "escalation" feature. A handoff is something your application defines (for example, a tool of your own that creates a ticket for a person), and the SDK offers other channels for involving a person during a run: an approval callback and a clarifying-question tool ([page 3](03-criteria-and-platform.qmd#platform)). They are compatible with the guide's criteria and answer a different question, namely how a person joins a running session.
+:::
+
+## Why the proxies fail {#proxies}
+
+Three signals are easy to compute and tempting to use as the trigger.
+
+- **Sentiment.** "If the message is angry, escalate."
+- **Self-reported confidence.** "If the agent says it is under 70 % sure, escalate."
+- **Complexity.** "If the task needs four or more steps, escalate."
+
+Example 1 runs the criteria and all three against the same eleven cases. The sentiment and confidence values and the labels are **invented inputs**; the output shows how to test a proxy, not how any model behaves.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex1_proxies.md >}}
+
+Read it column by column.
+
+**Sentiment** escalates the upset tenant with a covered receipt request (c01) and the one who is merely frustrated (c09), and lets calm cases through that the policy does not cover (c04, c05) and the one who asked for a person calmly (c06). Tone describes the exchange; it does not describe whether the rules allow the action. It also gets c11 right, but only because that case happens to be angry as well as uncovered.
+
+**Self-reported confidence** escalates a simple repair because the number was low (c02) and answers the uncovered requests because the number was high (c04, c05). A model can sound sure about a request nobody wrote a rule for, and unsure about a routine one. The number is the model's own report; it is not a measurement of coverage, and the guide treats it as unreliable.
+
+**Complexity** escalates a covered, six-step parking swap (c03, c10) and lets through every case that is short and out of policy (c04 to c08, and c11).
+
+None of the three looks at the policy, the explicit request or the failure count, which are the facts that decide. Where a proxy is right (c11 for sentiment and confidence), it is right by coincidence of its inputs.
+
+### How to test any proxy {#test-proxy}
+
+Do what the example does: write down, for a set of cases, the action a careful reviewer would take, run the candidate rule, and count **both** kinds of error (needless handoffs and missed ones). Include the awkward cases: calm requests outside the rules, angry ones inside them, a long covered one. A rule that only catches the angry transcripts has not shown that it catches the right ones. This is a way of testing a rule; the cases here are too few and too tidy to say how any real signal performs.
+
+A proxy can still be **useful for something else**: tone can set how an apology is phrased, or help a team prioritise a queue of cases that have already been handed over. The mistake is to let it decide whether the policy allows the agent to act.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A dashboard shows that angry customers are being resolved by the agent. A manager asks to transfer all of them. Is that the right fix?
+Not by itself. If the problems are covered, resolving them is the intended behaviour, and the agent should acknowledge the frustration. Look at the cases where the customer **asked** for a person, where the policy is silent, or where the agent was stuck: those are the ones that must reach someone. A report that flags angry cases for later review is reasonable; making tone the transfer rule sends covered work to people and still misses calm gaps.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A new rule says "hand over after two failed tool calls". An agent fails twice because the customer mistyped a reference number. Should it hand over?
+No. The two failures have the same cause, but another route exists: tell the customer the reference was not found and ask them to check it. That is progress. The rule is about the same step failing for the same reason **and** no other route remaining, so a rule that counts failures without asking what to try next turns small input mistakes into transfers.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A customer writes: "I would like to speak to someone, but first, what is my current balance?" The balance is already in the case facts. What now?
+The customer made a request for a person, and also asked a question the agent can answer from facts it already holds. Answer the balance without a new lookup, then hand over, and do not use the answer as a reason to keep the conversation going. If the balance were not already known, the agent should not run a lookup first: it passes the question to the person in the handoff note.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="triggers"}
+:::

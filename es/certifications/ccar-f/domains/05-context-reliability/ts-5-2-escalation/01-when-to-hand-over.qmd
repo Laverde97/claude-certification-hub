@@ -1,0 +1,145 @@
+---
+title: "1 · Cuándo traspasar"
+subtitle: "TS 5.2 · Disparadores, una petición frente a la frustración, vacíos en las reglas y los indicadores que engañan"
+description: "Las situaciones que justifican pasar un caso a una persona, en qué se distingue una petición explícita de la simple frustración, qué hacer cuando la política escrita calla o exige una excepción, y por qué el sentimiento, la confianza autodeclarada y la longitud de la tarea son malos disparadores, cada uno mostrado fallando y corregido."
+body-classes: cch-unit
+---
+
+## Los disparadores legítimos {#triggers}
+
+Un traspaso se justifica por algo que el agente **no puede resolver esforzándose más**. Tres situaciones cumplen ese requisito.
+
+| Disparador | La evidencia que un sistema puede comprobar | Por qué el agente no puede resolverlo solo |
+|---|---|---|
+| El cliente pide con claridad una persona | la redacción del mensaje | la elección es suya, no del agente |
+| La política escrita calla, es ambigua o exige una excepción | la consulta de la política no devuelve ninguna cláusula, o devuelve una que dice que debe aprobar una persona | solo quien tiene autoridad puede decidir lo que la política no decide |
+| El agente no puede avanzar | el mismo paso falló dos veces por el mismo motivo y no queda otra ruta al objetivo | más intentos repiten el mismo fallo |
+
+Todo lo demás que parece un motivo no lo es por sí solo. Una petición de seis pasos es larga, no está fuera de la política. Un inquilino que escribe en mayúsculas está molesto, no fuera de las reglas. Una petición que el agente ha visto pocas veces es poco habitual, no está sin autorizar. Cada una de ellas puede exigir cuidado (una disculpa, un ritmo más lento, una doble comprobación), y ninguna necesita a una persona con una autoridad que el agente no tiene.
+
+La prueba que conviene aplicar es la de un supervisor: **¿qué podría hacer aquí una persona que el agente no pueda?** Si la respuesta es «conceder una excepción», «decidir lo que la política deja abierto» o «hacer lo que el cliente pidió», se traspasa. Si la respuesta es «lo mismo, solo que más despacio», se resuelve.
+
+El Ejemplo 1 usa una pequeña mesa de ayuda inventada de un administrador de viviendas. Su sistema guarda un directorio de inquilinos y una tabla de política en la que cada tipo de petición está *cubierto* (el agente puede actuar), *exige una excepción* (una regla que solo una persona puede dispensar) o *calla* (la política nunca lo menciona). La función `decide` aplica los disparadores en un orden fijo y devuelve resolver, preguntar o escalar con un motivo. Los once casos y la acción que pide cada uno son etiquetas nuestras.
+
+{{< include /_generated/code/ccar_f/ts_5_2/triage.md >}}
+
+### Un caso atascado {#no-progress}
+
+Un agente puede estar atascado sin que falte ninguna regla: una herramienta de reservas agota el tiempo y el agente lo intenta de nuevo, y de nuevo. Los fallos de herramientas vuelven al modelo como resultados marcados como errores, y la documentación dice que Claude puede entonces volver a llamar a la herramienta, así que un bucle debe **limitar cuántos reintentos permite** ([manejar llamadas a herramientas](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consultado el 2026-12-06). El límite es del sistema, no del modelo: cuenta en tu propio código los fallos de un paso.
+
+Dos detalles hacen utilizable la regla. Primero, cuenta los fallos **del mismo paso por el mismo motivo**; un error al escribir un identificador falla una vez y se corrige preguntando al cliente, lo cual es avanzar. Segundo, comprueba si existe otra ruta antes de traspasar: otra herramienta, otro campo, una pregunta al cliente. En el modelo, `MAX_FAILED_ATTEMPTS` vale 2 y el caso c08 (tres tiempos agotados al consultar un recibo) se traspasa. La misma lógica vale cuando no hay una persona en la conversación: un *pipeline* de extracción que recibe el mismo error de validación tras cada reintento, sin nada nuevo que cambiar, enruta el documento a una cola de revisión (ver Intermedio 3). El número es una decisión didáctica; cada equipo fija el suyo según el costo de un intento fallido.
+
+Varias señales tentadoras no son evidencia de falta de avance. El **tiempo transcurrido** también abarca casos lentos que sí avanzan, y el **número de llamadas a herramientas** también abarca peticiones largas y cubiertas que progresan paso a paso. La estimación del propio agente de que tendrá éxito es de nuevo la confianza autodeclarada de la [última sección](#proxies), y puede seguir alta pese a fallos repetidos.
+
+## Una petición frente a la frustración {#demand}
+
+Dos clientes pueden estar igual de molestos. Uno escribe «Para. Pásame con una persona.» El otro escribe «Es la segunda vez que esto se rompe, increíble.» Necesitan un trato distinto, y la diferencia es si se **pidió** a una persona.
+
+Una petición explícita se atiende de inmediato. El agente no consulta antes la cuenta, no pregunta por qué y no ofrece el arreglo que habría podido dar. Lo que hace es entregar lo que ya sabe, para que la persona no empiece de cero ([página 2](02-ambiguity.qmd#handoff-package)).
+
+### Antipatrón: investigar antes de atender la petición {#ap-investigate}
+
+El razonamiento tentador es que un panorama más completo ayudará a la persona. La parte A del Ejemplo 2 ejecuta ambos órdenes para el mismo mensaje.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex2_demand.md >}}
+
+**El fallo.** «Investigar primero» hace tres llamadas al sistema antes del traspaso; el cliente espera durante todas ellas algo que se negó a esperar. **El diagnóstico.** El agente puso su propio juicio sobre lo que es útil por encima de la elección declarada del cliente, y las llamadas adicionales no aportaron nada que la persona no pudiera leer al llegar. **La corrección.** Traspasar con cero llamadas nuevas, como en la segunda línea de la parte A. El costo de la corrección es real: el agente renuncia a la posibilidad de arreglar el problema más rápido que una cola. Se acepta ese intercambio porque el cliente decidió, y el tiempo perdido es suyo para gastarlo.
+
+Dónde está la frontera entre una petición y una preferencia leve es una **decisión de política**, no un hecho del lenguaje. «Pásame con una persona» es una petición. «¿Podría hablar con alguien?» puede ser cualquiera de las dos. La regla de la guía trata de las peticiones explícitas; los ejemplos de tu prompt (página 3) son el lugar donde tu equipo dice qué considera explícito.
+
+## Frustración con un arreglo al alcance {#frustration}
+
+Cuando el cliente está molesto pero no ha pedido a nadie, y el arreglo está dentro de las herramientas y la autoridad del agente, este debe reconocer la frustración y ofrecer el arreglo. La oferta debe ser el arreglo mismo, no un menú («¿el arreglo o una persona?») que entregue una decisión a quien no pidió tomarla; la parte E de la misma salida muestra lo que cuesta el menú: un turno extra para un cliente que quería el arreglo y una invitación a pedir una persona para uno que solo se desahogaba. Es el primer paso de la ruta de escalamiento, no una forma de evitarla: si el cliente repite que quiere a una persona, el agente traspasa.
+
+La parte B del Ejemplo 2 muestra la secuencia. En el turno 1 el agente lamenta lo ocurrido y ofrece arreglar el problema. En el turno 2 el cliente repite la preferencia y la decisión es *escalar*. La parte C muestra el límite: si la petición queda fuera de lo que el agente puede resolver (aquí, una petición sobre la que la política calla), ofrecer un arreglo sería vacío, así que el agente traspasa en el turno 1.
+
+### Antipatrón: ofrecer una y otra vez {#ap-repeat}
+
+La parte D de la misma salida quita lo único que hace funcionar a B: el agente no sabe que ya hizo la oferta. En cada turno decide de nuevo, y el cliente que pidió tres veces recibe tres ofertas idénticas.
+
+**El fallo** se ve en las tres líneas idénticas. **El diagnóstico** no es la regla, que es correcta, sino la petición: una regla que dice «si el cliente repite» necesita que la petición contenga el turno anterior, o al menos un dato como `offered_resolution: true`. Es el [TS 5.1](../ts-5-1-conversation-context/01-what-gets-lost.qmd#history) aplicado: la petición es la memoria. **La corrección** es guardar la oferta en los datos del caso, fuera de cualquier resumen, para que llegue a cada petición posterior, como ocurre en el turno 2 de la parte B. Hacer que la regla sea «traspasa a la primera mención de una persona» también detendría el bucle, pero elimina el comportamiento de ofrecer primero que la política quería.
+
+## Cuando las reglas callan {#policy-gap}
+
+El segundo disparador exige más cuidado, porque el agente suele ser lo bastante fluido como para sonar como si supiera. La política escrita puede relacionarse con una petición de tres maneras:
+
+- **Cubierta.** Una cláusula dice qué puede hacer el agente. Se resuelve, por muchos pasos que lleve.
+- **Exige una excepción.** Una cláusula fija una regla que solo una persona puede flexibilizar (por ejemplo, mover una fecha de vencimiento). Se traspasa.
+- **Calla o es ambigua.** Ninguna cláusula trata la petición, o dos cláusulas apuntan en direcciones distintas. Se traspasa.
+
+El Ejemplo 4 sigue el tercer caso. Un inquilino quiere contratar a un electricista propio para un fallo en un enchufe. La política inventada habla solo de los contratistas del propio administrador.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex4_policy.md >}}
+
+### Antipatrones: improvisar y negarse {#ap-silence}
+
+Dos errores opuestos tratan el silencio como si fuera una respuesta.
+
+- **Improvisar.** El agente razona que nada lo prohíbe y dice que sí, o lo suaviza con «probablemente no hay problema» y anota el caso para que el personal pueda revertirlo después; una respuesta con reservas igual crea una expectativa. La salida muestra ambas versiones (la simple y la que tiene reservas): «Yes, you may arrange own contractor work yourself; I have noted it as approved.» (en español, «Sí, puedes gestionar tú mismo el trabajo de un contratista propio; lo anoté como aprobado»). Una confianza de 0.92 y un tono tranquilo no convirtieron eso en una decisión que el agente pudiera tomar, y el inquilino ahora tiene un compromiso que nadie con autoridad asumió.
+- **Negarse.** El agente razona que la política enumera solo lo permitido y dice que no. El silencio tampoco es prohibición; la negativa inventa una regla.
+
+**El diagnóstico de ambos** es el mismo: el agente decidió una pregunta que correspondía a otra persona. **La corrección** es escalar y decir por qué, como hace el campo `why_escalated`.
+
+### Antipatrón: un traspaso sin contexto {#ap-bare}
+
+Escalar no es el final del trabajo del agente. La mitad inferior de la salida compara dos notas para el mismo caso. La nota vacía lleva solo la petición, y la persona aún debe averiguar por qué llegó el caso, qué está verificado, qué se intentó ya y qué espera el cliente: cuatro preguntas que el cliente oirá de nuevo. La nota completa lleva las cuatro y no queda nada por preguntar. La nota es barata de construir porque el agente ya tiene esos datos (es el bloque de datos del caso del [TS 5.1](../ts-5-1-conversation-context/02-persistent-facts.qmd#case-facts) cumpliendo un segundo oficio). Los campos de la nota son diseño nuestro; la guía no los enumera.
+
+### No toda petición larga es un vacío {#not-a-gap}
+
+Las últimas líneas del Ejemplo 4 muestran un cambio de plaza de parqueadero de seis pasos que sigue resolviéndose. El error contrario, escalar porque una petición cubierta es complicada, gasta el tiempo de una persona en trabajo que el agente puede terminar. La longitud y la cobertura de la política son ejes distintos.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación actual
+
+**Para el examen:** se traspasa ante una petición explícita de una persona, ante un vacío o una excepción de la política, y cuando no es posible avanzar de forma significativa. No se traspasa por el tono ni por la certeza que declara el propio modelo.
+
+**En la documentación actual** (consultada el 2026-12-06; discrepancia X-25) no existe una función separada de «escalamiento». Un traspaso lo define tu aplicación (por ejemplo, una herramienta propia que crea un tiquete para una persona), y el SDK ofrece otros canales para involucrar a una persona durante una ejecución: una función de aprobación y una herramienta de preguntas aclaratorias ([página 3](03-criteria-and-platform.qmd#platform)). Son compatibles con los criterios de la guía y responden otra pregunta, a saber, cómo se une una persona a una sesión en marcha.
+:::
+
+## Por qué fallan los indicadores {#proxies}
+
+Tres señales son fáciles de calcular y tentadoras como disparador.
+
+- **Sentimiento.** «Si el mensaje es airado, escala.»
+- **Confianza autodeclarada.** «Si el agente dice que está menos de 70 % seguro, escala.»
+- **Complejidad.** «Si la tarea necesita cuatro pasos o más, escala.»
+
+El Ejemplo 1 ejecuta los criterios y los tres indicadores sobre los mismos once casos. Los valores de sentimiento y confianza y las etiquetas son **entradas inventadas**; la salida muestra cómo probar un indicador, no cómo se comporta ningún modelo.
+
+{{< include /_generated/outputs/ccar_f/ts_5_2/ex1_proxies.md >}}
+
+Léela columna por columna.
+
+**El sentimiento** escala al inquilino molesto con una petición de recibo cubierta (c01) y al que simplemente está frustrado (c09), y deja pasar casos tranquilos que la política no cubre (c04, c05) y al que pidió una persona con calma (c06). El tono describe el intercambio; no describe si las reglas permiten la acción. También acierta en c11, pero solo porque ese caso, además de no estar cubierto, resulta ser airado.
+
+**La confianza autodeclarada** escala una reparación sencilla porque el número era bajo (c02) y responde las peticiones no cubiertas porque el número era alto (c04, c05). Un modelo puede sonar seguro ante una petición para la que nadie escribió una regla, e inseguro ante una rutinaria. El número es un informe del propio modelo; no es una medición de la cobertura, y la guía lo trata como poco fiable.
+
+**La complejidad** escala un cambio de plaza cubierto de seis pasos (c03, c10) y deja pasar todos los casos cortos y fuera de la política (c04 a c08, y c11).
+
+Ninguno de los tres mira la política, la petición explícita ni el conteo de fallos, que son los datos que deciden. Cuando un indicador acierta (c11 con el sentimiento y la confianza), acierta por coincidencia de sus entradas.
+
+### Cómo probar cualquier indicador {#test-proxy}
+
+Haz lo que hace el ejemplo: escribe, para un conjunto de casos, la acción que tomaría un revisor cuidadoso, ejecuta la regla candidata y cuenta **los dos** tipos de error (traspasos innecesarios y omitidos). Incluye los casos incómodos: peticiones tranquilas fuera de las reglas, otras enojadas dentro de ellas, una larga y cubierta. Una regla que solo capta las transcripciones airadas no ha demostrado que capte las correctas. Es una forma de probar una regla; los casos de aquí son demasiado pocos y demasiado ordenados como para decir cómo rinde una señal real.
+
+Un indicador puede seguir siendo **útil para otra cosa**: el tono puede decidir cómo se redacta una disculpa, o ayudar a un equipo a priorizar una cola de casos que ya fueron traspasados. El error es dejar que decida si la política permite actuar al agente.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un tablero muestra que el agente resuelve a clientes airados. Un gerente pide traspasarlos a todos. ¿Es esa la solución correcta?
+No por sí sola. Si los problemas están cubiertos, resolverlos es el comportamiento previsto, y el agente debe reconocer la frustración. Mira los casos en que el cliente **pidió** a una persona, en que la política calla o en que el agente quedó atascado: esos son los que deben llegar a alguien. Un informe que marque los casos airados para revisarlos después es razonable; convertir el tono en la regla de traspaso envía trabajo cubierto a las personas y aun así deja pasar vacíos tranquilos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Una regla nueva dice «traspasa tras dos llamadas fallidas a una herramienta». Un agente falla dos veces porque el cliente escribió mal un número de referencia. ¿Debe traspasar?
+No. Los dos fallos tienen la misma causa, pero existe otra ruta: decirle al cliente que la referencia no se encontró y pedirle que la revise. Eso es avanzar. La regla trata de que el mismo paso falle por el mismo motivo **y** no quede otra ruta, así que una regla que cuente fallos sin preguntar qué probar después convierte pequeños errores de entrada en traspasos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un cliente escribe: «Quisiera hablar con alguien, pero antes, ¿cuál es mi saldo actual?» El saldo ya está en los datos del caso. ¿Qué hace el agente?
+El cliente pidió una persona y además hizo una pregunta que el agente puede responder con datos que ya tiene. Responde el saldo sin una consulta nueva y luego traspasa, sin usar la respuesta como motivo para alargar la conversación. Si el saldo no se conociera ya, el agente no debe hacer una consulta antes: pasa la pregunta a la persona en la nota de traspaso.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.2" data-section="triggers"}
+:::
