@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 — README figures
+
+- README scenario figures and status corrected; a test now compares them with the data.
+
 ## 2026-12-06 — TS 5.2
 
 - TS 5.2 (when to escalate or ask for clarification), EN/ES, with 12 original questions. Agent-reviewed only.

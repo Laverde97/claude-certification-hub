@@ -217,3 +217,7 @@ Quality-assured by independent agents; no human validation. q-0281 is complement
 ## TS 5.2 (q-0284 to q-0295), 2026-12-06
 
 Quality-assured by independent agents; no human validation. q-0293 is complementary and not simulator-eligible. Details: `_docs/reviews/ts-5.2.md`. Simulator scenario-coverage risk record unchanged.
+
+## Current eligible questions by scenario (2026-12-06, from the data)
+
+sc-1 50, sc-2 44, sc-3 35, sc-4 64, sc-5 35, sc-6 34 (262 of 291). Scenario 6 has the fewest. The README figures are now checked by `tests/unit/test_readme_figures.py`; before this they had drifted (they showed the TS 5.1 figures).

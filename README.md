@@ -77,7 +77,7 @@ Latest recorded run: see the first entry of [`_docs/TEST_REPORT.md`](_docs/TEST_
 
 ### Roadmap
 
-1. Remaining units: TS 5.3 to TS 5.6 (domain 5). TS 5.2 still needs its review.
+1. Remaining units: TS 5.3 to TS 5.6 (domain 5).
 2. Labs, spaced review, the exam simulator and the dashboard.
 3. Full audit, human academic review and, only after that, any publication of the website.
 
@@ -86,7 +86,7 @@ Details: [`_docs/ROADMAP.md`](_docs/ROADMAP.md).
 ### Known limitations
 
 - Six task statements, the labs and the simulator are not built.
-- It is not yet shown that every four-scenario combination can fill a 60-item exam; eligible questions for scenarios 1 to 6 are 41, 44, 35, 63, 35 and 33; scenario 6 has the fewest.
+- It is not yet shown that every four-scenario combination can fill a 60-item exam; eligible questions for scenarios 1 to 6 are 50, 44, 35, 64, 35 and 34; scenario 6 has the fewest.
 - End-to-end tests still time out intermittently under load; the cause is not known.
 - The originality screen compares word sequences. It cannot detect translation or close adaptation and is not a legal assessment.
 - Product behaviour changes; documentation references carry their consultation date.
@@ -137,8 +137,8 @@ Se usan Quarto, módulos de JavaScript, datos JSON, *scripts* de Python, pytest,
 
 ### Hoja de ruta y limitaciones
 
-- Pendiente: la revisión del TS 5.2, el TS 5.3 al TS 5.6 (dominio 5), los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
-- Todavía no se ha demostrado que cualquier combinación de cuatro escenarios complete un examen de 60 ítems; las preguntas aptas de los escenarios 1 a 6 son 41, 44, 35, 63, 35 y 33; el escenario 6 es el que menos tiene.
+- Pendiente: el TS 5.3 al TS 5.6 (dominio 5), los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
+- Todavía no se ha demostrado que cualquier combinación de cuatro escenarios complete un examen de 60 ítems; las preguntas aptas de los escenarios 1 a 6 son 50, 44, 35, 64, 35 y 34; el escenario 6 es el que menos tiene.
 - Las pruebas de extremo a extremo todavía tienen tiempos de espera intermitentes con carga; no se conoce la causa.
 - El control de originalidad compara secuencias de palabras: no detecta traducciones ni adaptaciones cercanas y no es una evaluación legal.
 
