@@ -221,3 +221,9 @@ Quality-assured by independent agents; no human validation. q-0293 is complement
 ## Current eligible questions by scenario (2026-12-06, from the data)
 
 sc-1 50, sc-2 44, sc-3 35, sc-4 64, sc-5 35, sc-6 34 (262 of 291). Scenario 6 has the fewest. The README figures are now checked by `tests/unit/test_readme_figures.py`; before this they had drifted (they showed the TS 5.1 figures).
+
+## TS 5.3 (2026-12-06)
+
+Eligible by scenario now: sc-1 52, sc-2 44, sc-3 43, sc-4 64, sc-5 35, sc-6 35 (273 of 303); sc-5 and sc-6 tie for fewest; viability is still not demonstrated.
+
+q-0296 to q-0307 quality-assured by independent agents; no human validation. q-0306 is complementary (docs-backed) and not simulator-eligible. q-0296 and q-0299 were rewritten after the first pedagogical review. Details: `_docs/reviews/ts-5.3.md`.

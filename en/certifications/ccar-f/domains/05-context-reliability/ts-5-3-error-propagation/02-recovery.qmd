@@ -1,0 +1,103 @@
+---
+title: "2 · Recovery"
+subtitle: "TS 5.3 · Repairing locally, hiding a failure, stopping everything and what the coordinator does with a report"
+description: "Which failures a subagent should repair itself and how far, what is passed up when repair fails, why returning an empty success and ending the whole job are both defects, and how a coordinator turns each kind of report into an action, shown with real output."
+body-classes: cch-unit
+---
+
+## Repairing locally {#local}
+
+The subagent sees every failure first, and it holds the tool. That makes it the cheapest place to repair what can be repaired. A timeout that passes on a second call should cost the coordinator nothing: no message, no decision.
+
+A workable division:
+
+| Failure | The subagent | Passed up |
+|---|---|---|
+| Timeout or other transient failure | repeats the same call, up to a cap | nothing if it recovers (with the attempt count); the failure if the cap is reached |
+| Refusal (no permission) | does not repeat: the answer will not change | at once, with the alternatives it knows |
+| Cut-off with some records | keeps what arrived | the partial records and how much is missing |
+| Input it can correct itself | fixes it and calls again | nothing, or a note that it did |
+
+Example 3 shows the first two rows and the cap. `MAX_LOCAL_ATTEMPTS` is 3; the number is a teaching choice, and a team sets its own from the cost of waiting.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex3_local.md >}}
+
+**Part A** compares the same transient timeout with and without local recovery. With it, the coordinator receives a successful message (`attempts 2`) and uses it. Without it, the coordinator receives an error and must itself decide to retry: the coordinator now carries a decision for every blip, multiplied by the number of subagents.
+
+**Part B** is a timeout that never passes. The subagent stops at the cap (three calls) and passes up what it knows: the kind (`timeout`), the request, `attempts 3`, that a later repeat could still work (`retryable True`), nothing recovered and no alternative. The coordinator can now decide: retry later, accept a gap or ask a person.
+
+**Part C** is a refusal. One call, and the report says it is not retryable and names the archive. A subagent that repeated a refusal three times would only add delay, and Part D shows it.
+
+**Part D** runs that anti-pattern. The subagent repeats the refused call three times: three calls, three identical `denied` answers, the same failure type at the end. **The failure** is a cost with no benefit; **the diagnosis** is that a refusal depends on the credential and not on timing, so waiting changes nothing; **the correction** is Part C, which reached the same report in one call.
+
+**Part E** runs the uncapped loop that this page warns about, against a source that never answers. A safety stop at 50 calls ends the demonstration (a real loop would have no such stop), against the three calls and a report of Part B. **Part F** runs the case of records skipped and reported as complete: the silent version says `complete` with three records processed, which looks like a perfect run; the corrected message says three of five and names the two that were skipped. Parts D to F are code, not description: the outputs above are from real runs.
+
+Two things keep local recovery honest. **Report the attempts**, even when recovery succeeds: a source that needs two tries every day is a problem someone should see, and the coordinator's report records "recovered locally in 2 attempts" for that reason. And **cap the attempts**: without a cap, one dead source stalls the whole run, and a model told only to "keep trying" may do so for a long time. The documentation says your loop should limit retries ([handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consulted 2026-12-06).
+
+## Hiding a failure {#suppress}
+
+A subagent under pressure to deliver can make a failure disappear: it returns an empty list as a success. Part A of Example 2 ([page 1](01-what-travels.qmd#kinds)) shows the result for customs holds. With a suppressing subagent the two weeks produce the *same* message, `{'status': 'ok', 'items': []}`, and the coordinator takes the same action, `record_none`, in both. In the second week the feed refused the credential, and the briefing will still say "none found".
+
+**The failure** has no symptom anywhere in the run: no error, no log line, a tidy report. **The diagnosis** is the identical messages: whatever distinguishes the weeks was dropped at the subagent, so no later step can recover it. This is why the defect is worse than a visible error. **The correction** is Part B: the failure travels as a failure. The cost is that the final report is less tidy: it contains a gap, and someone has to read it.
+
+A related shape is the subagent that skips records it could not process and still reports `complete`. The test is the same: could the coordinator tell this run apart from a perfect one?
+
+## Stopping everything {#abort}
+
+The mirror-image defect is a coordinator that ends the job at the first failure. Example 4 runs the same week twice.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex4_abort.md >}}
+
+Part A stops at vessel arrivals, the third topic. Berths and customs holds are answered; the rest are marked *not run*, including rail slots, which would have answered. Two of six topics are fully answered and four are not. Part B continues: three of six are fully answered, two carry caveats and one is a gap. **The diagnosis** is that the abort treated a failure of one source as a failure of the job. **The correction** is to continue and to say what is missing.
+
+Stopping is still right sometimes, and the rule is about the **consumer of the result**:
+
+- If the result is only useful when *every* part is present (a filing that must contain all sections, a reconciliation that must balance), a partial result is worse than none, and stopping early saves work. Even then, stop with a report of what failed and why, not with a bare error.
+- If sections stand alone (a briefing, a research summary), continue.
+- If a wrong partial result could be acted on without a caveat being read (an automated downstream step), stop or hold the result until a person has seen the gaps.
+
+Example 4's Part C marks this as a policy decision. The code does not model "required" topics; Advanced 2 of the practice page asks you to.
+
+## What the coordinator does with each report {#coordinator}
+
+The coordinator's function `decide` reads only the message, and its table is short.
+
+| The message says | Action | Why |
+|---|---|---|
+| ok, with records | use | the source answered |
+| ok, no records | record "none found" | an empty answer is an answer |
+| partial, with records | use them and mark the gap | the records are real; the rest is missing |
+| error, `timeout`, retryable | retry later within a budget | it may pass; the budget is the coordinator's |
+| error, `denied`, alternatives listed | try the alternative, and label it as a substitute | a repeat cannot help |
+| error, `denied`, no alternatives | record a gap with the reason | there is nothing else to try |
+| error, kind missing | guess (a blind retry) | it cannot tell which row it is in |
+
+The last row is why the generic status costs calls: Example 1 shows three blind retries to feeds that could not change their answer. The table is our design; the guide asks for coordinators to recover from structured context, and the exact actions are a team's policy.
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** expect the right design to let the subagent absorb passing faults, and to make whatever it forwards say what was tried and what survived, and whether the source was unreadable or merely empty.
+
+**In the current documentation** (consulted 2026-12-06; discrepancy X-26) there is no built-in field for the kind of failure, the attempts or the alternatives, and a subagent's parent receives only the subagent's final message. A platform cut-off (for example a rate limit that ends a subagent) arrives as partial output plus a note, or as a terminated-early message, in the platform's wording. The guide's design is compatible with this and is yours to implement: instruct the subagent to end with the structured report, and have the coordinator accept both your format and the platform's notes.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A subagent retries a refused call twice "to be safe" before reporting it. What does that cost, and when would a repeat be justified?
+It costs two calls and the wait for them, for an answer that does not change: a refusal is a decision about the credential, not a hiccup. A repeat is justified only if something changed in between, such as a refreshed credential supplied by your code. Otherwise report once, with the alternatives.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A coordinator receives, from five subagents, one recovered-locally success, one partial result, one refusal with an alternative, one empty answer and one timeout after three attempts. How many of these need a decision from the coordinator?
+Three: use the partial records and mark the gap, try the alternative, and decide about the timeout (retry later or record a gap). The recovered success and the empty answer need none. If the first four had instead all arrived as "unavailable", all five would have demanded a guess.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A reviewer asks to raise the local cap from 3 attempts to 10, because a source is slow in the early morning. What should you check before agreeing?
+Whether the extra attempts would actually succeed, and what they cost. Look at how many failures end in success at attempt 4 to 10 (if almost none, the extra calls only delay the gap), how long ten attempts take against the time the whole run is allowed, and whether the source tolerates the load. A higher cap is a latency and load decision. An alternative is to schedule the early run later, or to report the timeout and let the coordinator retry once at the end, after the other topics are done.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="recovery"}
+:::

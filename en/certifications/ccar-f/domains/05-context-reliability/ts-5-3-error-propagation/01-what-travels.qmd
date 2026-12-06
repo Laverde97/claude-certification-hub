@@ -1,0 +1,98 @@
+---
+title: "1 · What travels"
+subtitle: "TS 5.3 · The failure report, an unreachable source against an empty answer, and the generic status"
+description: "What a subagent should send a coordinator when a source fails, how to tell a source that could not be read from one that had nothing to say, and why a one-word status removes the information a recovery needs, each shown failing and corrected in code."
+body-classes: cch-unit
+---
+
+## What a report carries {#report}
+
+The coordinator never sees a subagent's tool calls. It sees one message. If that message says only that something went wrong, the coordinator has to choose a recovery blind. Four facts are enough to choose well.
+
+| The report says | The coordinator can then |
+|---|---|
+| **What kind of failure** (timed out, refused, cut off) | decide whether a repeat can help: a timeout may pass, a refusal will not |
+| **What was asked** (the query, the source) | avoid repeating the same request, or ask the same question of another source |
+| **What was recovered anyway** (partial results) | keep what exists instead of discarding it |
+| **What else could be tried** (other routes) | reroute without inventing a source |
+
+The field names are our design; the guide names the kinds of information, not a schema. A subagent also reports how many attempts it made, because "failed once" and "failed after three tries" call for different decisions.
+
+The mock for this unit is a weekly port briefing for a freight forwarder. A coordinator asks six feeds one question each (berths, customs holds, vessel arrivals, rail slots, tariffs, weather windows). Each feed has a **scripted** behaviour: berths answers; customs holds answers with nothing; vessel arrivals closes after three of five records; rail slots times out once and then answers; tariffs and weather refuse the credential, and tariffs lists an archive as an alternative.
+
+{{< include /_generated/code/ccar_f/ts_5_3/report.md >}}
+
+## Unreachable or empty {#kinds}
+
+A feed can end a query in three different ways, and they are not interchangeable.
+
+| Outcome | What it means | The right reaction |
+|---|---|---|
+| **Records came back** | the source answered | use them |
+| **Nothing came back, and the query succeeded** | the source answered: there is nothing | accept it as a finding ("none found") and move on |
+| **The query did not complete** (timeout, refusal, cut-off) | the source has not answered | decide: repeat, reroute, use what arrived, or record a gap |
+
+The second row is the one that is easy to mishandle. An empty list from a source that was read is *knowledge*: no customs holds this week. An empty list from a source that could not be read is *ignorance* that looks like knowledge. [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/02-recovery-and-empty.qmd#empty-vs-failure) designs this distinction inside a tool; this page is about keeping it alive across the hop to the coordinator.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex2_empty.md >}}
+
+Parts A and B of Example 2 run customs holds in two different weeks. In the first the query works and there are no holds. In the second the credential is refused. With a **structured report** the two weeks produce different messages (`ok` against `error` with `failure_type` denied) and different coordinator actions (`record_none` against `gap`).
+
+### Anti-pattern: treating emptiness as failure {#ap-empty}
+
+The opposite mistake is just as real. Part C retries the empty customs feed three times. **The failure** is visible in the counts: three calls and no new information. **The diagnosis** is that the coordinator treated "no records" as "no answer", so the retry loop has nothing to wait for and will never be satisfied. **The correction** is to accept the empty result as an answer, record it, and spend the retry budget only on outcomes that did not complete. The cost of the correction is a risk you accept: a source that wrongly returns empty is believed. Guard against that at the tool, with an error that distinguishes the two (TS 2.2), not with retries at the coordinator.
+
+## A generic status {#generic}
+
+Suppose every subagent, whatever happened, answers `lookup failed`. The coordinator's rule set shrinks to almost nothing: it cannot tell whether to wait, retry, reroute or give up. Example 1 runs the same week twice, with the same local recovery in both cases, changing only the message style.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex1_generic.md >}}
+
+Read the two blocks against each other.
+
+- **Vessel arrivals.** With the generic status the coordinator can only retry, and the retry meets the same cut-off, so the topic ends as a gap with three records thrown away. With the structured report it keeps the three records and says that two of five are missing.
+- **Tariffs.** The generic coordinator retries a refused credential (the same refusal comes back) and never learns that an archive exists. The structured coordinator reads `alternatives` and uses the archive, with a note that it is a substitute.
+- **Weather windows.** Both end in a gap, but the structured gap says *why* (the credential has no read scope), which tells a person where to act. The generic gap says only "reason unknown".
+- **Cost.** The generic run made three repeat calls to feeds that cannot recover; the structured run made none. Both runs fully answer three of six topics, but the generic run leaves three topics unanswered and the structured run leaves one.
+
+**The diagnosis** is that the information was available at the subagent, which saw the failure first, and was dropped at the boundary. **The correction** is to build the report where the failure is observed.
+
+### What a good failure message does not include {#not-included}
+
+A report is for a decision, not for a post-mortem. Leave out stack traces, internal host names and the model's apologies. The `detail` field in the mock is one line that a person can act on. [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.qmd#metadata) covers what a tool should and should not expose.
+
+## What crosses the boundary {#boundary}
+
+::: {.callout-note}
+## Documented behaviour, labelled complementary (X-26)
+
+These statements come from the current documentation (consulted 2026-12-06). The mock in `report.py` is **written from them and was not run against any SDK or API**.
+
+- A failed client tool is reported to the model in a `tool_result` block with `is_error: true`. `is_error` is a single boolean; the documentation recommends **instructive messages** ("what went wrong and what Claude should try next") and says Claude may call the tool again, so a loop should limit retries ([handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)). A failure *kind* therefore has to travel inside the content, which is what `tool_result_block` in the mock does.
+- In the Model Context Protocol, a tool that ran and failed returns `isError: true` in its result. The current specification (2026-07-28) treats input-validation and business-logic errors the same way, so that the model can correct itself, while an unknown tool or a malformed request is a protocol (JSON-RPC) error ([MCP tools specification](https://modelcontextprotocol.io/specification/latest/server/tools)). The specification defines no field for the kind of failure.
+- In the Agent SDK, an exception thrown inside a custom tool handler does not stop the agent loop: it becomes an error result carrying the raw exception message. A handler that catches the error and returns `isError` can compose the message Claude reads ([custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools)).
+- Intermediate tool calls and results stay inside a subagent: **only its final message returns to the parent** ([subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)). A structured report therefore has to be written into that final message. `final_message` in the mock does this with JSON.
+- If an API error such as a rate limit ends a subagent that had already produced text, the Agent tool returns that partial output with a note that the subagent was cut off; a subagent that produced nothing fails with a terminated-early message. A subagent running in the background is instead marked failed, and the message Claude receives names the API error and includes the subagent's last output ([Claude Code subagents](https://code.claude.com/docs/en/sub-agents)). That note is the platform's, not your schema, so a coordinator should expect both.
+:::
+
+Notice what the documentation does and does not give you. It gives a failure flag, a message channel and a cut-off note. It does not give a failure taxonomy, an alternatives list or a coverage format: those are yours to define and to ask for in the subagent's instructions.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A subagent returns the text "The registry lookup failed, sorry about that" with `is_error` set to true. What can the coordinator do with it that it could not do with a bare flag, and what can it still not do?
+Almost nothing more. It learns that something failed, which the flag already said. It cannot tell whether the failure will pass, which request was made, whether anything was recovered or whether another registry exists. The message needs those four facts; an apology adds none of them.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A subagent searching a patent index gets a successful response with zero hits. A second subagent's search of a standards index gets a timeout. Both report "0 results" to a coordinator. What goes wrong downstream?
+The coordinator treats both as "nothing exists". For the patent index that is true and useful. For the standards index it is false: the search did not complete. The fix is a different message, not a smarter coordinator: the second report must say the query did not complete, so that the final result can show a gap rather than a negative finding.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Your team puts the full error stack from the data store into every failure report "so the coordinator has context". Is that the context this unit asks for?
+No. The coordinator needs enough to choose a recovery: the kind, the request, what was recovered and what else to try. A stack trace is detail for an engineer, may expose internals and uses context the coordinator needs for the task. Log it where engineers read logs; send the decision fields to the coordinator.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="travels"}
+:::

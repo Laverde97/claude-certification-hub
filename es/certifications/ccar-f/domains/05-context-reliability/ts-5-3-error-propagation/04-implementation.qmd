@@ -1,0 +1,142 @@
+---
+title: "4 · Implementación en Python"
+subtitle: "TS 5.3 · Fuentes programadas, informes de fallo en tres estilos, un coordinador y seis ejemplos, todo sin conexión"
+description: "Modelo didáctico en Python para la propagación de errores: fuentes con comportamiento programado, un subagente que repara fallos transitorios dentro de un tope, tres estilos de mensaje (estructurado, genérico, suprimido), un coordinador que elige una recuperación solo a partir del mensaje, notas de cobertura y seis ejemplos ejecutables con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `world.py` (fuentes con comportamiento programado), `report.py` (el informe del subagente, tres estilos de mensaje, mensaje final y bloque `tool_result`), `coordinator.py` (decisiones, continuar o abortar, notas de cobertura) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa shell, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts53_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_3.ex1_generic
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un agente. Una fuente hace lo que dice su guion; un subagente es una función, no un modelo; las decisiones del coordinador son reglas que escribimos nosotros. Los ayudantes `final_message` y `tool_result_block` son simulaciones escritas a partir de la documentación (X-26) y **no se ejecutaron contra ningún SDK ni API**. Las pruebas demuestran que las funciones hacen lo que dicen las páginas. No muestran cómo redacta un informe un modelo ni con qué frecuencia falla una fuente real.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: world.py (fuentes programadas)
+
+{{< include /_generated/code/ccar_f/ts_5_3/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: report.py (informe, estilos de mensaje, mensaje final)
+
+{{< include /_generated/code/ccar_f/ts_5_3/report.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: coordinator.py (decisiones, aborto, notas de cobertura)
+
+{{< include /_generated/code/ccar_f/ts_5_3/coordinator.md >}}
+:::
+
+## Ejemplo 1 — La misma semana, dos tipos de mensaje {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex1_generic.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex1_generic.md >}}
+
+**En qué fijarse:**
+
+- La única diferencia entre las dos ejecuciones es el estilo del mensaje; la recuperación local está activa en ambas. La brecha en los resultados viene de lo que cruza la frontera.
+- `repeat calls to feeds that cannot recover` cuenta las llamadas posteriores a la primera a las fuentes que rechazan o se cortan: 3 en la ejecución genérica, 0 en la estructurada.
+- El último bloque muestra el informe estructurado como mensaje final del subagente (texto JSON) y como bloque `tool_result`. `is_error` es un único booleano; el tipo de fallo va dentro del contenido.
+
+## Ejemplo 2 — Vacío, oculto y reintentado {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex2_empty.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex2_empty.md >}}
+
+**En qué fijarse:**
+
+- En la parte A las dos semanas dan mensajes idénticos. Ese es todo el defecto: ningún paso posterior puede recuperar lo que se perdió.
+- La parte B usa las mismas dos semanas y el informe estructurado; el estado y `failure_type` difieren.
+- La parte C cuenta las llamadas a una fuente que ya respondió. Reintentarlo no aporta nada.
+
+## Ejemplo 3 — Recuperación local y su tope {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex3_local.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex3_local.md >}}
+
+**En qué fijarse:**
+
+- `recovers locally: True` y `False` ejecutan el mismo *timeout* programado. Solo cambia dónde ocurre el reintento.
+- En la parte B el tope detiene al subagente tras tres llamadas; el informe aun así dice lo que sabe, incluido `attempts 3`.
+- En la parte C el rechazo cuesta una llamada: `failure_type denied`, `retryable False`. La parte D repite el rechazo tres veces para obtener la misma respuesta.
+- La parte E se detiene en el freno de seguridad de 50 llamadas de la propia demostración; un ciclo real sin tope no lo tiene. La parte F compara un lote informado como `complete` con otro que nombra los registros omitidos.
+
+## Ejemplo 4 — Detenerse o continuar {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex4_abort.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex4_abort.md >}}
+
+**En qué fijarse:**
+
+- La parte A usa `run_aborting`, que ignora las decisiones del coordinador, así que también se detiene en el corte que la parte B conserva.
+- La línea de cobertura cuenta los temas por estado. No dice nada sobre si los registros son correctos.
+- La parte C es una indicación, no un modelo: los temas obligatorios quedan para el Avanzado 2.
+
+## Ejemplo 5 — Un informe con y sin notas de cobertura {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex5_coverage.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex5_coverage.md >}}
+
+**En qué fijarse:**
+
+- Las mismas líneas se muestran dos veces. La versión simple omite todo tema sin texto, así que la laguna de clima desaparece.
+- `caveat_missing` revisa en cada línea mostrada la salvedad que necesita: tres temas no pasan la comprobación en la versión simple y ninguno en la anotada.
+
+## Ejemplo 6 — El mismo motor en un pipeline de tasas de cambio {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex6_transfer.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex6_transfer.md >}}
+
+**En qué fijarse:**
+
+- No cambia nada del motor; solo cambian las fuentes y los temas. La alternativa del yen se declara en la propia fuente.
+- La lista de acciones y las líneas anotadas coinciden: la acción nombra la recuperación y la línea registra su resultado.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el ejemplo 6 la alternativa de la fuente del yen se declara en la propia fuente. ¿Dónde viviría ese conocimiento en un sistema real?
+En las instrucciones o la configuración del subagente, o en una herramienta que la exponga, porque el subagente debe poder listarla en su informe. El coordinador no debería ser el único lugar que sepa qué fuentes pueden sustituir a cuáles, ya que el subagente es quien ve el rechazo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. `decide` lee solo el mensaje. ¿Por qué es una decisión de diseño y no una limitación?
+Obliga a que todo lo que el coordinador necesita vaya en el informe. Si `decide` también pudiera mirar la fuente o los internos del subagente, los informes podrían seguir siendo vagos y la coordinación quedaría atada a detalles de implementación. Un coordinador que trabaja solo con mensajes también funciona cuando se reemplaza un subagente o este se ejecuta en otro lugar.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="implementation"}
+:::

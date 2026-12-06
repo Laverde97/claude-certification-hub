@@ -1,0 +1,103 @@
+---
+title: "2 · Recuperación"
+subtitle: "TS 5.3 · Reparar localmente, ocultar un fallo, detenerlo todo y qué hace el coordinador con un informe"
+description: "Qué fallos debe reparar un subagente por sí mismo y hasta dónde, qué se sube cuando la reparación falla, por qué devolver un éxito vacío y terminar todo el trabajo son ambos defectos, y cómo un coordinador convierte cada tipo de informe en una acción, con salidas reales."
+body-classes: cch-unit
+---
+
+## Reparar localmente {#local}
+
+El subagente ve primero cada fallo, y es quien tiene la herramienta. Eso lo convierte en el lugar más barato para reparar lo que se puede reparar. Un *timeout* que pasa en una segunda llamada no debería costarle nada al coordinador: ni un mensaje ni una decisión.
+
+Un reparto viable:
+
+| Fallo | El subagente | Lo que sube |
+|---|---|---|
+| *Timeout* u otro fallo transitorio | repite la misma llamada, hasta un tope | nada si se recupera (con el número de intentos); el fallo si se alcanza el tope |
+| Rechazo (sin permiso) | no repite: la respuesta no cambiará | de inmediato, con las alternativas que conoce |
+| Corte con algunos registros | conserva lo que llegó | los registros parciales y cuánto falta |
+| Entrada que puede corregir él mismo | la corrige y vuelve a llamar | nada, o una nota de que lo hizo |
+
+El ejemplo 3 muestra las dos primeras filas y el tope. `MAX_LOCAL_ATTEMPTS` es 3; el número es una decisión didáctica, y cada equipo fija el suyo según lo que cuesta esperar.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex3_local.md >}}
+
+La **parte A** compara el mismo *timeout* transitorio con y sin recuperación local. Con ella, el coordinador recibe un mensaje exitoso (`attempts 2`) y lo usa. Sin ella, el coordinador recibe un error y debe decidir él mismo reintentar: el coordinador carga con una decisión por cada tropiezo, multiplicada por el número de subagentes.
+
+La **parte B** es un *timeout* que nunca pasa. El subagente se detiene en el tope (tres llamadas) y sube lo que sabe: el tipo (`timeout`), la petición, `attempts 3`, que una repetición posterior aún podría funcionar (`retryable True`), nada recuperado y ninguna alternativa. Ahora el coordinador puede decidir: reintentar más tarde, aceptar un vacío o consultar a una persona.
+
+La **parte C** es un rechazo. Una sola llamada, y el informe dice que no es reintentable y nombra el archivo. Un subagente que repitiera un rechazo tres veces solo agregaría demora, y la parte D lo muestra.
+
+La **parte D** ejecuta ese antipatrón. El subagente repite tres veces la llamada rechazada: tres llamadas, tres respuestas `denied` idénticas y el mismo tipo de fallo al final. **El fallo** es un costo sin beneficio; **el diagnóstico** es que un rechazo depende de la credencial y no del momento, así que esperar no cambia nada; **la corrección** es la parte C, que llegó al mismo informe con una llamada.
+
+La **parte E** ejecuta el ciclo sin tope contra el que advierte esta página, frente a una fuente que nunca responde. Un freno de seguridad a las 50 llamadas termina la demostración (un ciclo real no lo tendría), frente a las tres llamadas y el informe de la parte B. La **parte F** ejecuta el caso de los registros omitidos e informados como completos: la versión silenciosa dice `complete` con tres registros procesados, lo que parece una ejecución perfecta; el mensaje corregido dice tres de cinco y nombra los dos omitidos. Las partes D a F son código, no descripción: las salidas de arriba provienen de ejecuciones reales.
+
+Dos cosas mantienen honesta la recuperación local. **Informa los intentos**, incluso cuando la recuperación tiene éxito: una fuente que necesita dos intentos todos los días es un problema que alguien debe ver, y el informe del coordinador registra «recuperado localmente en 2 intentos» por esa razón. Y **limita los intentos**: sin tope, una sola fuente caída detiene toda la ejecución, y un modelo al que solo se le dice «sigue intentando» puede hacerlo durante mucho tiempo. La documentación dice que tu ciclo debe limitar los reintentos ([handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), consultada el 2026-12-06).
+
+## Ocultar un fallo {#suppress}
+
+Un subagente bajo presión por entregar puede hacer desaparecer un fallo: devuelve una lista vacía como éxito. La parte A del ejemplo 2 ([página 1](01-what-travels.qmd#kinds)) muestra el resultado para las retenciones de aduana. Con un subagente que suprime, las dos semanas producen el *mismo* mensaje, `{'status': 'ok', 'items': []}`, y el coordinador toma la misma acción, `record_none`, en ambas. En la segunda semana la fuente rechazó la credencial, y aun así el informe dirá «nada encontrado».
+
+**El fallo** no tiene ningún síntoma en toda la ejecución: ni un error, ni una línea de *log*, un informe ordenado. **El diagnóstico** son los mensajes idénticos: lo que distingue las semanas se perdió en el subagente, así que ningún paso posterior puede recuperarlo. Por eso el defecto es peor que un error visible. **La corrección** es la parte B: el fallo viaja como fallo. El costo es que el informe final queda menos ordenado: contiene un vacío, y alguien tiene que leerlo.
+
+Una forma emparentada es el subagente que omite los registros que no pudo procesar y aun así informa `complete`. La prueba es la misma: ¿podría el coordinador distinguir esta ejecución de una perfecta?
+
+## Detenerlo todo {#abort}
+
+El defecto en espejo es un coordinador que termina el trabajo en el primer fallo. El ejemplo 4 ejecuta la misma semana dos veces.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex4_abort.md >}}
+
+La parte A se detiene en las llegadas de buques, el tercer tema. Atraques y retenciones de aduana están respondidos; el resto se marca como *no ejecutado*, incluidos los cupos de tren, que habrían respondido. Dos de seis temas están respondidos por completo y cuatro no. La parte B continúa: tres de seis están respondidos por completo, dos llevan salvedades y uno es un vacío. **El diagnóstico** es que el aborto trató el fallo de una fuente como el fallo del trabajo. **La corrección** es continuar y decir qué falta.
+
+Detenerse sigue siendo correcto a veces, y la regla depende del **consumidor del resultado**:
+
+- Si el resultado solo sirve cuando *todas* las partes están presentes (un expediente que debe contener todas las secciones, una conciliación que debe cuadrar), un resultado parcial es peor que ninguno, y detenerse pronto ahorra trabajo. Aun así, detente con un informe de qué falló y por qué, no con un error pelado.
+- Si las secciones se sostienen solas (un informe breve, un resumen de investigación), continúa.
+- Si un resultado parcial erróneo podría usarse sin que nadie lea la salvedad (un paso automático posterior), detente o retén el resultado hasta que una persona haya visto las lagunas.
+
+La parte C del ejemplo 4 señala que esto es una decisión de política. El código no modela temas «obligatorios»; el Avanzado 2 de la página de práctica te pide modelarlos.
+
+## Qué hace el coordinador con cada informe {#coordinator}
+
+La función `decide` del coordinador lee solo el mensaje, y su tabla es corta.
+
+| El mensaje dice | Acción | Por qué |
+|---|---|---|
+| ok, con registros | usar | la fuente respondió |
+| ok, sin registros | registrar «nada encontrado» | una respuesta vacía es una respuesta |
+| parcial, con registros | usarlos y marcar la laguna | los registros son reales; el resto falta |
+| error, `timeout`, reintentable | reintentar más tarde dentro de un presupuesto | puede pasar; el presupuesto es del coordinador |
+| error, `denied`, con alternativas | probar la alternativa y rotularla como sustituto | una repetición no puede servir |
+| error, `denied`, sin alternativas | registrar una laguna con el motivo | no hay nada más que probar |
+| error, sin tipo | adivinar (un reintento a ciegas) | no puede saber en qué fila está |
+
+La última fila es la razón por la que el estado genérico cuesta llamadas: el ejemplo 1 muestra tres reintentos a ciegas a fuentes que no podían cambiar su respuesta. La tabla es un diseño nuestro; la guía pide que los coordinadores se recuperen a partir de contexto estructurado, y las acciones exactas son una política de cada equipo.
+
+::: {.callout-warning}
+## Redacción de la guía y documentación vigente
+
+**Para el examen:** espera que el diseño correcto deje al subagente absorber los fallos pasajeros y que lo que reenvía diga qué se intentó, qué sobrevivió y si la fuente era ilegible o solo estaba vacía.
+
+**En la documentación vigente** (consultada el 2026-12-06; discrepancia X-26) no hay un campo integrado para el tipo de fallo, los intentos ni las alternativas, y el padre de un subagente recibe solo el mensaje final del subagente. Un corte de la plataforma (por ejemplo, un límite de tasa que termina un subagente) llega como salida parcial más una nota, o como un mensaje de terminación anticipada, con las palabras de la plataforma. El diseño de la guía es compatible con esto y lo implementas tú: indica al subagente que termine con el informe estructurado, y haz que el coordinador acepte tu formato y las notas de la plataforma.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un subagente reintenta dos veces una llamada rechazada «por si acaso» antes de informarla. ¿Qué cuesta eso y cuándo se justificaría una repetición?
+Cuesta dos llamadas y la espera por ellas, a cambio de una respuesta que no cambia: un rechazo es una decisión sobre la credencial, no un tropiezo. Una repetición solo se justifica si algo cambió entretanto, como una credencial renovada que entregó tu código. De lo contrario, informa una vez, con las alternativas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un coordinador recibe de cinco subagentes un éxito recuperado localmente, un resultado parcial, un rechazo con una alternativa, una respuesta vacía y un *timeout* tras tres intentos. ¿Cuántos de estos requieren una decisión del coordinador?
+Tres: usar los registros parciales y marcar la laguna, probar la alternativa y decidir sobre el *timeout* (reintentar más tarde o registrar una laguna). El éxito recuperado y la respuesta vacía no requieren ninguna. Si los primeros cuatro hubieran llegado como «no disponible», los cinco habrían exigido una adivinanza.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un revisor pide subir el tope local de 3 a 10 intentos, porque una fuente es lenta a primera hora. ¿Qué debes comprobar antes de aceptar?
+Si los intentos adicionales realmente tendrían éxito, y qué cuestan. Mira cuántos fallos terminan en éxito entre los intentos 4 y 10 (si casi ninguno, las llamadas extra solo retrasan la laguna), cuánto tardan diez intentos frente al tiempo que se le permite a toda la ejecución, y si la fuente tolera la carga. Un tope más alto es una decisión de latencia y de carga. Una alternativa es programar la ejecución temprana más tarde, o informar el *timeout* y dejar que el coordinador reintente una vez al final, cuando los demás temas ya estén listos.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="recovery"}
+:::

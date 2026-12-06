@@ -1,0 +1,98 @@
+---
+title: "1 · Qué viaja"
+subtitle: "TS 5.3 · El informe de fallo, una fuente inalcanzable frente a una respuesta vacía y el estado genérico"
+description: "Qué debe enviar un subagente a un coordinador cuando una fuente falla, cómo distinguir una fuente que no se pudo leer de una que no tenía nada que decir, y por qué un estado de una palabra elimina la información que necesita una recuperación, con cada error mostrado y corregido en código."
+body-classes: cch-unit
+---
+
+## Qué lleva un informe {#report}
+
+El coordinador nunca ve las llamadas a herramientas de un subagente. Ve un solo mensaje. Si ese mensaje dice solo que algo salió mal, el coordinador debe elegir una recuperación a ciegas. Cuatro datos bastan para elegir bien.
+
+| El informe dice | El coordinador puede entonces |
+|---|---|
+| **Qué tipo de fallo** (se agotó el tiempo, se rechazó, se cortó) | decidir si repetir puede servir: un *timeout* puede pasar, un rechazo no |
+| **Qué se pidió** (la consulta, la fuente) | evitar repetir la misma petición, o hacer la misma pregunta a otra fuente |
+| **Qué se recuperó de todos modos** (resultados parciales) | conservar lo que existe en lugar de descartarlo |
+| **Qué más podría probarse** (otras rutas) | redirigir sin inventar una fuente |
+
+Los nombres de los campos son un diseño nuestro; la guía nombra los tipos de información, no un esquema. El subagente informa además cuántos intentos hizo, porque «falló una vez» y «falló tras tres intentos» piden decisiones distintas.
+
+El simulador de esta unidad es un informe semanal de puerto para un transportista de carga. Un coordinador hace una pregunta a cada uno de seis fuentes de datos (atraques, retenciones de aduana, llegadas de buques, cupos de tren, tarifas y ventanas de clima). Cada fuente tiene un comportamiento **programado**: atraques responde; retenciones de aduana responde sin nada; llegadas de buques se cierra tras tres de cinco registros; cupos de tren agota el tiempo una vez y luego responde; tarifas y clima rechazan la credencial, y tarifas indica un archivo como alternativa.
+
+{{< include /_generated/code/ccar_f/ts_5_3/report.md >}}
+
+## Inalcanzable o vacío {#kinds}
+
+Una fuente puede terminar una consulta de tres formas distintas, y no son intercambiables.
+
+| Resultado | Qué significa | La reacción correcta |
+|---|---|---|
+| **Llegaron registros** | la fuente respondió | usarlos |
+| **No llegó nada y la consulta tuvo éxito** | la fuente respondió: no hay nada | aceptarlo como hallazgo («nada encontrado») y seguir |
+| **La consulta no terminó** (*timeout*, rechazo, corte) | la fuente no ha respondido | decidir: repetir, redirigir, usar lo que llegó o registrar una laguna |
+
+La segunda fila es la que se maneja mal con facilidad. Una lista vacía de una fuente que se leyó es *conocimiento*: esta semana no hay retenciones de aduana. Una lista vacía de una fuente que no se pudo leer es *ignorancia* con aspecto de conocimiento. El [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/02-recovery-and-empty.qmd#empty-vs-failure) diseña esta distinción dentro de una herramienta; esta página trata de mantenerla viva en el salto hasta el coordinador.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex2_empty.md >}}
+
+Las partes A y B del ejemplo 2 ejecutan las retenciones de aduana en dos semanas distintas. En la primera la consulta funciona y no hay retenciones. En la segunda se rechaza la credencial. Con un **informe estructurado** las dos semanas producen mensajes distintos (`ok` frente a `error` con `failure_type` denied) y acciones distintas del coordinador (`record_none` frente a `gap`).
+
+### Antipatrón: tratar el vacío como un fallo {#ap-empty}
+
+El error opuesto es igual de real. La parte C reintenta tres veces la fuente de aduana vacía. **El fallo** se ve en los conteos: tres llamadas y ninguna información nueva. **El diagnóstico** es que el coordinador trató «sin registros» como «sin respuesta», de modo que el ciclo de reintentos no tiene nada que esperar y nunca quedará satisfecho. **La corrección** es aceptar el resultado vacío como respuesta, registrarlo y gastar el presupuesto de reintentos solo en los resultados que no terminaron. El costo de la corrección es un riesgo que se acepta: se cree en una fuente que devuelve vacío por error. Protégete de eso en la herramienta, con un error que distinga los dos casos (TS 2.2), no con reintentos en el coordinador.
+
+## Un estado genérico {#generic}
+
+Supón que todo subagente, pase lo que pase, responde `lookup failed`. El conjunto de reglas del coordinador se reduce a casi nada: no puede saber si esperar, reintentar, redirigir o rendirse. El ejemplo 1 ejecuta la misma semana dos veces, con la misma recuperación local en ambos casos, cambiando solo el estilo del mensaje.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex1_generic.md >}}
+
+Lee los dos bloques uno frente al otro.
+
+- **Llegadas de buques.** Con el estado genérico el coordinador solo puede reintentar, y el reintento se topa con el mismo corte, así que el tema termina como laguna con tres registros desperdiciados. Con el informe estructurado conserva los tres registros y dice que faltan dos de cinco.
+- **Tarifas.** El coordinador genérico reintenta una credencial rechazada (vuelve el mismo rechazo) y nunca se entera de que existe un archivo. El coordinador estructurado lee `alternatives` y usa el archivo, con una nota de que es un sustituto.
+- **Ventanas de clima.** Ambos terminan en una laguna, pero la laguna estructurada dice *por qué* (la credencial no tiene permiso de lectura), lo que indica a una persona dónde actuar. La laguna genérica solo dice «motivo desconocido».
+- **Costo.** La ejecución genérica hizo tres llamadas repetidas a fuentes que no pueden recuperarse; la estructurada no hizo ninguna. Ambas ejecuciones responden por completo tres de seis temas, pero la genérica deja tres temas sin responder y la estructurada deja uno.
+
+**El diagnóstico** es que la información estaba disponible en el subagente, que vio el fallo primero, y se perdió en la frontera. **La corrección** es construir el informe donde se observa el fallo.
+
+### Qué no incluye un buen mensaje de fallo {#not-included}
+
+Un informe sirve para decidir, no para una autopsia. Deja fuera los rastros de pila, los nombres internos de servidores y las disculpas del modelo. El campo `detail` del simulador es una línea sobre la que una persona puede actuar. El [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.qmd#metadata) trata lo que una herramienta debe y no debe exponer.
+
+## Qué cruza la frontera {#boundary}
+
+::: {.callout-note}
+## Comportamiento documentado, etiquetado como complementario (X-26)
+
+Estas afirmaciones provienen de la documentación vigente (consultada el 2026-12-06). El simulador de `report.py` está **escrito a partir de ellas y no se ejecutó contra ningún SDK ni API**.
+
+- Una herramienta de cliente que falla se informa al modelo en un bloque `tool_result` con `is_error: true`. `is_error` es un único valor booleano; la documentación recomienda **mensajes instructivos** («qué salió mal y qué debería intentar Claude después») y dice que Claude puede volver a llamar a la herramienta, así que un ciclo debe limitar los reintentos ([handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)). Por tanto, el *tipo* de fallo debe viajar dentro del contenido, que es lo que hace `tool_result_block` en el simulador.
+- En el Model Context Protocol, una herramienta que se ejecutó y falló devuelve `isError: true` en su resultado. La especificación vigente (2026-07-28) trata del mismo modo los errores de validación de entrada y de lógica de negocio, para que el modelo pueda corregirse, mientras que una herramienta desconocida o una petición mal formada son un error de protocolo (JSON-RPC) ([especificación de herramientas de MCP](https://modelcontextprotocol.io/specification/latest/server/tools)). La especificación no define ningún campo para el tipo de fallo.
+- En el Agent SDK, una excepción lanzada dentro del manejador de una herramienta personalizada no detiene el ciclo del agente: se convierte en un resultado de error que lleva el mensaje crudo de la excepción. Un manejador que captura el error y devuelve `isError` puede redactar el mensaje que lee Claude ([custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools)).
+- Las llamadas y resultados intermedios de herramientas se quedan dentro de un subagente: **solo su mensaje final vuelve al padre** ([subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)). Por tanto, un informe estructurado debe escribirse en ese mensaje final. `final_message` en el simulador lo hace con JSON.
+- Si un error de API, como un límite de tasa, termina un subagente que ya había producido texto, la herramienta Agent devuelve esa salida parcial con una nota de que el subagente se cortó; un subagente que no produjo nada falla con un mensaje de terminación anticipada. Un subagente en segundo plano, en cambio, se marca como fallido, y el mensaje que recibe Claude nombra el error de API e incluye la última salida del subagente ([Claude Code subagents](https://code.claude.com/docs/en/sub-agents)). Esa nota es de la plataforma, no de tu esquema, así que un coordinador debe esperar ambas cosas.
+:::
+
+Observa lo que la documentación da y lo que no. Da un indicador de fallo, un canal de mensajes y una nota de corte. No da una taxonomía de fallos, una lista de alternativas ni un formato de cobertura: esas piezas las defines tú y las pides en las instrucciones del subagente.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un subagente devuelve el texto «La consulta al registro falló, lo siento» con `is_error` en verdadero. ¿Qué puede hacer el coordinador con eso que no pudiera hacer con un indicador solo, y qué sigue sin poder hacer?
+Casi nada más. Se entera de que algo falló, lo que el indicador ya decía. No puede saber si el fallo pasará, qué petición se hizo, si se recuperó algo ni si existe otro registro. El mensaje necesita esos cuatro datos; una disculpa no aporta ninguno.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un subagente que busca en un índice de patentes recibe una respuesta exitosa con cero coincidencias. La búsqueda de un segundo subagente en un índice de normas agota el tiempo. Ambos informan «0 resultados» a un coordinador. ¿Qué sale mal más adelante?
+El coordinador trata ambos como «no existe nada». Para el índice de patentes eso es cierto y útil. Para el de normas es falso: la búsqueda no terminó. La solución es un mensaje distinto, no un coordinador más listo: el segundo informe debe decir que la consulta no terminó, para que el resultado final muestre un vacío y no un hallazgo negativo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Tu equipo mete el rastro completo de pila del almacén de datos en cada informe de fallo «para que el coordinador tenga contexto». ¿Es ese el contexto que pide esta unidad?
+No. El coordinador necesita lo suficiente para elegir una recuperación: el tipo, la petición, lo recuperado y qué más probar. Un rastro de pila es un detalle para ingenieros, puede exponer internos y consume contexto que el coordinador necesita para la tarea. Regístralo donde los ingenieros leen los *logs*; envía al coordinador los campos de decisión.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="travels"}
+:::

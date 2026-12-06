@@ -1,0 +1,86 @@
+---
+title: "3 · Notas de cobertura y costos y beneficios"
+subtitle: "TS 5.3 · Marcar en qué se apoya el resultado final, en qué no, y el mismo diseño en otro contexto"
+description: "Cómo un resultado final separa los hallazgos respaldados por evidencia de los temas con lagunas y dice por qué existe cada laguna, por qué un resumen simple parece completo, los costos y beneficios de cada decisión de la unidad y el mismo diseño aplicado a un pipeline nocturno de tasas de cambio."
+body-classes: cch-unit
+---
+
+## Notas de cobertura {#coverage}
+
+Un coordinador que maneja bien cada informe puede publicar igualmente un resultado engañoso si el texto final oculta lo que aprendió. El lector del informe ve solo el informe. Si falta un tema, nada le dice que se *intentó y falló* en lugar de *no se pidió*.
+
+El remedio es una **nota de cobertura** en cada tema, escrita a partir de los informes. Seis estados bastan para el simulador.
+
+| Estado | Significado | Requiere salvedad |
+|---|---|---|
+| `supported` | la fuente respondió con registros | no (una nota si necesitó un reintento local) |
+| `none_found` | la fuente respondió con nada | no, pero se dice que la consulta tuvo éxito |
+| `partial` | llegaron algunos registros y faltan otros | sí: cuántos y por qué |
+| `alternative` | se usó una fuente sustituta | sí: cuál y por qué falló la primera |
+| `gap` | sin respuesta | sí: el motivo y dónde podría actuar una persona |
+| `not_run` | nunca se inició (por ejemplo, tras un aborto) | sí |
+
+El ejemplo 5 muestra los mismos seis temas sin notas y con ellas.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex5_coverage.md >}}
+
+**El fallo** está en el primer bloque: tres temas necesitan una salvedad (llegadas de buques, tarifas y ventanas de clima) y ninguna aparece. Peor aún, ventanas de clima ni siquiera está en la página; un lector no puede distinguir «nada que informar» de «no se pudo averiguar». **El diagnóstico** es que el resumen se construyó solo con hallazgos, así que la información sobre lo que el proceso *no pudo* hacer no tenía dónde ir. **La corrección** es el segundo bloque: todos los temas están presentes con un estado, el sustituto está rotulado y el vacío dice su motivo.
+
+De ahí salen dos decisiones de diseño.
+
+- **Mantén el estado legible por máquinas.** Una palabra de estado que un paso posterior puede leer le permite negarse a actuar sobre un resultado con lagunas, o resaltarlos; una frase en la prosa no.
+- **Nombra el motivo, no solo el hecho.** «Laguna: la credencial no tiene permiso de lectura» envía a alguien a arreglar un permiso. «Laguna: no disponible» lo envía primero a averiguar.
+
+Una nota de cobertura es una afirmación sobre el proceso, y puede estar equivocada. Dice lo que dijeron los *informes*. No prueba que los registros encontrados estén completos ni sean correctos; esa es otra pregunta (las próximas unidades sobre revisión y sobre fuentes).
+
+## Costos y beneficios {#trade-offs}
+
+| Decisión | Beneficio | Costo | La opuesta gana cuando |
+|---|---|---|---|
+| Informes de fallo ricos | el coordinador puede recuperarse bien | más campos que definir y mantener coherentes; algo de contexto consumido | el coordinador solo podrá reintentar o detenerse, así que los campos extra no se leerían |
+| Recuperación local con tope | al coordinador se le ahorran los tropiezos | latencia agregada antes de que un fallo sea visible; una fuente inestable puede parecer sana | el subagente no puede repetir la llamada con seguridad (la operación no es segura de repetir) |
+| Continuar con lagunas | el lector recibe lo que existe | un resultado más largo y menos ordenado que alguien debe leer | el resultado es inútil sin todas las partes |
+| Notas de cobertura | resultado honesto, auditoría fácil | más palabras por tema, y los lectores pueden pasarlas por alto | los lectores son un paso automático que solo necesita aprobado o no |
+| Fuentes alternativas | menos lagunas | el sustituto puede ser más antiguo o menos fiable, así que necesita rótulo | ninguna sustituta es lo bastante fiable para usarla |
+
+La recuperación local tiene un riesgo específico que vale la pena nombrar: la **inestabilidad oculta**. Si la recuperación es silenciosa, una fuente que necesita dos intentos todos los días se ve igual que una sana hasta que necesite cuatro. Informar el número de intentos cuesta un campo y deja ver la tendencia.
+
+## El mismo diseño en otro contexto {#transfer}
+
+Nada de esto trata de puertos. El ejemplo 6 aplica el mismo código a un trabajo nocturno que reúne tasas de cambio de cierre, una fuente por moneda. Las fuentes tienen los mismos comportamientos programados (uno se recupera en un reintento, uno rechaza con una alternativa de cierre anterior, uno está vacío porque ese mercado no publicó nada, uno se corta).
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex6_transfer.md >}}
+
+Las decisiones coinciden con el ejemplo del puerto sin cambiar nada del motor: el euro se usa, la libra se usa con una nota de «recuperado localmente», el yen sale del cierre anterior y se rotula como tal, el franco se registra como «nada encontrado» con la nota de que la consulta tuvo éxito, y el dólar australiano se conserva como resultado parcial con sus registros faltantes anotados. Tres de cinco temas están respondidos por completo y dos llevan salvedades. Lo que hace funcionar la transferencia es la separación de responsabilidades: la *fuente* sabe cómo falló, el *subagente* lo informa y el *coordinador* elige la recuperación a partir del informe.
+
+### Resumen de antipatrones {#anti-patterns-summary}
+
+| Antipatrón | Cómo se ve | Corrección | Trabajado en |
+|---|---|---|---|
+| Un estado de una palabra | «lookup failed» para todo | informe estructurado desde el subagente | [página 1](01-what-travels.qmd#generic) |
+| Vacío como éxito | una lectura fallida devuelta como lista vacía | informar el fallo como fallo | [página 2](02-recovery.qmd#suppress) |
+| Fallo como vacío | reintentar una fuente que respondió con nada | aceptar la respuesta vacía | [página 1](01-what-travels.qmd#ap-empty) |
+| Detenerse en el primer fallo | todo se pierde por una fuente | continuar y anotar, salvo que el resultado necesite todas las partes | [página 2](02-recovery.qmd#abort) |
+| El coordinador carga con cada tropiezo | muchas decisiones de reintento arriba | recuperación local con tope | [página 2](02-recovery.qmd#local) |
+| Un rechazo reintentado | llamadas extra para la misma respuesta | no repetir; usar alternativas | [página 2](02-recovery.qmd#local) |
+| Un resumen hecho solo con hallazgos | lagunas y sustitutos invisibles | notas de cobertura por tema | esta página |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un informe marca un tema como `supported` porque la fuente respondió, pero los registros de la fuente tienen dos años. ¿Cumplió su función la nota de cobertura?
+Solo en lo que mide. Dice que la fuente respondió, no que la respuesta sea actual ni correcta. Una comprobación de actualidad es otra regla de calidad: el subagente puede informar el rango de fechas que vio, y el coordinador puede marcar los datos antiguos. No dejes que una palabra de estado cargue con más significado que el proceso que hay detrás.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un coordinador usa una tabla de tarifas archivada cuando la fuente en vivo rechaza el acceso. Un colega dice que eso «oculta» el rechazo. ¿Estás de acuerdo?
+No, si el sustituto está rotulado. Ocultar sería presentar los datos del archivo como la respuesta en vivo. Usarlos con el estado `alternative`, el motivo de la sustitución y la fecha de la tabla da al lector lo que necesita para valorarlos, y la laguna es menor de lo que sería. Si el archivo es demasiado antiguo para confiar en él para la decisión, registra un vacío.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un paso automático lee el informe y emite una orden de compra si no hay conflictos de atraques. Las notas de cobertura listan las llegadas de buques como `partial`. ¿Qué debe hacer el paso?
+Tratar el resultado como insuficiente para actuar sin revisión: la conclusión del paso («sin conflictos») se apoya en registros que podrían estar entre los que faltan. Como la nota es legible por máquinas, el paso puede negarse y enviar el informe a una persona con la laguna adjunta. Este es el caso en que la anotación forma parte del control, no es decoración.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="coverage"}
+:::

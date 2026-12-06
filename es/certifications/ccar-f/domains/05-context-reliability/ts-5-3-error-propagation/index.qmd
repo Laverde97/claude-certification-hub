@@ -1,0 +1,82 @@
+---
+title: "TS 5.3 · Cómo viajan los fallos entre agentes"
+subtitle: "Qué informa un subagente cuando algo sale mal, qué arregla por su cuenta y cómo sigue el coordinador sin faltar a la verdad"
+description: "Unidad de aprendizaje del task statement 5.3 de CCAR-F: qué debe llevar un informe de fallo para que un coordinador elija una recuperación, por qué una fuente inalcanzable no es lo mismo que una respuesta vacía válida, por qué un estado genérico oculta lo importante, por qué ocultar un fallo y detenerlo todo son errores, qué repara un subagente localmente y cómo un informe final marca los hallazgos respaldados por evidencia y los vacíos. Incluye un simulador sin conexión, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 5 · 15 %]{.cch-pill} [Guía v1.1, pp. 21–22]{.cch-pill} [≈ 2 horas]{.cch-pill} [Se apoya en el TS 2.2 y el TS 5.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Un coordinador que delega trabajo conoce el mundo solo por lo que sus subagentes le devuelven. Cuando una fuente falla, ese mensaje es todo lo que el coordinador sabe del fallo. Tres hábitos convierten una consulta fallida en un mal informe.
+
+- **El encogimiento de hombros.** El subagente devuelve un estado como «lookup failed». El coordinador no distingue un tropiezo que un segundo intento arreglaría de un rechazo que ningún reintento cambiará, así que adivina, y la adivinanza suele ser una llamada desperdiciada.
+- **El encubrimiento.** El subagente informa una lista vacía como si fuera una respuesta. El informe final dice entonces «no se encontró nada» sobre una fuente que nadie logró leer.
+- **El apagón.** El coordinador detiene todo el trabajo porque una de seis fuentes falló, y se pierden las cinco respuestas que ya tenía.
+
+Los tres nacen de tratar un fallo como una señal que hay que esconder o ante la que hay que entrar en pánico, cuando es información que se debe transmitir: de qué tipo fue el fallo, qué se estaba pidiendo, qué se recuperó de todos modos y qué más podría probarse. Así el coordinador puede recuperarse o, si no puede, decir con precisión qué no cubre el informe.
+
+Esta unidad se apoya en el [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/index.qmd), que diseña el error que devuelve una *herramienta*, y en el [TS 5.1](../ts-5-1-conversation-context/index.qmd), que mantiene vivos los datos a lo largo de los turnos. Aquí la pregunta es el siguiente salto: cómo viaja un fallo desde un subagente hasta su coordinador y hasta el resultado final. Cuándo debe llegar un fallo a una persona es el [TS 5.2](../ts-5-2-escalation/index.qmd).
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Las afirmaciones sobre cómo se devuelven los errores de herramientas al modelo (`is_error`), cómo el Model Context Protocol separa los fallos de herramienta de los errores de protocolo, qué recibe un agente padre de un subagente y qué ocurre cuando un subagente se corta están *respaldadas por la documentación* (consultada el 2026-12-06; discrepancia X-26) y se citan donde se usan. **El informe del transportista de carga, sus fuentes de datos, sus fallos programados y las reglas de decisión del coordinador son inventados.** No se usó ningún modelo, API ni red. El código muestra un diseño; no dice nada sobre cómo redactaría un informe un modelo real ni con qué frecuencia falla una fuente real.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando lo puedas hacer sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-5.3"}
+1. Enumerar lo que debe contener un informe de fallo para que un coordinador elija una recuperación, y mostrar lo que pierde un estado genérico.
+2. Distinguir una fuente inalcanzable de una que respondió con nada, y tratar cada una correctamente.
+3. Decidir qué fallos repara un subagente por sí mismo, limitar sus intentos e informar lo que intentó cuando la recuperación falla.
+4. Explicar por qué informar un fallo como un éxito vacío y abandonar todo el trabajo son ambos defectos, y mostrar en código la corrección de cada uno.
+5. Escribir la decisión del coordinador para cada tipo de informe, incluidos los resultados parciales y una fuente alternativa indicada.
+6. Construir un resultado final cuyas notas de cobertura separen los hallazgos respaldados por evidencia de las lagunas, y decir cuándo detener el trabajo es lo correcto.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| Un coordinador delega y agrega; los subagentes tienen su propio contexto | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd) |
+| Cómo informa una herramienta una llamada fallida y por qué fallan los errores uniformes | [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/01-error-responses.qmd#uniform-errors) |
+| Guardar los hallazgos en un bloque estructurado, no en prosa | [TS 5.1](../ts-5-1-conversation-context/index.qmd) |
+| Funciones, diccionarios y excepciones de Python 3.10+ | — |
+
+## Qué exige el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cuatro habilidades para el TS 5.3 (guía pp. 21–22), reformulados aquí con otras palabras.
+
+::: {.table-responsive}
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Un coordinador elige su recuperación a partir de cuatro datos del mensaje del subagente: cómo falló la llamada, cuál fue la petición, qué se rescató y qué ruta queda. | [Qué lleva un informe](01-what-travels.qmd#report) | 1 | Básico 2, Avanzado 1 | 296, 303, 304, 306 |
+| K2 | No poder leer una fuente y leerla para no encontrar nada son resultados distintos, con tratamientos distintos. | [Inalcanzable o vacío](01-what-travels.qmd#kinds) | 2 | Básico 1, Intermedio 3 | 297, 305 |
+| K3 | Un único estado comodín deja al coordinador sin forma de elegir entre esperar, redirigir y aceptar una laguna. | [Un estado genérico](01-what-travels.qmd#generic) | 1 | Básico 2, Avanzado 1 | 298 |
+| K4 | Dos defectos opuestos: informar un fallo como un éxito vacío y detener todo el trabajo por un solo fallo. | [Ocultar un fallo](02-recovery.qmd#suppress), [Detenerlo todo](02-recovery.qmd#abort) | 2, 4 | Avanzado 1, Avanzado 2 | 299, 300 |
+| S1 | En el mensaje del subagente, aportar los cuatro datos que el coordinador necesita para elegir una recuperación. | [Qué lleva un informe](01-what-travels.qmd#report) | 1, 3 | Básico 2, Avanzado 1 | 296, 304 |
+| S2 | Redactar el mensaje de modo que una fuente inalcanzable y una respuesta vacía no se puedan confundir. | [Inalcanzable o vacío](01-what-travels.qmd#kinds) | 2 | Básico 1, Intermedio 3 | 297, 305 |
+| S3 | Reparar los fallos transitorios dentro del subagente con un número limitado de intentos; reenviar solo los no reparados, con los intentos realizados y lo rescatado; registrar el número de intentos incluso en las llamadas que reparó. | [Reparar localmente](02-recovery.qmd#local) | 3 | Intermedio 2 | 301, 307 |
+| S4 | Etiquetar cada tema del resultado final como respaldado por completo, parcial, sustituido o ausente, con el motivo de cada laguna. | [Notas de cobertura](03-coverage.qmd#coverage) | 5, 6 | Intermedio 1, Avanzado 2 | 302 |
+{.cch-ks-table}
+:::
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-5.3"}
+1. [Qué viaja: el informe, inalcanzable frente a vacío y el estado genérico](01-what-travels.qmd)
+2. [Recuperación: reparar localmente, ocultar un fallo y detenerlo todo](02-recovery.qmd)
+3. [Notas de cobertura, costos y beneficios, y el mismo diseño en otro contexto](03-coverage.qmd)
+4. [Implementación en Python](04-implementation.qmd)
+5. [Práctica y evaluación](05-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance proviene de la guía (*respaldado por la guía*). Los datos de producto sobre `is_error`, la forma en que MCP informa los errores, lo que recibe un padre de un subagente y la salida parcial tras un corte están *respaldados por la documentación* (consultada el 2026-12-06; discrepancia X-26) y se presentan como **complementarios**, más allá de la redacción de la guía. Los campos del informe de fallo, los estados de cobertura y el tope de intentos son una **explicación original**. El informe del transportista, el *pipeline* de tasas de cambio y cada fuente son **decisiones didácticas**.

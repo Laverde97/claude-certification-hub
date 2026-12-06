@@ -1,0 +1,169 @@
+---
+title: "5 · Practice and assessment"
+subtitle: "TS 5.3 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative design activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 5.3."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Systems, counts and figures below are invented for practice.
+
+### Basic 1 — Sort five outcomes {#ex-basic-1}
+
+A coordinator asks five county permit portals for the permits filed at one address and gets these outcomes. For each, say whether the source has answered, what the subagent's report should say and what the coordinator does.
+
+(a) Portal A returns 14 permits. (b) Portal B completes the query and returns none. (c) Portal C drops the connection, and answers normally on the second call. (d) Portal D replies that a login is required, and the subagent has no login. (e) Portal E sends 40 results of an announced 60 and closes.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) Answered; report the 14 records and use them. (b) Answered, with nothing: a valid empty result. Report it as a success with no records, and the coordinator records "none found" and does not retry. (c) Answered, after a local recovery: the subagent repeats the call once, reports success with `attempts 2`, and the coordinator takes no decision (it may log the attempt count). (d) Not answered, and a repeat cannot help: a refusal. The report names the kind (access refused), the request, that it is not retryable and any other portal or public index that could stand in; with none, the coordinator records a gap and the reason. (e) Partially answered: keep the 40 records, say that 20 are missing and why, and let the coordinator retry later or accept a labelled partial. Only (d) and (e) leave a caveat in the final result.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Rewrite a generic message {#ex-basic-2}
+
+A scheduling subagent ends its work with: "Could not check room availability." These facts are known to it. It asked a calendar service for Rooms A, B and C on Friday from 9:00 to 12:00. The service answered "service busy" on two successive calls. Earlier in the day it had stored Room A's Friday slots, and they are four hours old. A shared mailbox view exists as a second source. Rewrite the message as a report that a coordinator can act on, and say what the coordinator can now do that it could not before.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A sound report carries four things. **Kind:** a transient failure (service busy), not a refusal. **Asked:** availability of Rooms A, B and C, Friday 9:00 to 12:00, from the calendar service. **Attempts:** 2, still failing, so a later repeat may succeed. **Recovered:** Room A's Friday slots from four hours ago, marked as old; nothing for B and C. **Alternatives:** the shared mailbox view. With this the coordinator can use Room A's slots with a caveat about their age, try the mailbox view for B and C, or schedule one later retry of the calendar service. Before, it could only repeat the whole request or give up, and the stored slots would have been lost.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Write the coverage notes {#ex-int-1}
+
+A research coordinator for a charitable foundation gathers funding trends from five sources, each with its own subagent. Results: (1) a government grants database answered with 31 records; (2) a corporate-giving survey answered, with no matches for the foundation's region; (3) a university repository was refused (no access), and a public summary of its data exists; (4) a news archive timed out after three attempts; (5) a philanthropy newsletter returned 9 of 14 issues before the connection closed. Write the coverage note for each topic and the closing sentence of the report.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(1) supported: 31 records from the grants database. (2) none found: the survey was read and nothing matched the region (say that the query succeeded; do not leave it blank). (3) alternative: the repository refused access, so the public summary was used; label it as a substitute and give the reason. (4) gap: the news archive timed out after three attempts; later retry possible. (5) partial: nine of fourteen issues; the other five are not covered. A closing sentence: "Two of five topics are fully supported or confirmed empty, two are partial or substituted, and one is a gap; conclusions about news coverage should not be drawn from this report." Each caveat gives a reason a person can act on.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Design local recovery {#ex-int-2}
+
+A subagent calls a pricing service that sometimes answers: a rate-limit response with a "retry after 20 seconds" hint, a server error, and a rejection of a malformed parameter. The whole run has a two-minute budget and six other subagents share the service. Decide, for each response, whether the subagent retries, how many times and after what wait, what it passes up when it stops, and what the coordinator's own budget covers.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+The rate limit is transient and tells you when to retry: wait the stated 20 seconds, then repeat, and count it. Cap the repeats (two, say), because the budget is two minutes and the service is shared; six subagents retrying at once can prolong the limit, so spread them out rather than synchronising them. A server error may pass: one short retry, then stop. The malformed parameter is the subagent's own mistake; it corrects the parameter itself once if it can, and does not call it a source failure. When it stops, it reports the kind (rate limited or server error), the request, the attempts, the wait it was told and any prices already obtained. The coordinator's budget covers one later retry after the other topics finish; it should not repeat a call a subagent just exhausted. The caps are team choices; the fixed point is that they exist and are reported.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Transfer: the same idea in a test pipeline {#ex-int-3}
+
+A coordinator dispatches the tests of a monorepo to one runner per package and merges the results into a summary. Four outcomes: package `auth` was cancelled by the runner's infrastructure; package `icons` has no tests; package `billing` stopped at the 30-minute limit after running 70 % of its tests, all passing; package `search` ran everything and passed. What does the summary show for each, and what must it not say?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+`search` is green: `supported`. `icons` is a valid empty result: no tests ran because there are none. The summary says so ("no tests"); it neither fails the package nor counts it as passing evidence. `billing` is partial: the tests that ran passed, 70 % of the suite, and the rest are unknown, so the package is not green. `auth` is a gap: infrastructure cancelled it, which says nothing about the code; it needs a rerun, and the summary names the reason. The summary must not say "all green" or "four packages passed". A single pass/fail bit for the build would hide the difference between *failed*, *did not finish* and *nothing to run*, which is exactly the distinction this unit is about.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Find the defects in a log {#ex-adv-1}
+
+Five entries from a library research assistant's log: (A) A holdings subagent reports `status: error, message: service error`. The coordinator repeats the request five times and then abandons the report. (B) A catalogue subagent is refused by the catalogue and answers `status: ok, records: []`; the final report says "no catalogue entries". (C) A journals subagent reports a cut-off after 12 of about 20 records, with the cut-off reason and one alternative source; the coordinator uses the 12 and writes "12 of about 20 retrieved; the rest unavailable". (D) A subagent refused by a licensed database repeats the call three times and then reports `failed`. (E) The final report lists findings for four topics and says nothing about the fifth, whose subagent failed. Which are defects, which is correct, and what is each defect called in this unit?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A combines two defects: a generic status (the coordinator cannot tell what to do), and then ending the job at a failure after blind retries. B is a refusal that became "ok, no records": a failure hidden as an empty success. C is correct: partial records kept, the gap sized, a reason and an alternative given. D repeats a refusal; the repeats cost time without any chance of a different answer, and the final `failed` still lacks the kind and the alternatives. E is a summary built from findings only: a topic that failed is absent, so the reader cannot tell it from a topic nobody asked about. Four defective entries (A, B, D, E) and one correct (C).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Stop or continue {#ex-adv-2}
+
+A coordinator assembles a quarterly compliance pack with five sections gathered by five subagents. Sections 1 to 3 are mandatory by regulation; sections 4 and 5 are context that auditors like but do not require. Design the policy for failures: what happens when a mandatory section fails, when an optional one fails, and what the output says in each case. Name one risk of your policy.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Mandatory section fails: the pack is not issued as complete. The coordinator first allows local recovery and one retry, then, if the section is still missing, stops assembly and returns a failure report: which section, the kind of failure, attempts, what the other sections returned, and what a person must do. It keeps the finished sections so that only the failed one is rerun. Optional section fails: continue, issue the pack with a coverage note for that section (status, reason), and let a person decide whether it is acceptable. The output never presents a pack with a missing mandatory section as complete. A risk: a section classified as optional turns out to matter, and a labelled gap is skimmed; mitigate by making the status machine-readable so a downstream check can block issuance, and by revisiting the classification when auditors ask for the section.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: failure reporting for a multi-agent job of your own {#integrative}
+
+For a coordinator with at least four subagents of your own choosing, offline:
+
+1. List the sources and, for each, the failures it can show: transient, refused, cut off and empty.
+2. Define the failure report: its fields, which ones are required, and who fills them in.
+3. Write the local recovery rule for each kind of failure, with the cap and what is reported when it is reached.
+4. Define the coordinator's action for each report, including partial results and an alternative source.
+5. Decide which topics, if any, are required for the result to be issued, and what happens when one fails.
+6. Write the coverage notes for a sample run with at least one gap, one partial result, one valid empty answer and one substitute.
+
+**Competence self-assessment.** Tick each criterion only when your own work meets it:
+
+::: {data-cch="competence" data-unit="ts-5.3"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 5.3 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-5.3"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.3"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.3" data-unit="ts-5.3"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 5.3 when you can, without notes:
+
+- list what a failure report carries and show what a one-word status loses;
+- tell an unreachable source from an empty answer, and handle each;
+- decide what a subagent repairs, cap its attempts and report what it tried;
+- explain and correct both hiding a failure and stopping everything, and say when stopping is right;
+- write the coordinator's action for each report, including partial results and substitutes;
+- produce coverage notes that separate supported findings from gaps and say why.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.3, pp. 21–22 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-12-06 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Official documentation | `is_error`, instructive error messages, limiting retries (X-26) | 2026-12-06 |
+| [Give Claude custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools) | Official documentation | *Complementary:* a handler error does not stop the loop, and `isError` lets you compose the message (X-26) | 2026-12-06 |
+| [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Official documentation | *Complementary:* only a subagent's final message returns; partial output at the turn limit (X-26) | 2026-12-06 |
+| [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) | Official documentation | *Complementary:* API errors in subagents, foreground and background (X-26) | 2026-12-06 |
+| [MCP tools specification](https://modelcontextprotocol.io/specification/latest/server/tools) | Protocol specification | *Complementary:* tool execution errors against protocol errors (X-26) | 2026-12-06 |
+| [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd), [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/index.qmd), [TS 5.1](../ts-5-1-conversation-context/index.qmd) and [TS 5.2](../ts-5-2-escalation/index.qmd) | This hub | Coordinators, tool error design, facts that persist and handoffs to a person | 2026-12-06 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). Product facts are *docs-backed* (X-26) and shown as **complementary**. The briefing, the feeds, the failure report fields and the coordinator's decisions are a teaching model.
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="practice"}
+:::

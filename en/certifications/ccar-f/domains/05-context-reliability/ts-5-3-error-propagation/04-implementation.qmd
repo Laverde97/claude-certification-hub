@@ -1,0 +1,142 @@
+---
+title: "4 · Implementation in Python"
+subtitle: "TS 5.3 · Scripted feeds, failure reports in three styles, a coordinator and six examples, all offline"
+description: "Python teaching model for error propagation: scripted feeds, a subagent that repairs transient failures within a cap, three message styles (structured, generic, suppressed), a coordinator that chooses a recovery from the message alone, coverage notes and six runnable examples with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `world.py` (feeds with scripted behaviour), `report.py` (the subagent's report, three message styles, final message and `tool_result` block), `coordinator.py` (decisions, continuing or aborting, coverage notes) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts53_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_3.ex1_generic
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an agent. A feed does what its script says; a subagent is a function, not a model; the coordinator's decisions are rules we wrote. The `final_message` and `tool_result_block` helpers are mocks written from the documentation (X-26) and **not run against any SDK or API**. The tests prove that the functions do what the pages say. They do not show how a model words a report or how often a real source fails.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: world.py (scripted feeds)
+
+{{< include /_generated/code/ccar_f/ts_5_3/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: report.py (report, message styles, final message)
+
+{{< include /_generated/code/ccar_f/ts_5_3/report.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: coordinator.py (decisions, abort, coverage notes)
+
+{{< include /_generated/code/ccar_f/ts_5_3/coordinator.md >}}
+:::
+
+## Example 1 — The same week, two kinds of message {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex1_generic.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex1_generic.md >}}
+
+**What to notice:**
+
+- The only difference between the two runs is the message style; local recovery is on in both. The gap in outcomes comes from what crosses the boundary.
+- `repeat calls to feeds that cannot recover` counts calls beyond the first to the feeds that refuse or cut off: 3 for the generic run, 0 for the structured one.
+- The last block shows the structured report as the subagent's final message (JSON text) and as a `tool_result` block. `is_error` is one boolean; the kind of failure is inside the content.
+
+## Example 2 — Empty, hidden and retried {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex2_empty.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex2_empty.md >}}
+
+**What to notice:**
+
+- In Part A the two weeks give identical messages. That is the whole defect: no later step can recover what was dropped.
+- Part B uses the same two weeks and the structured report; the status and `failure_type` differ.
+- Part C counts calls to a feed that already answered. Retrying it adds nothing.
+
+## Example 3 — Local recovery and its cap {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex3_local.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex3_local.md >}}
+
+**What to notice:**
+
+- `recovers locally: True` and `False` run the same scripted timeout. Only where the retry happens changes.
+- In Part B the cap stops the subagent after three calls; the report still says what it knows, including `attempts 3`.
+- In Part C the refusal costs one call: `failure_type denied`, `retryable False`. Part D repeats the refusal three times for the same answer.
+- Part E stops at the demonstration's own safety limit of 50 calls; a real uncapped loop has no limit. Part F compares a batch reported as `complete` with one that names its skipped records.
+
+## Example 4 — Stop or continue {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex4_abort.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex4_abort.md >}}
+
+**What to notice:**
+
+- Part A uses `run_aborting`, which ignores the coordinator's decisions, so it also stops on the cut-off that Part B keeps.
+- The coverage line counts topics by status. It says nothing about whether the records are right.
+- Part C is a pointer, not a model: required topics are left to Advanced 2.
+
+## Example 5 — A briefing with and without coverage notes {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex5_coverage.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex5_coverage.md >}}
+
+**What to notice:**
+
+- The same lines are rendered twice. The plain version drops any topic with no text, so the weather gap disappears.
+- `caveat_missing` looks at each rendered line for the caveat it needs: three topics fail the check in the plain version and none in the annotated one.
+
+## Example 6 — The same engine on a currency pipeline {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_3/ex6_transfer.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex6_transfer.md >}}
+
+**What to notice:**
+
+- No engine code changes; only the feeds and topics do. The yen alternative is declared on the feed itself.
+- The action list and the annotated lines agree: the action names the recovery and the line records its result.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 6 the alternative for the yen feed is declared on the feed. Where would that knowledge live in a real system?
+In the subagent's instructions or configuration, or in a tool that exposes it, because the subagent must be able to list it in its report. The coordinator should not be the only place that knows which sources can stand in for which, since the subagent is the one that sees the refusal.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. `decide` reads only the message. Why is that a design choice and not a limitation?
+It forces everything the coordinator needs into the report. If `decide` could also peek at the feed or the subagent's internals, the reports could stay vague and the coordination would become tied to implementation details. A coordinator that works from messages alone also works when a subagent is replaced or runs elsewhere.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="implementation"}
+:::

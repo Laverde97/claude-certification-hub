@@ -1,0 +1,169 @@
+---
+title: "5 · Práctica y evaluación"
+subtitle: "TS 5.3 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas de práctica originales, flashcards, glosario, lista de dominio y referencias del TS 5.3."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los sistemas, conteos y cifras de abajo son inventados para practicar.
+
+### Básico 1 — Clasifica cinco resultados {#ex-basic-1}
+
+Un coordinador pide a cinco portales de permisos de condado los permisos presentados para una misma dirección y obtiene estos resultados. Para cada uno, di si la fuente ha respondido, qué debería decir el informe del subagente y qué hace el coordinador.
+
+(a) El portal A devuelve 14 permisos. (b) El portal B completa la consulta y no devuelve ninguno. (c) El portal C corta la conexión y responde con normalidad en la segunda llamada. (d) El portal D responde que se requiere iniciar sesión, y el subagente no tiene credenciales. (e) El portal E envía 40 resultados de 60 anunciados y se cierra.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Respondió; informa los 14 registros y úsalos. (b) Respondió, sin nada que informar: un resultado vacío válido. Infórmalo como un éxito sin registros, y el coordinador registra «nada encontrado» y no reintenta. (c) Respondió, tras una recuperación local: el subagente repite la llamada una vez, informa éxito con `attempts 2`, y el coordinador no toma ninguna decisión (puede registrar el número de intentos). (d) No respondió, y una repetición no puede ayudar: un rechazo. El informe nombra el tipo (acceso rechazado), la petición, que no es reintentable y cualquier otro portal o índice público que pueda sustituirlo; sin ninguno, el coordinador registra una laguna y el motivo. (e) Respondió parcialmente: conserva los 40 registros, di que faltan 20 y por qué, y deja que el coordinador reintente más tarde o acepte un parcial rotulado. Solo (d) y (e) dejan una salvedad en el resultado final.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Reescribe un mensaje genérico {#ex-basic-2}
+
+Un subagente de agenda termina su trabajo con: «No se pudo comprobar la disponibilidad de las salas.» Conoce estos datos. Pidió a un servicio de calendario las salas A, B y C para el viernes de 9:00 a 12:00. El servicio respondió «servicio ocupado» en dos llamadas seguidas. Más temprano ese día había guardado las franjas del viernes de la sala A, y tienen cuatro horas de antigüedad. Existe una vista de buzón compartido como segunda fuente. Reescribe el mensaje como un informe sobre el que un coordinador pueda actuar, y di qué puede hacer ahora el coordinador que antes no podía.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Un buen informe lleva cuatro cosas. **Tipo:** un fallo transitorio (servicio ocupado), no un rechazo. **Pedido:** disponibilidad de las salas A, B y C, el viernes de 9:00 a 12:00, al servicio de calendario. **Intentos:** 2, aún con fallo, así que una repetición posterior puede funcionar. **Recuperado:** las franjas del viernes de la sala A de hace cuatro horas, marcadas como antiguas; nada para B y C. **Alternativas:** la vista de buzón compartido. Con esto el coordinador puede usar las franjas de la sala A con una salvedad sobre su antigüedad, probar la vista de buzón para B y C, o programar un reintento posterior del servicio de calendario. Antes solo podía repetir toda la petición o rendirse, y las franjas guardadas se habrían perdido.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Escribe las notas de cobertura {#ex-int-1}
+
+Un coordinador de investigación de una fundación benéfica reúne tendencias de financiación de cinco fuentes, cada una con su subagente. Resultados: (1) una base de datos gubernamental de subvenciones respondió con 31 registros; (2) una encuesta de donaciones corporativas respondió, sin coincidencias para la región de la fundación; (3) un repositorio universitario fue rechazado (sin acceso), y existe un resumen público de sus datos; (4) un archivo de noticias agotó el tiempo tras tres intentos; (5) un boletín de filantropía devolvió 9 de 14 números antes de que se cortara la conexión. Escribe la nota de cobertura de cada tema y la frase de cierre del informe.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(1) supported: 31 registros de la base de subvenciones. (2) none found: la encuesta se leyó y nada coincidió con la región (di que la consulta tuvo éxito; no lo dejes en blanco). (3) alternative: el repositorio rechazó el acceso, así que se usó el resumen público; rotúlalo como sustituto y da el motivo. (4) gap: el archivo de noticias agotó el tiempo tras tres intentos; es posible un reintento posterior. (5) partial: nueve de catorce números; los otros cinco no están cubiertos. Una frase de cierre: «Dos de cinco temas están respaldados por completo o confirmados sin resultados, dos son parciales o sustituidos y uno es una laguna; no deben sacarse conclusiones sobre la cobertura de noticias a partir de este informe.» Cada salvedad da un motivo sobre el que una persona puede actuar.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Diseña la recuperación local {#ex-int-2}
+
+Un subagente llama a un servicio de precios que a veces responde con: un límite de tasa con la indicación «reintenta tras 20 segundos», un error de servidor y el rechazo de un parámetro mal formado. Toda la ejecución tiene un presupuesto de dos minutos y otros seis subagentes comparten el servicio. Decide, para cada respuesta, si el subagente reintenta, cuántas veces y tras qué espera, qué sube cuando se detiene y qué cubre el presupuesto propio del coordinador.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+El límite de tasa es transitorio y te dice cuándo reintentar: espera los 20 segundos indicados, luego repite, y cuéntalo. Limita las repeticiones (dos, por ejemplo), porque el presupuesto es de dos minutos y el servicio es compartido; seis subagentes reintentando a la vez pueden prolongar el límite, así que sepáralos en lugar de sincronizarlos. Un error de servidor puede pasar: un reintento corto y luego detenerse. El parámetro mal formado es un error del propio subagente; lo corrige una vez si puede, y no lo llama fallo de la fuente. Cuando se detiene, informa el tipo (límite de tasa o error de servidor), la petición, los intentos, la espera indicada y los precios que ya obtuvo. El presupuesto del coordinador cubre un reintento posterior después de que terminen los demás temas; no debe repetir una llamada que un subagente acaba de agotar. Los topes son decisiones del equipo; lo fijo es que existen y se informan.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Transferencia: la misma idea en un pipeline de pruebas {#ex-int-3}
+
+Un coordinador reparte las pruebas de un monorepo a un ejecutor por paquete y combina los resultados en un resumen. Cuatro resultados: el paquete `auth` fue cancelado por la infraestructura del ejecutor; el paquete `icons` no tiene pruebas; el paquete `billing` se detuvo en el límite de 30 minutos tras ejecutar el 70 % de sus pruebas, todas aprobadas; el paquete `search` ejecutó todo y aprobó. ¿Qué muestra el resumen para cada uno y qué no debe decir?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+`search` está en verde: `supported`. `icons` es un resultado vacío válido: no se ejecutaron pruebas porque no hay. El resumen lo dice («sin pruebas»); no reprueba el paquete ni lo cuenta como evidencia de aprobación. `billing` es parcial: las pruebas que se ejecutaron aprobaron, el 70 % del conjunto, y el resto se desconoce, así que el paquete no está en verde. `auth` es una laguna: la infraestructura lo canceló, lo que no dice nada del código; necesita una nueva ejecución, y el resumen nombra el motivo. El resumen no debe decir «todo en verde» ni «cuatro paquetes aprobaron». Un único bit de aprobado o reprobado para el *build* ocultaría la diferencia entre *falló*, *no terminó* y *nada que ejecutar*, que es justo la distinción de esta unidad.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Encuentra los defectos en un registro {#ex-adv-1}
+
+Cinco entradas del registro de un asistente de investigación de biblioteca: (A) Un subagente de fondos informa `status: error, message: service error`. El coordinador repite la petición cinco veces y luego abandona el informe. (B) Un subagente de catálogo es rechazado por el catálogo y responde `status: ok, records: []`; el informe final dice «sin entradas de catálogo». (C) Un subagente de revistas informa un corte tras 12 de unos 20 registros, con el motivo del corte y una fuente alternativa; el coordinador usa los 12 y escribe «12 de unos 20 recuperados; el resto no disponible». (D) Un subagente rechazado por una base de datos con licencia repite la llamada tres veces y luego informa `failed`. (E) El informe final lista hallazgos de cuatro temas y no dice nada del quinto, cuyo subagente falló. ¿Cuáles son defectos, cuál es correcto y cómo se llama cada defecto en esta unidad?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+A combina dos defectos: un estado genérico (el coordinador no puede saber qué hacer) y luego terminar el trabajo ante un fallo tras reintentos a ciegas. B es un rechazo que se volvió «ok, sin registros»: un fallo oculto como un éxito vacío. C es correcto: registros parciales conservados, la laguna dimensionada, un motivo y una alternativa. D repite un rechazo; las repeticiones cuestan tiempo sin posibilidad de una respuesta distinta, y el `failed` final sigue sin tipo ni alternativas. E es un resumen hecho solo con hallazgos: un tema que falló está ausente, así que el lector no puede distinguirlo de un tema que nadie pidió. Cuatro entradas defectuosas (A, B, D, E) y una correcta (C).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Detenerse o continuar {#ex-adv-2}
+
+Un coordinador arma un expediente trimestral de cumplimiento con cinco secciones reunidas por cinco subagentes. Las secciones 1 a 3 son obligatorias por regulación; las secciones 4 y 5 son contexto que a los auditores les gusta pero no se exige. Diseña la política de fallos: qué ocurre cuando falla una sección obligatoria, cuando falla una opcional y qué dice la salida en cada caso. Nombra un riesgo de tu política.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Falla una sección obligatoria: el expediente no se emite como completo. El coordinador permite primero la recuperación local y un reintento y, si la sección sigue faltando, detiene el armado y devuelve un informe de fallo: qué sección, el tipo de fallo, los intentos, lo que devolvieron las demás secciones y qué debe hacer una persona. Conserva las secciones terminadas para que solo se vuelva a ejecutar la fallida. Falla una opcional: continúa, emite el expediente con una nota de cobertura para esa sección (estado, motivo) y deja que una persona decida si es aceptable. La salida nunca presenta como completo un expediente al que le falta una sección obligatoria. Un riesgo: una sección clasificada como opcional resulta importar, y una laguna rotulada se pasa por alto; se mitiga haciendo el estado legible por máquinas para que una comprobación posterior pueda bloquear la emisión, y revisando la clasificación cuando los auditores pidan la sección.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.3" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: informar fallos en un trabajo multiagente propio {#integrative}
+
+Para un coordinador con al menos cuatro subagentes de tu elección, sin conexión:
+
+1. Lista las fuentes y, para cada una, los fallos que puede mostrar: transitorio, rechazado, cortado y vacío.
+2. Define el informe de fallo: sus campos, cuáles son obligatorios y quién los completa.
+3. Escribe la regla de recuperación local para cada tipo de fallo, con el tope y lo que se informa cuando se alcanza.
+4. Define la acción del coordinador para cada informe, incluidos los resultados parciales y una fuente alternativa.
+5. Decide qué temas, si alguno, son necesarios para emitir el resultado y qué ocurre cuando uno falla.
+6. Escribe las notas de cobertura de una ejecución de muestra con al menos una laguna, un resultado parcial, una respuesta vacía válida y un sustituto.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-5.3"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 5.3 en escenarios realistas. Cada una explica por qué son correctas las opciones acertadas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-5.3"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.3"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.3" data-unit="ts-5.3"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 5.3 cuando puedes, sin apuntes:
+
+- enumerar lo que lleva un informe de fallo y mostrar lo que pierde un estado de una palabra;
+- distinguir una fuente inalcanzable de una respuesta vacía, y tratar cada una;
+- decidir qué repara un subagente, limitar sus intentos e informar lo que intentó;
+- explicar y corregir tanto ocultar un fallo como detenerlo todo, y decir cuándo detenerse es lo correcto;
+- escribir la acción del coordinador para cada informe, incluidos los resultados parciales y los sustitutos;
+- producir notas de cobertura que separen los hallazgos respaldados de las lagunas y digan por qué.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.3, pp. 21–22 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-12-06 |
+| [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) | Documentación oficial | `is_error`, mensajes de error instructivos, limitar reintentos (X-26) | 2026-12-06 |
+| [Give Claude custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools) | Documentación oficial | *Complementario:* un error del manejador no detiene el ciclo, e `isError` permite redactar el mensaje (X-26) | 2026-12-06 |
+| [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Documentación oficial | *Complementario:* solo vuelve el mensaje final de un subagente; salida parcial en el límite de turnos (X-26) | 2026-12-06 |
+| [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) | Documentación oficial | *Complementario:* errores de API en subagentes, en primer y segundo plano (X-26) | 2026-12-06 |
+| [Especificación de herramientas de MCP](https://modelcontextprotocol.io/specification/latest/server/tools) | Especificación del protocolo | *Complementario:* errores de ejecución de herramientas frente a errores de protocolo (X-26) | 2026-12-06 |
+| [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd), [TS 2.2](../../02-tool-design-mcp/ts-2-2-structured-errors/index.qmd), [TS 5.1](../ts-5-1-conversation-context/index.qmd) y [TS 5.2](../ts-5-2-escalation/index.qmd) | Este *hub* | Coordinadores, diseño de errores de herramientas, datos que persisten y traspasos a una persona | 2026-12-06 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-26) y se presentan como **complementarios**. El informe del puerto, las fuentes de datos, los campos del informe de fallo y las decisiones del coordinador son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="practice"}
+:::

@@ -1,0 +1,86 @@
+---
+title: "3 · Coverage notes and trade-offs"
+subtitle: "TS 5.3 · Marking what the final result stands on, what it does not, and the same design in another setting"
+description: "How a final result separates findings backed by evidence from topics with gaps and says why each gap exists, why a plain summary reads as complete, the trade-offs of each choice in the unit, and the same design applied to a nightly currency-rate pipeline."
+body-classes: cch-unit
+---
+
+## Coverage notes {#coverage}
+
+A coordinator that handles every report correctly can still publish a misleading result if the final text hides what it learned. The reader of the briefing sees only the briefing. If a topic is missing, nothing tells them it was *attempted and failed* rather than *not asked*.
+
+The remedy is a **coverage note** on each topic, written from the reports. Six statuses are enough for the mock.
+
+| Status | Meaning | Caveat needed |
+|---|---|---|
+| `supported` | the source answered with records | no (a note if it needed a local retry) |
+| `none_found` | the source answered with nothing | no, but say that the query succeeded |
+| `partial` | some records arrived, others are missing | yes: how many, and why |
+| `alternative` | a substitute source was used | yes: which, and why the first failed |
+| `gap` | no answer | yes: the reason and where a person could act |
+| `not_run` | never started (for example after an abort) | yes |
+
+Example 5 renders the same six topics without and with notes.
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex5_coverage.md >}}
+
+**The failure** is in the first block: three topics need a caveat (vessel arrivals, tariffs and weather windows) and none appears. Worse, weather windows is not on the page at all; a reader cannot distinguish "nothing to report" from "could not find out". **The diagnosis** is that the summary was built from findings only, so information about what the process *could not* do had nowhere to go. **The correction** is the second block: every topic is present with a status, the substitute is labelled, and the gap states its reason.
+
+Two design choices follow.
+
+- **Keep the status machine-readable.** A status word that a downstream step can read lets it refuse to act on a result with gaps, or highlight them; a sentence in the prose does not.
+- **Name the reason, not just the fact.** "Gap: credential has no read scope" sends someone to fix a permission. "Gap: unavailable" sends them to find out first.
+
+A coverage note is a claim about the process, and it can be wrong. It states what the *reports* said. It does not prove that records found are complete or correct; that is a separate question (the next units on review and on sources).
+
+## Trade-offs {#trade-offs}
+
+| Choice | Benefit | Cost | The opposite wins when |
+|---|---|---|---|
+| Rich failure reports | the coordinator can recover well | more fields to define and keep consistent; some context used | the coordinator can only ever retry or stop, so extra fields would be unread |
+| Local recovery with a cap | the coordinator is spared blips | added latency before a failure is visible; a flaky source can look healthy | the subagent cannot safely repeat the call (the operation is not safe to repeat) |
+| Continue with gaps | the reader gets what exists | a longer, less tidy result that someone must read | the result is useless without every part |
+| Coverage notes | honest result, easy audit | more words per topic, and readers may skim them | the readers are an automated step that needs a pass/fail only |
+| Alternative sources | fewer gaps | the substitute may be older or less reliable, so it needs a label | no substitute is trustworthy enough to use |
+
+Local recovery has a specific hazard worth naming: **hidden flakiness**. If recovery is silent, a source that needs two attempts every day looks identical to a healthy one until it needs four. Reporting the attempt count costs a field and surfaces the trend.
+
+## The same design in another setting {#transfer}
+
+Nothing here is about ports. Example 6 applies the same code to a nightly job that gathers end-of-day exchange rates, one feed per currency. The feeds have the same scripted behaviours (one recovers on a retry, one refuses with a previous-close alternative, one is empty because that market published nothing, one is cut off).
+
+{{< include /_generated/outputs/ccar_f/ts_5_3/ex6_transfer.md >}}
+
+The decisions line up with the port example without any change to the engine: the euro is used, the pound is used with a "recovered locally" note, the yen comes from the previous close and is labelled as such, the franc is recorded as "none found" with the note that the query succeeded, and the Australian dollar is kept as a partial result with its missing records noted. Three of five topics are fully answered and two carry caveats. What makes the transfer work is the separation of concerns: the *feed* knows how it failed, the *subagent* reports it, and the *coordinator* picks the recovery from the report.
+
+### Summary of anti-patterns {#anti-patterns-summary}
+
+| Anti-pattern | What it looks like | Correction | Worked in |
+|---|---|---|---|
+| A one-word status | "lookup failed" for everything | structured report from the subagent | [page 1](01-what-travels.qmd#generic) |
+| Empty as success | a failed read returned as an empty list | report the failure as a failure | [page 2](02-recovery.qmd#suppress) |
+| Failure as emptiness | retrying a source that answered with nothing | accept the empty answer | [page 1](01-what-travels.qmd#ap-empty) |
+| Stop at the first failure | everything lost to one feed | continue and annotate, unless the result needs every part | [page 2](02-recovery.qmd#abort) |
+| Coordinator carries every blip | many retry decisions at the top | local recovery with a cap | [page 2](02-recovery.qmd#local) |
+| A refusal retried | extra calls for the same answer | do not repeat; use alternatives | [page 2](02-recovery.qmd#local) |
+| A summary built from findings only | gaps and substitutes invisible | coverage notes per topic | this page |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A briefing marks a topic `supported` because the feed answered, but the feed's records are two years old. Did the coverage note do its job?
+Only for what it measures. It says the source answered, not that the answer is current or correct. A freshness check is a separate quality rule: the subagent can report the date range it saw, and the coordinator can mark old data. Do not let one status word carry more meaning than the process behind it.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A coordinator uses an archived tariff table when the live feed refuses access. A colleague says this is "hiding" the refusal. Do you agree?
+Not if the substitute is labelled. Hiding would be presenting archive data as the live answer. Using it with `alternative` status, the reason for the substitution and the table's date gives the reader what they need to weigh it, and the gap is smaller than it would otherwise be. If the archive is too stale to be trusted for the decision, record a gap instead.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. An automated step reads the briefing and files a purchase order if no berths conflict. The coverage notes list vessel arrivals as `partial`. What should the step do?
+Treat the result as insufficient to act on without review: the step's conclusion ("no conflicts") rests on records that may be among the missing ones. Because the note is machine-readable, the step can refuse and route the briefing to a person with the gap attached. This is the case where annotation is part of the control, not decoration.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.3" data-section="coverage"}
+:::

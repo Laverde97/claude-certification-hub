@@ -2,6 +2,10 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-06 — TS 5.3 accepted (snapshot on ext4)
+
+Passed: full build exit 0 with 0 warnings; `pytest` 808 passed; `test:js` 26; `test:e2e` 342; `validate_questions` 303 questions, 0 errors, 0 warnings; `terminology`; `paraphrase_check --all` 0 findings over 27 units and 791 files (a screen, not proof); all 12 generated example outputs (6 examples, EN and ES) equal fresh runs. An earlier run of the unreviewed unit failed one structural test because of 13 scope warnings; they cleared only after independent agent confirmation of scope (not a weakened test). Not executed: any model API or Agent SDK call.
+
 ## Run 2026-12-06 — TS 5.2 accepted (snapshot on ext4)
 
 Passed: full build 0 warnings; `pytest` 783; `test:js` 26; `test:e2e` 331; `validate_questions` 291 questions, 0 errors, 0 warnings; terminology; `paraphrase_check --all` 0 findings over 26 units (a screen, not proof); the six regenerated example outputs equal fresh runs. Not executed: any model API call or Agent SDK call.
@@ -471,3 +475,6 @@ Environment: WSL2 Linux, Quarto 1.9.38, Python 3.14.4 (`.venv` via uv), Node 24.
 
 - Native date inputs show the browser's locale format: `mm/dd/yyyy` in the en-US test browser, regardless of page language.
 - Screenshots and e2e ran in Chromium only. Firefox and WebKit are not executed.
+
+### TS 5.3, revisión (segunda ejecución nativa)
+- Build: 0 advertencias. pytest: 807 pasaron, 1 falló (`test_ts11_unit::test_question_bank_passes_structural_validation`, esperado: 13 avisos de alcance sin confirmar). JS 26 pasaron. e2e 342 pasaron. Sin revisión humana.
