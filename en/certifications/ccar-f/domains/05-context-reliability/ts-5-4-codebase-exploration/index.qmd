@@ -1,0 +1,83 @@
+---
+title: "TS 5.4 · Context in large codebase exploration"
+subtitle: "Keeping findings usable when an exploration is longer than the window: delegate the reading, write things down, hand over briefs, resume after a crash"
+description: "Learning unit for CCAR-F task statement 5.4: why long explorations turn specific answers into generic ones, how subagents isolate verbose reading, how a notes file carries findings across the window, how a summary starts the next phase, how per-agent state and a manifest allow a restart, and what /compact does. Includes an offline mock, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 5 · 15 %]{.cch-pill} [Guide v1.1, p. 22]{.cch-pill} [≈ 2 hours]{.cch-pill} [Builds on TS 1.2, TS 1.7 and TS 5.1]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+Exploring a codebase you do not know is mostly reading. Every search result and every file opened lands in the same window as the question you were asked. After a few dozen steps three things tend to go wrong.
+
+- **The drift.** Asked again about something it read an hour ago, the agent describes the category of code instead of naming the file it opened. The answer sounds right and names nothing you can check.
+- **The flood.** One broad search returns a thousand lines. The lines are useful for a minute and then ride along for the rest of the session, pushing out the things that matter.
+- **The restart.** The job crashes, or you come back the next day, and the only record of what was learned is a conversation that no longer exists.
+
+The three share a root: **the window is the wrong place to keep findings, and the main agent is the wrong place to do bulk reading.** The fixes are about where things live. Bulk reading goes to a subagent whose window you can throw away. Findings go to a file that outlives any window. What one phase learned goes into the next phase's first prompt as a short brief. Per-agent state and a manifest let a restart continue instead of repeat. And when a session must go on in the same window, you choose what a summary keeps.
+
+This unit builds on [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd) (coordinators and subagents), [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) (sessions, resuming and forking) and [TS 5.1](../ts-5-1-conversation-context/index.qmd) (keeping exact facts out of the summarised history). TS 5.1 is about a long conversation with a customer; this one is about a long investigation of a body of code.
+
+::: {.callout-note}
+## What this unit claims about products
+
+Statements about how Claude Code and the Agent SDK treat subagent context, what `/compact` and `/clear` do, what survives compaction and what subagents cost are *docs-backed* (consulted 2026-12-06; discrepancy X-27) and cited where used. **The ferry-ticketing repository, the warehouse logs, the "window" measured in words and every number printed by the examples are invented.** The window model is a simulation of one consequence of a full context (specifics that are no longer in front of the agent are replaced by generic statements); it is not a model of how Claude degrades, and nothing here calls a model, an API or a network. The examples do not show how often drift happens in practice.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-5.4"}
+1. Recognise the signs that a long exploration has lost its specifics, and explain why a larger window only delays them.
+2. Decide which questions to delegate to a subagent, write a prompt that stands alone and bound what comes back, and say when reading directly is better.
+3. Keep findings in a notes file: what each entry holds, when it is written, when it is read and how it is kept honest.
+4. Write the brief that ends one exploration phase and opens the next, separating what was verified from what was guessed.
+5. Design recovery from a crash with per-agent state files and a manifest, including how a restart checks that saved state is still valid.
+6. Choose between `/compact` with a focus, a notes file and a fresh session, and explain what each loses.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| A coordinator delegates and aggregates; a subagent starts with its own context | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd) |
+| How sessions are resumed and forked, and what a summary seeds | [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) |
+| Exact facts live outside the summarised history | [TS 5.1](../ts-5-1-conversation-context/index.qmd) |
+| How failures and partial results are reported between agents | [TS 5.3](../ts-5-3-error-propagation/index.qmd) |
+| Python 3.10+ functions, dictionaries and JSON | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and five skills for TS 5.4 (guide p. 22), restated here in other words and grouped by the problem they solve, not in the guide's order.
+
+::: {.table-responsive}
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | As more code is read, answers stop naming what was actually opened and start describing the category of code; the cause is accumulated volume, not one faulty step. | [The drift](01-window-and-delegation.qmd#drift) | 1 | Intermediate 2, Advanced 2 | 308, 315 |
+| K3 | Bulk reading can take place in a subagent's separate window; the main agent stays at the level of the overall picture and gets back only the subagent's reply. | [Delegation](01-window-and-delegation.qmd#delegation) | 2 | Basic 2, Advanced 2 | 309, 310, 318, 319 |
+| S1 | Send a subagent one narrow question, with everything it needs written in its prompt and a limit on what it returns. | [Delegation](01-window-and-delegation.qmd#delegation) | 2 | Basic 2, Advanced 1 | 309, 319 |
+| K2 | Findings written to a file are still available after the window has moved past the reading that produced them. | [Notes](02-notes-phases-resume.qmd#notes) | 3 | Basic 1, Intermediate 2 | 308, 314 |
+| S2 | Write each finding to a notes file when it is made, and open that file before answering anything that relies on earlier findings. | [Notes](02-notes-phases-resume.qmd#notes) | 3 | Basic 1, Intermediate 2 | 308, 314, 316 |
+| S3 | Close each phase with a condensed brief of what it established, and place that brief at the top of the first prompt of every agent in the next phase. | [Briefs between phases](02-notes-phases-resume.qmd#phases) | 4 | Intermediate 1 | 312 |
+| K4 | A job made of several agents survives a crash when each agent leaves its result in a fixed place and the coordinator keeps a list of what is complete, read first on restart. | [State and resuming](02-notes-phases-resume.qmd#resume) | 5 | Intermediate 3, Advanced 1 | 313, 317 |
+| S4 | Plan for the crash: on restart, read the list first, reuse finished results that still hold, give their condensed findings to the agents that rerun, and rerun the rest. | [State and resuming](02-notes-phases-resume.qmd#resume) | 5 | Intermediate 3, Advanced 1 | 313, 317 |
+| S5 | If one continuing session is crowded with bulky search and file output, shrink it with `/compact` and name what the summary must keep. | [Compacting](02-notes-phases-resume.qmd#compact) | 3 | Advanced 2 | 311, 316 |
+{.cch-ks-table}
+:::
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-5.4"}
+1. [The window and delegation: the drift, the flood and subagents](01-window-and-delegation.qmd)
+2. [Notes, briefs between phases, resuming after a crash and compacting](02-notes-phases-resume.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). What Claude Code and the Agent SDK do with subagent windows, `/compact`, `/clear` and compaction is *docs-backed* (consulted 2026-12-06; discrepancy X-27) and marked as **complementary** where it goes beyond the guide's wording. The notes format, the brief, the state files, the manifest and the validity check are **original explanations**: the docs describe no such schema. The ferry repository, the warehouse logs and the window model are **teaching choices**.

@@ -1,0 +1,138 @@
+---
+title: "1 · The window and delegation"
+subtitle: "TS 5.4 · How a long exploration loses its specifics, and how subagents keep bulk reading out of the main window"
+description: "Why the answers of a long codebase exploration turn generic, how to spot it, why a larger window only delays it, which questions to hand to a subagent, how to write a prompt that stands alone and bound the reply, when reading directly is better, and what the documentation says about subagent context, each shown failing and corrected in code."
+body-classes: cch-unit
+---
+
+## The drift {#drift}
+
+An exploration is a chain of questions about code you have not seen. The mock for this unit is a ferry-ticketing repository with nine files and eight questions ("which class expires unpaid seat holds?", "what writes the boarding list?"). The main agent answers each question by searching, then opening the best file. Every search result and every file stays in the window, in order.
+
+The window in the mock holds 700 words, a deliberately small figure so that the effect fits on a page; one file costs about 195. When something no longer fits, the oldest item goes first. That is a **simplification**: real products compact, and real models lose detail gradually rather than all at once. What the model keeps is the consequence that matters for design. A finding can be cited only while something that carries it is still in front of the agent. Once it is gone, the agent does not say "I no longer have that". It says what such code usually looks like.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex1_degradation.md >}}
+
+Read the first block. Questions 6 to 8 are answered with a path and a class. Questions 1 to 5, which were answered correctly at the time, now get an answer shaped like "usual layout for seat holds: a service class". Nothing in that answer is false, and nothing in it can be checked, which is why it is dangerous: it reads as competence.
+
+### How to recognise it {#recognise}
+
+| Symptom | What it suggests |
+|---|---|
+| The agent names a kind of class ("a repository", "a service") where an hour earlier it named a specific one | the specific finding left the window |
+| It reopens a file it already read and rediscovers the same thing | the earlier read is no longer available to it |
+| Two answers about the same module disagree on a name or a path | one of them came from the window, the other from habit |
+| It proposes creating something the repository already has | the search result that showed it has gone |
+
+A quick test: ask for the path and symbol behind any statement. An agent that still holds the finding gives them at once. One that has lost it gives a plausible description and no path. The test works on any answer, which makes it a good habit in a review.
+
+### Why a larger window only delays it {#bigger-window}
+
+The second block of Example 1 runs the same eight questions with windows from 700 to 3,000 words. At 1,500 words seven of eight answers survive; at 2,500 all eight do. The last line searches for the smallest window that keeps everything, and it lands just above the number of words read. **The window that is enough grows with the amount you read.** A real exploration is open-ended, so no fixed size is safe; a bigger window moves the failure to a later question and leaves the design the same.
+
+::: {.callout-note}
+## Guide wording and current documentation (X-27)
+
+The guide treats context degradation in long sessions as a reason to design where findings live. The current documentation agrees that more context is not automatically better (it calls the effect *context rot* on the platform context-windows page, X-24) and also says that current models have windows of up to one million tokens and that Claude Code compacts a session automatically as it nears the limit. Its best-practices page adds that running out of context is "rarely the problem anymore" and that subagents are still useful for keeping noisy output out of the way, at a cost in tokens. Read together: for the exam, teach the guide's design (notes, delegation, briefs, manifests); in practice, expect the failure to appear later than in the mock, and treat the costs of subagents as real. The documentation names no point at which drift begins, and neither does this unit.
+:::
+
+## Delegation {#delegation}
+
+A **subagent** works in a window of its own. It reads files, runs searches and, when it is done, sends one message to its parent. The parent never sees the intermediate steps. That makes delegation the answer to the flood: the volume is read somewhere you can discard.
+
+Example 2 runs the same eight questions with one subagent per question. Each subagent receives the question and an output format ("one line: path::Entity -- what it does") and returns one line.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex2_delegation.md >}}
+
+Part A is the comparison. The main window would have to hold 86 words instead of 863 (the 863 is more than its 700-word limit, which is why items were dropped), and all eight answers are specific. Two things about that result matter as much as the headline.
+
+- **The total reading barely changes** (1,694 words against 1,899). Delegation moves the reading out of the main window; it does not make it free. Each subagent also pays for its own prompt and for rediscovering context the parent already had.
+- **What returned is one line per question.** The saving comes from the size of the reply, not from the act of delegating.
+
+### What makes a question worth delegating {#worth}
+
+Delegate when the answer is small and the path to it is large. Three tests:
+
+1. **Is the output verbose and disposable?** A search across a monorepo, a full test run, a scan of every call site: you want the conclusion, not the evidence.
+2. **Can the question be written down without the conversation?** If the subagent needs to have been present for the last hour, it will not work.
+3. **Is the answer something you can bound?** "List the files that read the tax table, as path and line, at most twenty lines" can be checked for size. "Tell me what you think" cannot.
+
+A subagent's window is bounded too. Twelve questions given to one subagent in turn fill its window in the same way they would fill yours, and its later answers come from a window that has lost the earlier detail. Give each narrow question its own subagent, or at most a small group that shares the same files. Part D below measures this.
+
+### Writing the prompt {#prompt}
+
+The subagent starts with an empty history. The only thing that crosses from the parent is the text of its prompt, so everything it needs has to be in that text.
+
+| The prompt says | Why |
+|---|---|
+| The question, in the words you would give a colleague who just joined | the subagent has not seen the conversation |
+| Where to start: a path, a module, a symbol already known | saves discovery; without it the subagent searches broadly |
+| What to leave alone, if you know ("`legacy/` is dead code") | stops it spending its window on decoys |
+| The shape and size of the reply | the reply is what your window will carry |
+| What to say when it finds nothing | an empty answer must read differently from a failure (see [TS 5.3](../ts-5-3-error-propagation/01-what-travels.qmd#kinds)) |
+
+## Delegation done badly {#anti}
+
+The same mock shows three common ways to lose the benefit.
+
+### Anti-pattern: the subagent returns everything it read {#ap-transcript}
+
+Part B of Example 2 asks each subagent for "everything it found". **The failure** is in the numbers: the main window is asked to hold 905 words (over its 700-word limit) and only three of eight answers survive, the same as reading directly. One report is 241 words, against 13 for a one-line report. **The diagnosis** is that isolation lasts only as long as the boundary does; a transcript passed back through the final message puts the flood in the parent's window. **The correction** is a return format the subagent must follow, and a size limit written into the prompt.
+
+### Anti-pattern: a prompt that assumes shared memory {#ap-prompt}
+
+Part C sends a subagent the instruction "look into the thing we were discussing". **The failure**: the report reads "NO FINDING: the prompt did not say what to look for". **The diagnosis** is that the subagent has no access to the conversation; the parent's history does not cross. **The correction** is the five parts of the table above. The cost of the correction is a longer prompt written for a stranger, which is the price of isolation.
+
+### Anti-pattern: one subagent asked every question in turn {#ap-group}
+
+Part D gives one subagent all eight questions, one after another, and then splits the same questions into groups of four, two and one. **The failure**: a single subagent gives specific answers to 3 of 8; two subagents with four questions each, 6 of 8; four subagents with two questions each, and eight with one each, all 8. **The diagnosis** is that a subagent's window has the same limit as the parent's and fills in the same way, so its later answers rest on detail it has already lost. Isolation protects the parent; it does nothing for the subagent's own load. **The correction** is to size each delegation to fit one window: one narrow question per subagent, or a group small enough that everything it reads still fits.
+
+## When reading directly is better {#direct}
+
+Delegation is not free, and it can be slower: a new subagent has to gather context the main conversation already holds. Read directly when:
+
+- the question concerns one small file or a few lines, and a subagent would spend more than it saves;
+- you will ask follow-ups about the same details, which a one-line report no longer contains;
+- the reading is part of the reasoning you are doing (comparing two designs you have in front of you);
+- the work is itself short, so nothing needs to be thrown away.
+
+Delegating a question too small to be worth a subagent is the opposite failure; it is described here, not run, because its cost depends on the prompt and tokens of a real call that the mock does not model.
+
+The rule is not "delegate everything". It is: **delegate what is verbose and disposable, keep what you will keep using.**
+
+## What the documentation says {#docs}
+
+::: {.callout-note}
+## Documented behaviour, labelled complementary (X-27)
+
+These statements come from current documentation (consulted 2026-12-06). The mock is **written from them and was not run against any SDK or API**.
+
+- A subagent runs in its own context window. Its tool calls stay out of the parent's context, and the parent gets back a summary when it finishes; a subagent starts fresh unless it is a *fork*, which begins with a copy of the conversation (a fork subagent is not the same thing as the session fork of TS 1.3) ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), [subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)).
+- For a subagent that starts fresh, "the only content you pass from parent to subagent is the Agent tool's prompt string, so include any file paths, error messages, or decisions the subagent needs directly in that prompt" ([subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)). A project's CLAUDE.md also reaches it, loaded through the SDK's `settingSources` option.
+- Claude Code has a built-in read-only `Explore` subagent "optimized for searching and analyzing codebases", and Claude delegates broad codebase searches to it on its own ([subagents](https://code.claude.com/docs/en/sub-agents), [best practices](https://code.claude.com/docs/en/best-practices)).
+- Subagents cost tokens: each one sends its own requests against the same usage as the main conversation, and a fresh subagent "can end up slower than doing the task where you are" ([best practices](https://code.claude.com/docs/en/best-practices)). "Running many subagents that each return detailed results can consume significant context" ([subagents](https://code.claude.com/docs/en/sub-agents)).
+- By default a subagent may start subagents of its own, up to three layers below the main conversation, and you can cap depth, concurrency and spend ([subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)).
+- Subagent transcripts are stored in separate files, and compacting the main conversation leaves them unaffected ([subagents](https://code.claude.com/docs/en/sub-agents)).
+:::
+
+The documentation gives you the isolation and the cost. It does not give you the discipline of a narrow question and a bounded reply; that is yours to write into the prompt.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An agent has been tracing a payroll system for two hours. Asked which module rounds overtime, it says "payroll systems normally keep that in a calculation helper". What is the quickest way to find out whether it lost the finding or never made it?
+Ask for the path and symbol. If it made the finding and still holds it, it will name them. If it cannot, check the notes or the session record: a finding that was made and is now missing from the window points to loss, and one that never appeared means the search still has to be done. The check separates two causes that need different fixes.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A teammate proposes one subagent that reads all 40 files of a module and returns their contents "so the main agent can decide for itself". What is wrong, and what would you ask for instead?
+The reply is the flood relocated: the parent's window now holds what 40 reads would have put there, and the work of reading is still done. Ask for what the main agent actually needs to decide: for each file, the entity it defines and one line on what it does, with a limit on the number of lines. If the decision turns on a particular file, read that file directly afterwards.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. You need the default value of one setting that is defined in a 12-line config file. Do you delegate?
+No. The answer is one line away, a subagent would spend more than it saves, and you may need the neighbouring lines for the next question. Delegation pays when the path to an answer is long and disposable, not when the answer is short.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="window"}
+:::

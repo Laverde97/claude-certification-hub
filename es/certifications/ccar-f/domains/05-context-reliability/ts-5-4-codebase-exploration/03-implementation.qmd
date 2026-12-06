@@ -1,0 +1,136 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 5.4 · Una ventana acotada, subagentes, notas, resúmenes y un manifest, en seis ejemplos ejecutables, todo sin conexión"
+description: "Modelo didáctico en Python para explorar una base de código grande: repositorios inventados, una ventana de contexto que descarta sus elementos más antiguos, subagentes con un prompt de entrada y un mensaje de salida, un archivo de notas, resúmenes de fase, estado por agente con un manifest y una comprobación de validez, y seis ejemplos ejecutables con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `world.py` (dos repositorios inventados y sus preguntas), `engine.py` (ventana, herramientas, subagentes, notas, modelo de compactación, resúmenes, archivos de estado y *manifest*) |
+| Datos | Texto en memoria; los «archivos» son cadenas y el «espacio de trabajo» es un diccionario. No se lee ni se escribe ningún archivo real, y no se usa shell, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts54_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_4.ex1_degradation
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un agente. Una «palabra» hace las veces de un token. Una ventana descarta sus elementos más antiguos cuando se desborda, lo cual simplifica cómo se comporta el contexto real. Un dato solo se puede citar mientras un elemento que lo contiene esté en la ventana. El explorador elige el mejor archivo contando coincidencias. Los subagentes, el archivo de notas y el *manifest* son funciones y diccionarios simples. Las pruebas demuestran que las funciones hacen lo que dicen las páginas. No muestran con qué frecuencia deriva un modelo real, cómo redactaría un hallazgo ni qué conservaría una compactación real. Tres fallos que describen las páginas no se ejecutan en los ejemplos: varios agentes agregando líneas a un mismo *manifest*, archivos de estado completos pegados en cada *prompt* y delegar una pregunta demasiado pequeña para justificar un subagente.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: world.py (repositorios inventados)
+
+{{< include /_generated/code/ccar_f/ts_5_4/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: engine.py (ventana, subagentes, notas, compactación, fases, manifest)
+
+{{< include /_generated/code/ccar_f/ts_5_4/engine.md >}}
+:::
+
+## Ejemplo 1 — Una ventana, ocho preguntas {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex1_degradation.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex1_degradation.md >}}
+
+**En qué fijarse:**
+
+- Las respuestas de Q1 a Q5 son la alternativa genérica, porque los hallazgos que necesitaban ya no están en la ventana. Esa alternativa representa la costumbre del modelo de describir cómo suele ser ese tipo de código.
+- La búsqueda de la ventana suficiente más pequeña termina justo por encima de las 1 694 palabras leídas.
+
+## Ejemplo 2 — Delegar, y tres formas de estropearlo {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex2_delegation.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex2_delegation.md >}}
+
+**En qué fijarse:**
+
+- `run_subagent` construye un `Context` nuevo: el único argumento que le llega es el *prompt*. Con `tell_what_to_find=False` el *prompt* no lleva ninguna pregunta y el subagente no puede hacer nada útil.
+- `run_subagent_batch` pone varias preguntas en la ventana de un solo subagente. La Parte D varía el tamaño del grupo: una ventana se llena igual sea de quien sea.
+- Con `unbounded=True` la respuesta contiene toda la transcripción del subagente, así que la ventana principal recibe lo que habría leído ella misma.
+
+## Ejemplo 3 — Notas y compactación {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex3_notes.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex3_notes.md >}}
+
+**En qué fijarse:**
+
+- Los datos de las notas se encuentran interpretando el texto de las notas (`facts_in`); no se agrega nada a mano.
+- Las notas con los archivos pegados se desbordan, así que `explore` registra el motivo y las respuestas vuelven a tres de ocho.
+- `notes_entry` registra la revisión y un *hash* del archivo cuando se escribe la entrada; `cite_from_notes` los compara (Parte D) y devuelve `recheck` con el símbolo actual cuando el archivo cambió, y `symbol_exists` muestra si el símbolo citado sigue en el código.
+- `compact` conserva un hallazgo solo si su identificador contiene una palabra del foco, y el resumen queda fijo. El `/compact` real no funciona así; el modelo solo muestra que un resumen conserva lo que se le dice que conserve.
+
+## Ejemplo 4 — Un resumen de traspaso para la segunda fase {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex4_phases.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex4_phases.md >}}
+
+**En qué fijarse:**
+
+- `trace_area` se salta el descubrimiento solo cuando el resumen de traspaso contiene la entidad principal del área como `path::Name`. El resumen de traspaso vago nombra áreas, no entidades, así que no ahorra nada.
+- `consume_brief` comprueba contra el código una línea rotulada `suspected` antes de repetirla, y repite como un hecho cualquier otra línea. La Parte B muestra la diferencia con una conjetura falsa.
+- Dos áreas no tienen ningún otro archivo que mencione su clase principal: es un resultado vacío válido, y se informa como tal.
+
+## Ejemplo 5 — Fallo, manifest y reanudación {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex5_resume.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex5_resume.md >}}
+
+**En qué fijarse:**
+
+- `coordinator_run` escribe primero el estado de un agente y en segundo lugar el *manifest*. El fallo simulado de la Parte B ocurre entre el trabajo y el guardado, así que el trabajo de ese agente se pierde.
+- `manifest_first=True` invierte ese orden (Parte E); con `tear_state_of` el fallo trunca el archivo de estado cuando el *manifest* ya lo lista, y `trust_manifest=True` es la reanudación que cree al *manifest*.
+- `validate=True` compara el *hash* registrado en el archivo de estado con el archivo actual. Sin eso, la Parte C reutiliza el resultado obsoleto.
+- `write_atomic` escribe en `<path>.tmp` y luego renombra. Un fallo en el primer paso deja en su sitio el *manifest* anterior.
+
+## Ejemplo 6 — El mismo motor con registros de almacén {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex6_transfer.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex6_transfer.md >}}
+
+**En qué fijarse:**
+
+- No cambia ningún código del motor; solo cambian los archivos, las preguntas y el tamaño de la ventana. Las tres formas de conservar hallazgos se comportan como en el repositorio del transbordador.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. `answer` devuelve un hallazgo concreto solo si su identificador está entre los datos de la ventana. ¿Por qué es un modelo justo de la preocupación del examen y no un modelo justo de Claude?
+Capta la única consecuencia de la que depende el diseño: un hallazgo que ya no está delante del agente no puede darse por seguro. No capta cómo los modelos reales pierden detalle poco a poco, cómo a veces recuperan un detalle a partir del texto cercano ni cómo un resumen lo reescribe. Úsalo para razonar sobre dónde viven los hallazgos, no para predecir comportamiento.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En `coordinator_run`, ¿por qué el orden es «escribir el archivo de estado y luego actualizar el manifest» y no al revés?
+Porque la entrada del *manifest* dice «este estado está completo». Si se actualizara primero el *manifest* y el fallo llegara antes de escribir el estado, la reanudación confiaría en una entrada que apunta a nada. Con el estado primero, un fallo deja como mucho un archivo de estado terminado que ninguna línea del *manifest* menciona, lo que cuesta una repetición y nada peor.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="implementation"}
+:::

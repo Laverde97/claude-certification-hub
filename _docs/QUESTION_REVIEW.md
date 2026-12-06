@@ -227,3 +227,7 @@ sc-1 50, sc-2 44, sc-3 35, sc-4 64, sc-5 35, sc-6 34 (262 of 291). Scenario 6 ha
 Eligible by scenario now: sc-1 52, sc-2 44, sc-3 43, sc-4 64, sc-5 35, sc-6 35 (273 of 303); sc-5 and sc-6 tie for fewest; viability is still not demonstrated.
 
 q-0296 to q-0307 quality-assured by independent agents; no human validation. q-0306 is complementary (docs-backed) and not simulator-eligible. q-0296 and q-0299 were rewritten after the first pedagogical review. Details: `_docs/reviews/ts-5.3.md`.
+
+## TS 5.4 (2026-12-06)
+
+q-0308 to q-0319 quality-assured by independent agents; no human validation. q-0318 is complementary (docs-backed) and not simulator-eligible. Seven of the first-version questions were rewritten after the first pedagogical review. Details: `_docs/reviews/ts-5.4.md`. Simulator scenario-coverage risk unchanged: eligible per scenario 52, 46, 45, 71, 35, 35 (284 of 315); sc-5 and sc-6 are still the lowest; no filler questions were generated.

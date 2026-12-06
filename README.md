@@ -18,11 +18,11 @@ A bilingual (English and Spanish) learning platform for the **CCAR-F · Claude C
 | 2 · Tool design and MCP integration | 5 of 5 |
 | 3 · Claude Code configuration and workflows | 6 of 6 |
 | 4 · Prompt engineering and structured output | 6 of 6 |
-| 5 · Context management and reliability | 3 of 6 |
-| **Total** | **27 of 30 (90 %)** |
+| 5 · Context management and reliability | 4 of 6 |
+| **Total** | **28 of 30 (93 %)** |
 
-- **303 original practice questions** (EN and ES), 273 of them eligible for a future exam simulator. By domain: 75, 51, 69, 72 and 36 for domains 1–5.
-- 154 glossary terms and 323 flashcards.
+- **315 original practice questions** (EN and ES), 284 of them eligible for a future exam simulator. By domain: 75, 51, 69, 72 and 48 for domains 1–5.
+- 160 glossary terms and 337 flashcards.
 - Per-unit detail: [`_docs/CURRICULUM_COVERAGE.md`](_docs/CURRICULUM_COVERAGE.md).
 
 ### How content is reviewed
@@ -77,7 +77,7 @@ Latest recorded run: see the first entry of [`_docs/TEST_REPORT.md`](_docs/TEST_
 
 ### Roadmap
 
-1. Remaining units: TS 5.4 to TS 5.6 (domain 5).
+1. Remaining units: TS 5.5 and TS 5.6 (domain 5).
 2. Labs, spaced review, the exam simulator and the dashboard.
 3. Full audit, human academic review and, only after that, any publication of the website.
 
@@ -85,8 +85,8 @@ Details: [`_docs/ROADMAP.md`](_docs/ROADMAP.md).
 
 ### Known limitations
 
-- Six task statements, the labs and the simulator are not built.
-- It is not yet shown that every four-scenario combination can fill a 60-item exam; eligible questions for scenarios 1 to 6 are 52, 44, 43, 64, 35 and 35; scenario 5 has the fewest (tied with scenario 6).
+- Two task statements, the labs and the simulator are not built.
+- It is not yet shown that every four-scenario combination can fill a 60-item exam; eligible questions for scenarios 1 to 6 are 52, 46, 45, 71, 35 and 35; scenario 5 has the fewest (tied with scenario 6).
 - End-to-end tests still time out intermittently under load; the cause is not known.
 - The originality screen compares word sequences. It cannot detect translation or close adaptation and is not a legal assessment.
 - Product behaviour changes; documentation references carry their consultation date.
@@ -115,11 +115,11 @@ Plataforma de aprendizaje bilingüe (inglés y español) para la certificación 
 | 2 · Diseño de herramientas e integración MCP | 5 de 5 |
 | 3 · Configuración y flujos de Claude Code | 6 de 6 |
 | 4 · *Prompt engineering* y salida estructurada | 6 de 6 |
-| 5 · Gestión del contexto y fiabilidad | 3 de 6 |
-| **Total** | **27 de 30 (90 %)** |
+| 5 · Gestión del contexto y fiabilidad | 4 de 6 |
+| **Total** | **28 de 30 (93 %)** |
 
-- **303 preguntas de práctica originales** (EN y ES), 273 aptas para un futuro simulador. Por dominio: 75, 51, 69, 72 y 36 en los dominios 1 a 5.
-- 154 términos de glosario y 323 *flashcards*.
+- **315 preguntas de práctica originales** (EN y ES), 284 aptas para un futuro simulador. Por dominio: 75, 51, 69, 72 y 48 en los dominios 1 a 5.
+- 160 términos de glosario y 337 *flashcards*.
 
 ### Cómo se revisa el contenido
 
@@ -137,8 +137,8 @@ Se usan Quarto, módulos de JavaScript, datos JSON, *scripts* de Python, pytest,
 
 ### Hoja de ruta y limitaciones
 
-- Pendiente: la revisión del TS 5.3, el TS 5.4 al TS 5.6 (dominio 5), los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
-- Todavía no se ha demostrado que cualquier combinación de cuatro escenarios complete un examen de 60 ítems; las preguntas aptas de los escenarios 1 a 6 son 52, 44, 43, 64, 35 y 35; el escenario 5 es el que menos tiene (empatado con el escenario 6).
+- Pendiente: el TS 5.5 y el TS 5.6 (dominio 5), los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
+- Todavía no se ha demostrado que cualquier combinación de cuatro escenarios complete un examen de 60 ítems; las preguntas aptas de los escenarios 1 a 6 son 52, 46, 45, 71, 35 y 35; el escenario 5 es el que menos tiene (empatado con el escenario 6).
 - Las pruebas de extremo a extremo todavía tienen tiempos de espera intermitentes con carga; no se conoce la causa.
 - El control de originalidad compara secuencias de palabras: no detecta traducciones ni adaptaciones cercanas y no es una evaluación legal.
 

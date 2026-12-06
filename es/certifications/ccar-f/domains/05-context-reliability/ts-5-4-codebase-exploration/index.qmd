@@ -1,0 +1,83 @@
+---
+title: "TS 5.4 · El contexto al explorar bases de código grandes"
+subtitle: "Cómo mantener útiles los hallazgos cuando la exploración es más larga que la ventana: delegar la lectura, escribir las cosas, traspasar resúmenes y reanudar tras un fallo"
+description: "Unidad de aprendizaje del task statement 5.4 de CCAR-F: por qué las exploraciones largas convierten las respuestas concretas en genéricas, cómo los subagentes aíslan la lectura voluminosa, cómo un archivo de notas lleva los hallazgos más allá de la ventana, cómo un resumen abre la fase siguiente, cómo el estado por agente y un manifest permiten reiniciar y qué hace /compact. Incluye una simulación sin conexión, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 5 · 15 %]{.cch-pill} [Guía v1.1, p. 22]{.cch-pill} [≈ 2 horas]{.cch-pill} [Se apoya en el TS 1.2, el TS 1.7 y el TS 5.1]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Explorar una base de código que no conoces es sobre todo leer. Cada resultado de búsqueda y cada archivo abierto cae en la misma ventana que la pregunta que te hicieron. Tras unas docenas de pasos suelen fallar tres cosas.
+
+- **La deriva.** Si le preguntas por algo que leyó hace una hora, el agente describe la categoría de código en lugar de nombrar el archivo que abrió. La respuesta suena bien y no nombra nada que puedas comprobar.
+- **La inundación.** Una búsqueda amplia devuelve mil líneas. Las líneas sirven un minuto y después acompañan el resto de la sesión, desplazando lo que importa.
+- **El reinicio.** El trabajo falla, o vuelves al día siguiente, y el único registro de lo aprendido es una conversación que ya no existe.
+
+Las tres comparten una raíz: **la ventana es el lugar equivocado para guardar hallazgos, y el agente principal es el lugar equivocado para hacer la lectura voluminosa.** Las soluciones tratan de dónde vive cada cosa. La lectura voluminosa va a un subagente cuya ventana puedes desechar. Los hallazgos van a un archivo que sobrevive a cualquier ventana. Lo que aprendió una fase entra en el primer *prompt* de la siguiente como un resumen breve. El estado por agente y un *manifest* permiten que un reinicio continúe en lugar de repetir. Y cuando una sesión debe seguir en la misma ventana, eliges lo que conserva un resumen.
+
+Esta unidad se apoya en el [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd) (coordinadores y subagentes), el [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) (sesiones, reanudar y bifurcar) y el [TS 5.1](../ts-5-1-conversation-context/index.qmd) (mantener los datos exactos fuera del historial resumido). El TS 5.1 trata de una conversación larga con un cliente; este trata de una investigación larga sobre un cuerpo de código.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Las afirmaciones sobre cómo Claude Code y el Agent SDK tratan el contexto de los subagentes, qué hacen `/compact` y `/clear`, qué sobrevive a la compactación y cuánto cuestan los subagentes están *respaldadas por la documentación* (consultada el 2026-12-06; discrepancia X-27) y se citan donde se usan. **El repositorio de venta de pasajes de transbordador, los registros del almacén, la «ventana» medida en palabras y todas las cifras que imprimen los ejemplos son inventados.** El modelo de ventana simula una consecuencia de un contexto lleno (los datos concretos que ya no están delante del agente se sustituyen por afirmaciones genéricas); no es un modelo de cómo se degrada Claude, y aquí nada llama a un modelo, una API ni una red. Los ejemplos no muestran con qué frecuencia ocurre la deriva en la práctica.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas hacerlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-5.4"}
+1. Reconocer las señales de que una exploración larga perdió sus datos concretos y explicar por qué una ventana mayor solo las retrasa.
+2. Decidir qué preguntas delegar a un subagente, escribir un *prompt* que se baste solo y acotar lo que vuelve, y decir cuándo es mejor leer directamente.
+3. Mantener los hallazgos en un archivo de notas: qué contiene cada entrada, cuándo se escribe, cuándo se lee y cómo se mantiene veraz.
+4. Escribir el resumen de traspaso que cierra una fase de exploración y abre la siguiente, separando lo verificado de lo conjeturado.
+5. Diseñar la recuperación tras un fallo con archivos de estado por agente y un *manifest*, incluida la forma en que un reinicio comprueba que el estado guardado sigue siendo válido.
+6. Elegir entre `/compact` con un foco, un archivo de notas y una sesión nueva, y explicar qué pierde cada uno.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| Un coordinador delega y agrega; un subagente parte con su propio contexto | [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd) |
+| Cómo se reanudan y se bifurcan las sesiones, y qué siembra un resumen | [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) |
+| Los datos exactos viven fuera del historial resumido | [TS 5.1](../ts-5-1-conversation-context/index.qmd) |
+| Cómo se informan los fallos y los resultados parciales entre agentes | [TS 5.3](../ts-5-3-error-propagation/index.qmd) |
+| Funciones, diccionarios y JSON de Python 3.10+ | — |
+
+## Qué exige el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cinco habilidades para el TS 5.4 (guía p. 22), reformulados aquí con otras palabras y agrupados por el problema que resuelven, no en el orden de la guía.
+
+::: {.table-responsive}
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | A medida que se lee más código, las respuestas dejan de nombrar lo que realmente se abrió y pasan a describir la categoría de código; la causa es el volumen acumulado, no un paso defectuoso. | [La deriva](01-window-and-delegation.qmd#drift) | 1 | Intermedio 2, Avanzado 2 | 308, 315 |
+| K3 | La lectura voluminosa puede hacerse en la ventana independiente de un subagente; el agente principal se queda en la visión de conjunto y recibe solo la respuesta del subagente. | [Delegación](01-window-and-delegation.qmd#delegation) | 2 | Básico 2, Avanzado 2 | 309, 310, 318, 319 |
+| S1 | Enviar a un subagente una pregunta acotada, con todo lo que necesita escrito en su *prompt* y un límite a lo que devuelve. | [Delegación](01-window-and-delegation.qmd#delegation) | 2 | Básico 2, Avanzado 1 | 309, 319 |
+| K2 | Los hallazgos escritos en un archivo siguen disponibles cuando la ventana ya dejó atrás la lectura que los produjo. | [Notas](02-notes-phases-resume.qmd#notes) | 3 | Básico 1, Intermedio 2 | 308, 314 |
+| S2 | Escribir cada hallazgo en un archivo de notas en cuanto se hace, y abrir ese archivo antes de responder cualquier cosa que dependa de hallazgos anteriores. | [Notas](02-notes-phases-resume.qmd#notes) | 3 | Básico 1, Intermedio 2 | 308, 314, 316 |
+| S3 | Cerrar cada fase con un resumen de traspaso condensado de lo que estableció, y colocarlo al comienzo del primer *prompt* de cada agente de la fase siguiente. | [Resúmenes entre fases](02-notes-phases-resume.qmd#phases) | 4 | Intermedio 1 | 312 |
+| K4 | Un trabajo formado por varios agentes sobrevive a un fallo cuando cada agente deja su resultado en un lugar fijo y el coordinador mantiene una lista de lo completo, que se lee primero al reiniciar. | [Estado y reanudación](02-notes-phases-resume.qmd#resume) | 5 | Intermedio 3, Avanzado 1 | 313, 317 |
+| S4 | Planificar el fallo: al reiniciar, leer primero la lista, reutilizar los resultados terminados que siguen vigentes, dar sus hallazgos condensados a los agentes que se repiten y volver a ejecutar el resto. | [Estado y reanudación](02-notes-phases-resume.qmd#resume) | 5 | Intermedio 3, Avanzado 1 | 313, 317 |
+| S5 | Si una sesión que debe continuar está saturada de salida voluminosa de búsquedas y archivos, reducirla con `/compact` y nombrar lo que el resumen debe conservar. | [Compactar](02-notes-phases-resume.qmd#compact) | 3 | Avanzado 2 | 311, 316 |
+{.cch-ks-table}
+:::
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-5.4"}
+1. [La ventana y la delegación: la deriva, la inundación y los subagentes](01-window-and-delegation.qmd)
+2. [Notas, resúmenes de traspaso entre fases, reanudar tras un fallo y compactar](02-notes-phases-resume.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*respaldado por la guía*). Lo que Claude Code y el Agent SDK hacen con las ventanas de los subagentes, `/compact`, `/clear` y la compactación está *respaldado por la documentación* (consultada el 2026-12-06; discrepancia X-27) y se marca como **complementario** donde va más allá de lo que dice la guía. El formato de las notas, el resumen de traspaso, los archivos de estado, el *manifest* y la comprobación de validez son **explicaciones originales**: la documentación no describe ningún esquema así. El repositorio del transbordador, los registros del almacén y el modelo de ventana son **decisiones didácticas**.

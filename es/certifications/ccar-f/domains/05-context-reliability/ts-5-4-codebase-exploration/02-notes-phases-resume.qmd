@@ -1,0 +1,196 @@
+---
+title: "2 · Notas, resúmenes, reanudar y compactar"
+subtitle: "TS 5.4 · Mantener los hallazgos fuera de la ventana, abrir la fase siguiente con información, reiniciar tras un fallo y elegir qué conserva un resumen"
+description: "Cómo un archivo de notas lleva los hallazgos más allá de la ventana, qué contiene una entrada y cómo se mantiene veraz, cómo un resumen de traspaso cierra una fase de exploración y abre la siguiente, cómo el estado por agente y un manifest permiten un reinicio que comprueba lo que reutiliza y qué conserva /compact, con cada fallo mostrado y corregido en código."
+body-classes: cch-unit
+---
+
+## Notas {#notes}
+
+Un **archivo de notas** es un archivo que el agente escribe durante la exploración y vuelve a leer después. A menudo se le llama *scratchpad*. Su trabajo es concreto: guardar los hallazgos en un lugar que no dependa de la ventana, de modo que un hallazgo hecho en la pregunta 1 pueda usarse en la pregunta 40.
+
+El Ejemplo 3 vuelve a ejecutar las ocho preguntas, esta vez con una línea escrita en un archivo después de cada hallazgo y con el archivo leído de nuevo cuando se necesitan las respuestas.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex3_notes.md >}}
+
+En la Parte A las notas cuestan 87 palabras en total, y la misma ventana que respondía tres de ocho preguntas ahora responde las ocho. La ventana no creció. Los hallazgos dejaron de depender de ella.
+
+### Qué contiene una entrada {#entry}
+
+Una entrada debe poder usarla alguien que no estuvo allí, lo que incluye al mismo agente cuando la ventana ya avanzó.
+
+| Campo | Ejemplo | Por qué |
+|---|---|---|
+| Dónde | `bookings/holds.py::SeatHoldReaper` | una ruta y un símbolo se pueden comprobar y buscar |
+| Qué hace, en una línea | «expira las reservas que nadie pagó tras doce minutos» | basta para decidir si vale la pena reabrirlo |
+| La revisión en que se leyó | `r41` | permite a un lector posterior saber si el código se movió |
+| Estado | verificado en el código, o solo sospechado | separa lo que se leyó de lo que se conjeturó |
+| Pregunta abierta, si la hay | «¿quién más lo llama además del trabajo nocturno?» | el siguiente paso viaja con el hallazgo |
+
+### Cuándo escribir y cuándo leer {#when}
+
+- **Escribe cuando se hace el hallazgo**, no al final. Una nota escrita de memoria tras treinta pasos está sujeta a la deriva que existe para prevenir.
+- **Lee antes de responder cualquier cosa que dependa de hallazgos anteriores**, y antes de empezar una fase nueva. Un archivo de notas que nunca se consulta es solo un diario.
+- **Mantenlo lo bastante pequeño para cargarlo entero.** Un archivo que el agente no puede volver a leer de una vez no se volverá a leer.
+
+### Notas mal hechas {#ap-notes}
+
+La Parte B del Ejemplo 3 ejecuta los dos fallos comunes.
+
+- **Nunca se vuelven a leer.** Las notas existen, 87 palabras, y el recuento de respuestas vuelve a tres de ocho. **El diagnóstico** es que nada en la rutina del agente lo mandaba al archivo. **La corrección** es una regla en la tarea: «antes de la respuesta final, lee `notes.md`», o una lectura al inicio de cada fase.
+- **Un volcado en lugar de notas.** El agente pega en las notas cada archivo que lee. El archivo llega a 1 563 palabras, no cabe en la ventana y no se puede cargar. **El diagnóstico** es que las notas se usaron como copia de la evidencia, y heredan su tamaño. **La corrección** es una línea por hallazgo con una ruta que lleve de vuelta a la evidencia.
+
+Un tercer fallo son las **notas que quedaron obsoletas** (Parte D). Se escribe una entrada para `bookings/holds.py::SeatHoldReaper` en la revisión `r41` y luego la clase se renombra `HoldExpiryJob`. **El fallo**: con la comprobación de revisión desactivada, la nota de diseño cita `SeatHoldReaper`, un símbolo que ya no existe en el código. **El diagnóstico** es que una entrada registra lo que era cierto cuando se escribió, nada más. **La corrección** es la revisión y el *hash* de cada entrada: antes de usar una entrada para algo que importa (una edición, una afirmación en un informe), compáralos con el archivo. Con la comprobación activada, la entrada se marca `recheck`, el agente vuelve al archivo y cita `HoldExpiryJob`. La comprobación cuesta una comparación.
+
+::: {.callout-note}
+## Complementario (X-27)
+
+Claude Code conserva instrucciones entre sesiones en archivos CLAUDE.md y en la memoria automática, ambos cargados al inicio de cada sesión ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), consultada el 2026-12-06). Esos llevan reglas permanentes y preferencias aprendidas. Un archivo de notas para una investigación es una convención que defines tú; la documentación no nombra ningún archivo así.
+:::
+
+## Resúmenes entre fases {#phases}
+
+Las exploraciones grandes vienen en fases: primero un mapa («¿cuáles son las áreas y sus entidades principales?»), luego una mirada más de cerca a cada área. Los agentes de la segunda fase parten con ventanas vacías. Si empiezan de cero, cada uno repite el estudio inicial.
+
+El remedio es un **resumen de traspaso** (*brief*): la salida de la primera fase, condensada y escrita en el primer *prompt* de cada agente de la segunda fase. El Ejemplo 4 ejecuta cinco agentes de segunda fase, cada uno listando los archivos que mencionan la clase principal de su área, con cuatro tipos de resumen.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex4_phases.md >}}
+
+Las cuatro ejecuciones llegan a los mismos hallazgos. Lo que cambia es el trabajo:
+
+| Resumen de traspaso | Palabras leídas | Qué pasó |
+|---|---|---|
+| Ninguno | 2 911 | cada agente buscó su área, abrió todos los archivos candidatos y luego hizo su tarea real |
+| Vago («fares y bookings parecen importantes») | 2 961 | no se nombró ninguna entidad, así que el descubrimiento corrió igual, y el *prompt* fue más largo |
+| Resumen de traspaso del estudio inicial | 1 114 | cada agente fue directo a su tarea |
+| Transcripción cruda del estudio inicial | 10 379 | los hechos estaban ahí, enterrados en unas 1 900 palabras de salida de herramientas repetidas cinco veces |
+
+### Una conjetura en el resumen de traspaso {#ap-guess}
+
+La Parte B del Ejemplo 4 mete en el resumen de traspaso una conjetura falsa («la pasarela de SMS expira las reservas de asiento»), una vez rotulada como conjetura y otra sin rótulo. **El fallo**: la conjetura sin rótulo se repite como un hecho y el informe final hace una afirmación falsa; la rotulada se comprueba contra el código, se rechaza, y el informe no hace ninguna. **El diagnóstico** es que, una vez dentro de un *prompt*, nada salvo su rótulo distingue una sospecha de un hecho verificado. **La corrección** es marcar cada conjetura como tal, con su procedencia, y hacer que el primer agente que toque esa área la confirme o la rechace.
+
+### Qué entra en un resumen de traspaso {#brief}
+
+- **Hechos verificados con punteros**: ruta, símbolo, una línea cada uno, para que el agente siguiente pueda comprobarlos.
+- **Decisiones ya tomadas**: «ignora `legacy/`», con el motivo.
+- **Conjeturas, marcadas como conjeturas.** Una sospecha que viaja sin rótulo llega como un hecho. El agente de la segunda fase se apoyará en ella, y el informe final la afirmará.
+- **La pregunta que debe responder este agente**, y el tamaño de la respuesta que quieres.
+
+Lo que se queda fuera es la evidencia misma. El contenido de los archivos del estudio y la salida de las búsquedas son exactamente lo que delegaste para no cargarlo.
+
+### Cuándo no basta un resumen {#brief-limits}
+
+Un resumen de traspaso pierde información por diseño. Si un agente de la segunda fase descubre que un puntero es incorrecto, debe decirlo en su respuesta y no repararlo en silencio, porque las demás afirmaciones de la primera fase podrían estar mal de la misma forma. Y si la primera fase produjo solo unos pocos hallazgos, ahórrate la ceremonia: ponlos en el *prompt* tal cual.
+
+## Reanudar tras un fallo {#resume}
+
+Una exploración larga puede detenerse por razones ajenas al código: un fallo, un límite de tasa, un equipo cerrado. Si el trabajo de cada agente vive solo en una ventana, el reinicio parte de cero. El **estado estructurado** lo cambia. Cada agente escribe su resultado en un lugar conocido cuando termina, y el coordinador mantiene un **manifest**: un índice que lista los agentes, dónde está el estado de cada uno y si terminó. Al reanudar, el coordinador carga primero el *manifest*.
+
+El Ejemplo 5 ejecuta cinco agentes con archivos de estado y un *manifest*, y hace fallar la ejecución cuando el tercer agente ya hizo su trabajo.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex5_resume.md >}}
+
+La Parte A es la línea base: sin estado guardado, un reinicio vuelve a leer las 2 911 palabras. La Parte B reanuda desde el *manifest*. Se habían guardado dos agentes, así que se reutilizan, y se repiten tres (el tercero había terminado su trabajo pero falló antes de guardarlo, así que ese trabajo se pierde) a un costo de 1 436 palabras.
+
+### El algoritmo de reanudación {#algorithm}
+
+1. Carga el *manifest*. Si falta o no se puede leer, dilo; no adivines qué agentes terminaron.
+2. Para cada agente que el *manifest* da por terminado, carga su archivo de estado y comprueba que siga siendo válido (véase abajo). Reutilízalo si lo es.
+3. A todos los demás agentes, vuelve a lanzarlos. Pon en su *prompt* los hallazgos condensados de los agentes terminados de los que dependen (los resultados de una línea, no los archivos de estado completos), para que continúe desde hallazgos y no redescubra. Si cambió lo que ese agente leyó, di qué archivo cambió.
+4. Después de que cada agente termina, escribe primero su estado y actualiza el *manifest* en segundo lugar. La entrada del *manifest* es el punto de confirmación: dice «este archivo de estado está completo».
+
+Con agentes en paralelo, da al coordinador el derecho exclusivo de escribir el *manifest*. Los agentes escriben sus propios archivos de estado e informan al coordinador, que agrega la entrada. Varios agentes agregando líneas a un mismo *manifest* es una condición de carrera (se describe, no se ejecuta: exigiría concurrencia real, que la simulación determinista evita).
+
+### Reanudar mal {#ap-resume}
+
+Cuatro maneras de perder o falsear lo que una reanudación debía recuperar, cada una con su fallo, su diagnóstico y su corrección.
+
+### Confiar en el *manifest* después de que cambió el código {#ap-stale}
+
+La Parte C renombra una clase en `bookings/holds.py` mientras la ejecución está detenida. La reanudación ciega reutiliza el resultado guardado de bookings y devuelve `SeatHoldReaper`, una clase que ya no existe. **El diagnóstico** es que el *manifest* registra que un agente terminó, no si sus hallazgos siguen siendo ciertos. **La corrección** es guardar, con cada estado, una huella de lo que el agente leyó (aquí un *hash* del archivo; un identificador de revisión del repositorio es más tosco pero más barato) y compararla al reanudar. La reanudación con comprobación vuelve a ejecutar bookings y devuelve `HoldExpiryJob`. El costo es una comparación por agente, pequeña frente a releer. En la simulación la huella cubre solo el archivo de la entidad, no los demás archivos buscados; una huella real debe cubrir todo de lo que depende la respuesta del agente.
+
+### Escribir el *manifest* antes que el estado {#ap-order}
+
+La Parte E registra `fares` como terminado en el *manifest* y luego falla mientras se escribe su archivo de estado. **El fallo**: el *manifest* lista `bookings` y `fares`, pero `state/fares.json` tiene 0 caracteres, y la reanudación que cree al *manifest* da `fares` por perdido y no lo vuelve a ejecutar, así que falta su respuesta. **El diagnóstico** es que la entrada del *manifest* dijo «completo» antes de que lo estuviera el estado. **La corrección** es el orden del algoritmo: primero el estado, después el *manifest*. Con ese orden, el mismo fallo deja el *manifest* listando solo `bookings`, y la reanudación repite `fares` junto con los demás. Un fallo cuesta entonces una repetición y nunca una respuesta que falta.
+
+### Archivos de estado completos en cada *prompt* {#ap-whole}
+
+Al reanudar, dar a cada agente que se repite los archivos de estado completos de todos los demás (Avanzado 1, elemento B) repite el fallo de la transcripción cruda de la tabla anterior: miles de palabras en cada *prompt* donde bastaría una línea por hallazgo. Este se describe, no se ejecuta.
+
+### Escribir el *manifest* sobre el mismo archivo {#ap-inplace}
+
+La Parte D interrumpe la escritura del *manifest*. Escrito directamente, el archivo queda con los primeros 25 caracteres de un documento JSON: la reanudación no puede interpretarlo, informa «cannot resume», y los archivos de estado que se habían guardado quedan inalcanzables. **La corrección** es escribir en un archivo temporal y renombrarlo sobre el real: el renombrado es todo o nada, así que un fallo deja intacto el *manifest* anterior. El archivo temporal sobrante es inofensivo y se sobrescribe después.
+
+::: {.callout-note}
+## Complementario (X-27)
+
+Claude Code también guarda cada sesión como un archivo local para poder reanudarla (`claude --continue`, `claude --resume`) o bifurcarla, y el SDK puede reanudar una sesión por su ID. Un subagente reanudado conserva todo su historial, y cada llamada nueva a un subagente, en otro caso, inicia una instancia nueva ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), [subagents](https://code.claude.com/docs/en/sub-agents), consultadas el 2026-12-06). Eso reanuda una conversación. El *manifest* de esta unidad reanuda un *trabajo* formado por varios agentes, y es un diseño propio: la documentación no define ningún formato de *manifest*.
+:::
+
+## Compactar {#compact}
+
+A veces la sesión tiene que seguir en la misma ventana: el trabajo es un solo hilo y la salida de descubrimiento lo ha llenado. `/compact` resume la conversación hasta ese punto y continúa desde el resumen. Puedes darle instrucciones sobre lo que debe conservar el resumen.
+
+La Parte C del Ejemplo 3 modela esto. El modelo es tosco: un resumen que reemplaza la ventana y se conserva el resto de la ejecución, y que solo guarda los hallazgos que coinciden con un foco.
+
+| Qué pasó | Respuestas aún concretas |
+|---|---|
+| Compactar tras la pregunta 3, sin foco | 3 de 8: el resumen no conservó hallazgos (en la simulación; un resumen real puede conservar algunos, pero de forma impredecible), así que solo sobrevivieron las tres últimas lecturas |
+| Compactar tras la pregunta 3, con foco en dos áreas | 5 de 8: el resumen conservó esos dos hallazgos |
+| Compactar sin foco, con las notas leídas de nuevo al final | 8 de 8: los hallazgos nunca dependieron del resumen |
+
+De ahí se siguen dos reglas.
+
+- **Nombra lo que debe conservarse.** Un resumen automático o sin foco decide por su cuenta qué importó, y el detalle del inicio de la sesión es lo que más probablemente se pierde.
+- **Todo lo exacto va en un archivo, no en un resumen.** Un resumen es prosa escrita para ser breve. Una lista de doce sitios de llamada que deben cambiarse todos, o un conjunto de identificadores que deben coincidir exactamente, debe escribirse antes de compactar y volver a leerse después.
+
+Compactar no sustituye a delegar. Reduce lo que ya está en la ventana; no impide que la siguiente búsqueda la vuelva a llenar.
+
+::: {.callout-note}
+## Comportamiento documentado, rotulado como complementario (X-27)
+
+De la documentación actual (consultada el 2026-12-06):
+
+- `/compact [instructions]` libera contexto resumiendo la conversación, con instrucciones de foco opcionales como `/compact focus on the API changes`. También puedes agregar a CLAUDE.md una sección «Compact Instructions» para controlar lo que conserva la compactación ([commands](https://code.claude.com/docs/en/commands), [how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)).
+- Claude Code compacta automáticamente al acercarse la ventana a su límite; «el resumen conserva tus solicitudes y los fragmentos de código clave, pero se pueden perder instrucciones detalladas del inicio de la conversación» ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)).
+- Tras la compactación, el CLAUDE.md de la raíz del proyecto y la memoria automática se reinyectan desde el disco, y se vuelven a leer hasta cinco de los archivos leídos o editados modificados más recientemente. Las reglas con alcance por ruta y los CLAUDE.md anidados cargados antes se resumen junto con el resto ([explore the context window](https://code.claude.com/docs/en/context-window)). Los *hooks* SessionStart que coinciden con la fuente `compact` se ejecutan de nuevo y agregan su salida al contexto compactado.
+- `/clear` inicia una conversación nueva con el contexto vacío; para liberar espacio y seguir en la misma conversación, la documentación indica usar `/compact` ([commands](https://code.claude.com/docs/en/commands)). `/context` muestra qué está usando la ventana.
+- Ejecutar `/compact` en una sesión larga es en sí una solicitud grande, porque lee toda la conversación para resumirla ([best practices](https://code.claude.com/docs/en/best-practices)).
+:::
+
+El resumen de la simulación es un modelo, no una descripción de cómo escribe uno Claude Code.
+
+Este es el comando de Claude Code. La compactación del lado del servidor de la API descrita en el [TS 5.1](../ts-5-1-conversation-context/index.qmd) es una función distinta de la plataforma.
+
+## Elegir entre ellos {#choosing}
+
+| Situación | Recurre a | Qué te cuesta |
+|---|---|---|
+| Una búsqueda amplia o una lectura completa cuyo resultado no reutilizarás | un subagente con una respuesta acotada | sus propios tokens; un *prompt* escrito para un extraño |
+| Hallazgos que deben seguir siendo exactos mañana, o tras un reinicio | un archivo de notas | una escritura por hallazgo y una lectura antes de usarlo |
+| La fase siguiente de una exploración grande | un resumen de traspaso en el primer *prompt* de cada agente | el trabajo de condensar; lo que el resumen deje fuera |
+| Un trabajo largo con varios agentes que puede fallar | estado por agente y un *manifest* | una comprobación de validez al reanudar |
+| Un hilo continuo que superó la ventana | `/compact` con un foco | todo lo que el foco no nombre queda resumido |
+| Trabajo no relacionado después de la tarea actual | `/clear` y un *prompt* nuevo | la conversación (se puede reanudar, pero ya no está en la ventana) |
+
+La opción contraria gana más a menudo de lo que parece. Para una tarea corta, nada de esta maquinaria vale su costo; una sola ventana es más simple y suficiente. Para un trabajo muy largo, `/compact` por sí solo no alcanza, y el archivo de notas es lo que queda cuando los resúmenes ya se han resumido.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un agente termina de estudiar un sistema heredado de cuentas y su archivo de notas dice «la lógica de contabilización probablemente está en el módulo batch». Empieza la fase 2 y seis agentes se apoyan en esa línea. ¿Qué debieron decir las notas y por qué importa?
+Debieron marcar la línea como una sospecha, con su procedencia («de un comentario en el encabezado del módulo batch; no confirmado en el código»). Sin rótulo, una conjetura viaja a seis *prompts* como un hecho, y los hallazgos de cada agente se apoyan en ella. Una conjetura marcada puede comprobarla el primer agente que toque esa área.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. El coordinador de una exploración nocturna falla a las 3 a. m. Tras reiniciar, su *manifest* lista nueve de doce agentes como terminados. Antes de reutilizarlos, ¿qué es lo único que vale la pena comprobar y por qué no lo responde ya el *manifest*?
+Si lo que cada agente leyó sigue siendo lo mismo. El *manifest* registra que un agente terminó, no que sus hallazgos sigan siendo ciertos; si el repositorio cambió durante la noche, el estado de un agente terminado puede describir código que ya no existe. Compara con el código actual la huella guardada junto a cada estado, y vuelve a ejecutar solo los agentes cuya entrada cambió.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un compañero dice: «ya compactamos automáticamente, así que no necesitamos un archivo de notas». ¿Qué no te da el resumen automático?
+Control y exactitud. El resumen se escribe para ser breve y decide por su cuenta qué importa; el detalle del inicio de la sesión es lo que más probablemente se pierde. Tampoco sobrevive al final de la sesión de una forma que puedas abrir y comprobar. Un archivo conserva exactamente lo que se escribió, puede releerse tras cualquier número de compactaciones y puede revisarlo una persona.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="notes"}
+:::

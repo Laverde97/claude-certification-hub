@@ -1,0 +1,168 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 5.4 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas de práctica originales, flashcards, glosario, lista de dominio y referencias del TS 5.4."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los sistemas, conteos y cifras de abajo son inventados para practicar.
+
+### Básico 1 — ¿Dónde vive cada cosa? {#ex-basic-1}
+
+Un agente explora durante una semana un sistema heredado de nómina. Para cada elemento, elige dónde debe vivir: solo en la ventana, en un archivo de notas, en un resumen de traspaso para la fase siguiente, en las instrucciones permanentes del proyecto (CLAUDE.md) o en ninguna parte. (a) La clase que redondea las horas extra. (b) Un resultado de 3 000 líneas al buscar la palabra «tax». (c) La decisión de tratar la carpeta `archive/` como código muerto. (d) La regla del equipo de que los archivos generados nunca se editan a mano. (e) Una corazonada de que el módulo batch contabiliza asientos del libro mayor. (f) El texto completo de un archivo de 400 líneas que ya se resumió en una línea.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Notas, como `path::symbol` con una línea sobre lo que hace; se necesitará mucho después de que la ventana haya avanzado, y va al resumen de traspaso si una fase posterior se apoya en ella. (b) Solo en la ventana, o mejor en la ventana de un subagente: es desechable y no debe conservarse nada salvo lo que se concluyó de ella. (c) Notas y resumen de traspaso: es una decisión que los agentes posteriores deben respetar, con su motivo. (d) CLAUDE.md: es una regla permanente para todas las sesiones, no un hallazgo de esta exploración. (e) Notas, marcada como sospecha, y en el resumen de traspaso solo con ese rótulo. (f) En ninguna parte: basta la línea de resumen con su ruta, y el archivo puede reabrirse. Solo (b) y (f) pueden perderse sin problema. (a), (c) y (e) desaparecen con la ventana si no se escriben, y (d) ya está a salvo si figura en CLAUDE.md.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Escribe un *prompt* para un desconocido {#ex-basic-2}
+
+Llevas una hora averiguando que una biblioteca de precios en `core/pricing/` lee un objeto de configuración llamado `TaxTable`, y quieres saber todos los módulos que lo leen, con la línea, sin cargar los resultados de la búsqueda en tu propia ventana. Escribe el *prompt* para un subagente nuevo y di para qué sirve cada parte.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Un buen *prompt* tiene: **la pregunta** («lista todos los módulos que leen el objeto de configuración `TaxTable`»); **un punto de partida** (el objeto está definido en `core/pricing/`; busca su nombre desde ahí); **qué ignorar** (`archive/` y los archivos generados); **la forma y el tamaño de la respuesta** («una línea por lector: path:line y la función; máximo 25 líneas; si hay más, da el recuento y las 25 más cercanas a `core/`»); y **qué decir si no se encuentra nada** («informa que la búsqueda se ejecutó y no encontró lectores, y lista los términos usados»). Cada parte cumple una función concreta: el punto de partida ahorra descubrimiento, la lista de exclusiones protege la ventana del subagente, el formato protege la tuya y la regla del resultado vacío mantiene «no encontró nada» distinguible de «falló».
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Escribe el resumen de traspaso {#ex-int-1}
+
+La fase 1 de un estudio del sistema de citas de una clínica produjo estas notas: (1) `booking/slots.py::SlotPlanner`, verificada, construye los huecos libres de cada médico; (2) `booking/reminders.py::ReminderJob`, verificada, envía un recordatorio el día anterior; (3) `billing/copay.py::CopayRule`, verificada, pero aún no se ha localizado la tabla de tarifas que lee; (4) una sospecha, por el nombre de una variable, de que `booking/waitlist.py` también pasa a los pacientes en espera a los huecos cancelados; (5) una sospecha, por un comentario, de que `reports/daily.py` escribe las cancelaciones de vuelta en las tablas de reservas; (6) el texto completo de cinco archivos y dos resultados de búsqueda largos. La fase 2 enviará tres agentes: uno para la agenda, otro para la facturación y otro para los informes. Escribe el resumen de traspaso y di qué dejas fuera.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Resumen de traspaso: «Verificado: `booking/slots.py::SlotPlanner` construye los huecos libres; `booking/reminders.py::ReminderJob` envía el recordatorio del día anterior; `billing/copay.py::CopayRule` calcula el copago (la tabla de tarifas que lee sigue sin localizarse, así que eso queda abierto). Sospechado, no verificado: `booking/waitlist.py` quizá pasa a los pacientes en espera a los huecos cancelados (solo por el nombre de una variable); `reports/daily.py` quizá escribe las cancelaciones de vuelta en las tablas de reservas (solo por un comentario). No se marca nada para ignorar. Tu tarea: [la pregunta propia del agente y el tamaño de la respuesta]». Deja fuera los cinco archivos y los dos resultados de búsqueda: son la evidencia, cada agente puede reabrir lo que necesite mediante las rutas, y llevarlos pondría miles de palabras en tres *prompts*. Conserva las dos sospechas rotuladas e indica quién debe resolver cada una (el agente de agenda la lista de espera, el de informes la escritura de vuelta), y conserva la pregunta abierta sobre la tabla de tarifas porque el agente de facturación tendrá que empezar por ahí.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Un protocolo de notas para tres días {#ex-int-2}
+
+Un ingeniero explorará durante tres días el código de un servicio de mapas, en sesiones de unas dos horas, con compañeros que integran código entre sesiones. Define un protocolo para el archivo de notas: cuándo se escriben las entradas, qué lleva cada una, cuándo se lee el archivo y qué ocurre al empezar el segundo día.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Escribe una entrada en cuanto se hace el hallazgo: `path::symbol`, una línea, la revisión leída, un estado (verificado o sospechado) y cualquier pregunta abierta. Lee el archivo completo al inicio de cada sesión, antes de cada fase y antes de escribir cualquier respuesta final. Al empezar el segundo día, compara la revisión actual con la registrada en cada entrada; a las entradas cuyos archivos cambiaron, márcalas `recheck` y reabre esos archivos antes de apoyarte en ellas. Mantén las entradas en una línea para que el archivo siga siendo lo bastante pequeño para cargarlo entero, y mueve los asuntos cerrados a una sección aparte. Los puntos fijos son: escrita al descubrir, leída antes de usarla, atada a una revisión. Los tamaños y la cadencia son decisión del equipo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Transferencia: análisis nocturno de registros {#ex-int-3}
+
+Un coordinador analiza los registros de la noche anterior de doce servicios, con un agente por servicio, para hallar qué servicio mostró primero errores. Los registros se siguen ampliando mientras corre el trabajo, y la máquina puede reiniciarse. Diseña el estado, el *manifest* y la comprobación de validez, y di qué distingue este contexto de leer archivos de código fuente.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Fija la ventana de análisis al inicio («de las 22:00 a las 06:00 de la fecha dada») y da a cada agente ese mismo corte, de modo que la entrada deje de cambiar. Cada agente escribe su estado (hora del primer error, recuento de errores, las líneas que lo respaldan) en su propio archivo, y el coordinador registra `done` en el *manifest* después de que el archivo esté completo, usando un archivo temporal y un renombrado. La comprobación de validez es una huella del segmento del registro dentro de la ventana (por ejemplo su longitud en bytes y un *hash*), no del archivo completo que sigue creciendo, porque las líneas agregadas después del corte no cambian la respuesta. Al reanudar, reutiliza un agente solo si la huella de su segmento sigue coincidiendo. La diferencia con los archivos de código fuente es que los registros crecen por el final (se les agregan líneas): sin una ventana fija, cada reanudación vería una entrada «cambiada» y volvería a ejecutarlo todo, y con una ventana fija solo hace falta repetir cuando un segmento se truncó o se reemplazó.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Encuentra los defectos {#ex-adv-1}
+
+Cinco decisiones del registro de una ejecución de exploración: (A) El coordinador agrega un agente al *manifest* como `done` y después escribe el archivo de estado del agente. (B) Al reanudar, cada agente que se repite recibe los archivos de estado completos de los otros once, unas 2 000 palabras cada uno. (C) Una entrada de notas dice «la lógica de reintentos vive en `utils/` (probablemente)» y no lleva estado. (D) A un subagente se le pide que devuelva el contenido de los archivos que coincidieron «para que podamos verificarlos». (E) Al reanudar, el coordinador repite solo los agentes cuya huella guardada ya no coincide con la fuente, y pone en el *prompt* de cada agente repetido los hallazgos de una línea de los pares de los que depende. ¿Cuáles son defectos, cuál es correcto y cómo se llama cada defecto en esta unidad?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+A es el *manifest* escrito antes que su estado (sección «Escribir el *manifest* antes que el estado», Ejemplo 5 Parte E): tras un fallo entre las dos escrituras, la reanudación confía en una entrada que apunta a nada; escribe primero el estado y usa la entrada del *manifest* como punto de confirmación. B son archivos de estado completos en cada *prompt* (misma sección): 22 000 palabras de estado en cada *prompt*, cuando cada agente solo necesita los hallazgos que atañen a su trabajo. C es una conjetura sin rótulo («Una conjetura en el resumen de traspaso», Ejemplo 4 Parte B): se leerá después como un hecho. D es el subagente que devuelve todo lo que leyó (Ejemplo 2 Parte B): devolver el contenido pone la inundación de vuelta en la ventana del padre; pide punteros y deja que el padre abra el único archivo dudoso. E es correcto: la validez se comprueba por agente, así que solo se repite el trabajo inválido, y los *prompts* llevan hallazgos condensados, no archivos de estado completos. Cuatro defectos (A, B, C, D) y una entrada correcta (E).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Elige el mecanismo {#ex-adv-2}
+
+Para cada situación, elige entre leer directamente, un subagente, un archivo de notas, `/compact` con un foco y una sesión nueva, y nombra el costo de tu elección y un caso en que ganaría la opción contraria. (a) Una tarea de quince minutos en un solo módulo. (b) Una exploración de tres días compartida por dos ingenieros. (c) Necesitas la única línea de un registro de compilación que muestra el primer error del compilador. (d) Una segunda tarea, sin relación con la primera, a punto de empezar en una sesión que ya acumuló una gran cantidad de salida de descubrimiento. (e) Una investigación que lleva horas, cuya ventana es ahora sobre todo salida antigua de compilación y de trazas, y cuyos siguientes pasos solo necesitan lo que ya está en un archivo de notas bien mantenido y en un plan breve; nada del hilo depende de las palabras exactas de la conversación.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) Leer directamente: el trabajo es corto y no hay nada que desechar; el costo es una ventana que termina desordenada, y la opción contraria gana si el módulo resulta mucho mayor de lo esperado. (b) Un archivo de notas, compartido y atado a una revisión: ambos ingenieros necesitan los hallazgos y estos deben sobrevivir a cualquier sesión; el costo es la disciplina de escribir y releer, y la opción contraria (confiar en la memoria) solo gana en un trabajo tan corto que las notas durarían más que la tarea. (c) Un subagente, o una búsqueda simple con un patrón estrecho: la respuesta es una línea en una salida grande y desechable; el costo es un *prompt* y los tokens del subagente, y leer directamente gana si ya sabes que el registro es corto. (d) Una sesión nueva (`/clear`): nada de la ventana vieja ayuda a la tarea nueva, y arrastrarla costaría tokens en cada mensaje; el costo es que la conversación anterior sale de la ventana (se puede reanudar), y `/compact` con un foco gana si la segunda tarea depende de lo que halló la primera. (e) Una sesión nueva que abra el archivo de notas y el plan: no se pierde nada de lo necesario y la ventana queda limpia. El costo es que la sesión nueva no recuerda las palabras de la conversación. `/compact` ganaría si el siguiente paso dependiera de contexto conversacional que aún no está escrito, o si no se permite reiniciar.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: plan de contexto para una exploración grande propia {#integrative}
+
+Para una base de código o un conjunto de documentos de tu elección, sin conexión:
+
+1. Indica las preguntas que debe responder la exploración y cuáles implican lectura voluminosa.
+2. Decide qué preguntas van a subagentes y escribe un *prompt* y su formato de respuesta.
+3. Define la entrada de notas (campos, valores de estado, revisión) y cuándo se lee el archivo.
+4. Define el resumen de traspaso entre dos fases, separando hechos verificados, sospechas y decisiones.
+5. Define el estado por agente, el *manifest* y la comprobación de validez que se usa al reanudar.
+6. Di cuándo usarías `/compact`, qué le indicarías que conserve y qué elementos exactos escribirías antes en un archivo.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-5.4"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 5.4 en escenarios realistas. Cada una explica por qué son correctas las opciones acertadas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-5.4"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.4"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.4" data-unit="ts-5.4"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 5.4 cuando puedes, sin apuntes:
+
+- reconocer una exploración larga que perdió sus datos concretos y explicar por qué una ventana mayor solo la retrasa;
+- decidir qué delegar, escribir un *prompt* que se baste solo y acotar la respuesta, y decir cuándo leer directamente;
+- mantener los hallazgos en un archivo de notas, con entradas que se pueden comprobar y una rutina que las lee;
+- escribir un resumen de traspaso que separe los hechos verificados de las conjeturas y deje fuera la evidencia;
+- diseñar un reinicio con estado por agente, un *manifest* escrito después de su estado y una comprobación de que el estado guardado sigue siendo válido;
+- elegir entre `/compact` con un foco, un archivo de notas y una sesión nueva, y decir qué pierde cada uno.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.4, p. 22 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-12-06 |
+| [How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works) | Documentación oficial | *Complementario:* la ventana de contexto, la compactación automática, el foco de `/compact`, los subagentes y las sesiones (X-27) | 2026-12-06 |
+| [Explore the context window](https://code.claude.com/docs/en/context-window) | Documentación oficial | *Complementario:* qué sobrevive a la compactación (X-27) | 2026-12-06 |
+| [Commands](https://code.claude.com/docs/en/commands) | Documentación oficial | *Complementario:* `/compact`, `/clear`, `/context`, `/resume` (X-27) | 2026-12-06 |
+| [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) | Documentación oficial | *Complementario:* ventanas de subagentes, transcripciones, reanudación, anidamiento (X-27) | 2026-12-06 |
+| [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Documentación oficial | *Complementario:* qué recibe y qué devuelve un subagente, límites (X-27) | 2026-12-06 |
+| [Best practices for Claude Code](https://code.claude.com/docs/en/best-practices) | Documentación oficial | *Complementario:* cuánto cuestan los subagentes y cuándo ayudan (X-27) | 2026-12-06 |
+| [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd), [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd), [TS 5.1](../ts-5-1-conversation-context/index.qmd) y [TS 5.3](../ts-5-3-error-propagation/index.qmd) | Este *hub* | Coordinadores, sesiones, datos que persisten e informes de fallo | 2026-12-06 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-27) y se presentan como **complementarios**. El repositorio del transbordador, los registros del almacén, la entrada de notas, el resumen de traspaso, los archivos de estado, el *manifest* y el modelo de ventana son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="practice"}
+:::

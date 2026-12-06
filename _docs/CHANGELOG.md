@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 — TS 5.4
+
+- TS 5.4 (context in large codebase exploration), EN/ES, with 12 original questions (q-0308 to q-0319), a window/subagent/notes/manifest teaching model and six runnable examples. Accepted by independent agent review (not human validation). Discrepancy X-27 and source D-33 added.
+
 ## 2026-12-06 — TS 5.3 Spanish wording
 
 - Spanish pages of TS 5.3 independently read in full; agreement errors and gap-sense terminology corrected.

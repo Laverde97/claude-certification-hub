@@ -1,0 +1,138 @@
+---
+title: "1 · La ventana y la delegación"
+subtitle: "TS 5.4 · Cómo una exploración larga pierde sus datos concretos y cómo los subagentes sacan de la ventana principal la lectura voluminosa"
+description: "Por qué las respuestas de una exploración larga de una base de código se vuelven genéricas, cómo detectarlo, por qué una ventana mayor solo lo retrasa, qué preguntas conviene entregar a un subagente, cómo escribir un prompt que se baste solo y acotar la respuesta, cuándo es mejor leer directamente y qué dice la documentación sobre el contexto de los subagentes, con cada fallo mostrado y corregido en código."
+body-classes: cch-unit
+---
+
+## La deriva {#drift}
+
+Una exploración es una cadena de preguntas sobre código que no has visto. La simulación de esta unidad es un repositorio de venta de pasajes de transbordador, con nueve archivos y ocho preguntas («¿qué clase expira las reservas de asiento sin pagar?», «¿qué escribe la lista de embarque?»). El agente principal responde cada pregunta buscando y luego abriendo el mejor archivo. Cada resultado de búsqueda y cada archivo se queda en la ventana, en orden.
+
+La ventana de la simulación admite 700 palabras, una cifra pequeña a propósito para que el efecto quepa en una página; un archivo cuesta unas 195. Cuando algo ya no cabe, sale primero lo más antiguo. Eso es una **simplificación**: los productos reales compactan, y los modelos reales pierden detalle poco a poco y no de golpe. El modelo conserva la consecuencia que importa para el diseño. Un hallazgo solo se puede citar mientras algo que lo contiene siga delante del agente. Cuando desaparece, el agente no dice «ya no tengo eso». Dice cómo suele ser ese tipo de código.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex1_degradation.md >}}
+
+Lee el primer bloque. Las preguntas 6 a 8 se responden con una ruta y una clase. Las preguntas 1 a 5, que se respondieron bien en su momento, reciben ahora una respuesta con la forma «usual layout for seat holds: a service class». Nada de esa respuesta es falso y nada de ella se puede comprobar, y por eso es peligrosa: parece competencia.
+
+### Cómo reconocerla {#recognise}
+
+| Síntoma | Qué sugiere |
+|---|---|
+| El agente nombra un tipo de clase («un repositorio», «un servicio») donde una hora antes nombraba una concreta | el hallazgo específico salió de la ventana |
+| Vuelve a abrir un archivo que ya leyó y redescubre lo mismo | la lectura anterior ya no está disponible para él |
+| Dos respuestas sobre el mismo módulo no coinciden en un nombre o una ruta | una salió de la ventana y la otra de la costumbre |
+| Propone crear algo que el repositorio ya tiene | el resultado de búsqueda que lo mostraba desapareció |
+
+Una prueba rápida: pide la ruta y el símbolo detrás de cualquier afirmación. Un agente que aún tiene el hallazgo los da de inmediato. Uno que lo perdió da una descripción verosímil y ninguna ruta. La prueba sirve con cualquier respuesta, lo que la convierte en un buen hábito en una revisión.
+
+### Por qué una ventana mayor solo la retrasa {#bigger-window}
+
+El segundo bloque del Ejemplo 1 ejecuta las mismas ocho preguntas con ventanas de 700 a 3 000 palabras. Con 1 500 palabras sobreviven siete de ocho respuestas; con 2 500 sobreviven las ocho. La última línea busca la ventana más pequeña que conserva todo, y queda justo por encima del número de palabras leídas. **La ventana que alcanza crece con la cantidad que lees.** Una exploración real no tiene fin predeterminado, así que ningún tamaño fijo es seguro; una ventana mayor traslada el fallo a una pregunta posterior y deja igual el diseño.
+
+::: {.callout-note}
+## Lo que dice la guía y la documentación actual (X-27)
+
+La guía trata la degradación del contexto en sesiones largas como una razón para diseñar dónde viven los hallazgos. La documentación actual coincide en que más contexto no es automáticamente mejor (la página de ventanas de contexto de la plataforma llama al efecto *context rot*, X-24) y dice además que los modelos actuales tienen ventanas de hasta un millón de tokens y que Claude Code compacta una sesión automáticamente al acercarse al límite. Su página de buenas prácticas agrega que quedarse sin contexto «rara vez es ya el problema» y que los subagentes siguen siendo útiles para mantener fuera del camino la salida ruidosa, a un costo en tokens. Leído en conjunto: para el examen, enseña el diseño de la guía (notas, delegación, resúmenes, *manifests*); en la práctica, espera que el fallo aparezca más tarde que en la simulación y trata los costos de los subagentes como reales. La documentación no indica en qué punto empieza la deriva, y esta unidad tampoco.
+:::
+
+## Delegación {#delegation}
+
+Un **subagente** trabaja en una ventana propia. Lee archivos, ejecuta búsquedas y, cuando termina, envía un solo mensaje a su padre. El padre nunca ve los pasos intermedios. Eso hace de la delegación la respuesta a la inundación: el volumen se lee en un lugar que puedes desechar.
+
+El Ejemplo 2 ejecuta las mismas ocho preguntas con un subagente por pregunta. Cada subagente recibe la pregunta y un formato de salida («una línea: path::Entity -- what it does») y devuelve una línea. Debajo se muestra la salida literal del programa, en inglés.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex2_delegation.md >}}
+
+La Parte A es la comparación. La ventana principal tendría que contener 86 palabras en lugar de 863 (más que su límite de 700, por eso se descartaron elementos), y las ocho respuestas son concretas. Dos cosas de ese resultado importan tanto como el titular.
+
+- **La lectura total casi no cambia** (1 694 palabras frente a 1 899). La delegación saca la lectura de la ventana principal; no la vuelve gratuita. Cada subagente además paga su propio *prompt* y redescubre un contexto que el padre ya tenía.
+- **Lo que volvió es una línea por pregunta.** El ahorro viene del tamaño de la respuesta, no del hecho de delegar.
+
+### Qué hace que una pregunta valga la pena delegar {#worth}
+
+Delega cuando la respuesta es pequeña y el camino hasta ella es largo. Tres pruebas:
+
+1. **¿La salida es voluminosa y desechable?** Una búsqueda en un monorepositorio, una ejecución completa de pruebas, un barrido de todos los sitios de llamada: quieres la conclusión, no la evidencia.
+2. **¿Se puede escribir la pregunta sin la conversación?** Si el subagente necesita haber estado presente la última hora, no funcionará.
+3. **¿Puedes acotar la respuesta?** «Lista los archivos que leen la tabla de impuestos, como ruta y línea, máximo veinte líneas» se puede verificar por tamaño. «Dime qué piensas» no.
+
+La ventana de un subagente también tiene un límite. Doce preguntas dadas a un solo subagente, una tras otra, llenan su ventana igual que llenarían la tuya, y sus respuestas posteriores salen de una ventana que perdió el detalle anterior. Da a cada pregunta acotada su propio subagente, o a lo sumo a un grupo pequeño que comparta los mismos archivos. La Parte D, más abajo, lo mide.
+
+### Escribir el *prompt* {#prompt}
+
+El subagente parte con un historial vacío. Lo único que pasa del padre es el texto de su *prompt*, así que todo lo que necesita tiene que estar en ese texto.
+
+| El *prompt* dice | Por qué |
+|---|---|
+| La pregunta, con las palabras que usarías para un colega recién llegado | el subagente no vio la conversación |
+| Por dónde empezar: una ruta, un módulo, un símbolo ya conocido | ahorra descubrimiento; sin eso el subagente busca en todas partes |
+| Qué dejar quieto, si lo sabes («`legacy/` es código muerto») | evita que gaste su ventana en señuelos |
+| La forma y el tamaño de la respuesta | la respuesta es lo que cargará tu ventana |
+| Qué decir si no encuentra nada | una respuesta vacía debe leerse distinto de un fallo (véase el [TS 5.3](../ts-5-3-error-propagation/01-what-travels.qmd#kinds)) |
+
+## Delegar mal {#anti}
+
+La misma simulación muestra tres maneras comunes de perder el beneficio.
+
+### Antipatrón: el subagente devuelve todo lo que leyó {#ap-transcript}
+
+La Parte B del Ejemplo 2 pide a cada subagente «todo lo que encontró». **El fallo** está en los números: a la ventana principal se le piden 905 palabras (por encima de su límite de 700) y solo sobreviven tres de ocho respuestas, igual que leyendo directamente. Un informe mide 241 palabras, frente a 13 de un informe de una línea. **El diagnóstico** es que el aislamiento dura lo que dura la frontera; una transcripción devuelta en el mensaje final pone la inundación en la ventana del padre. **La corrección** es un formato de respuesta que el subagente deba seguir y un límite de tamaño escrito en el *prompt*.
+
+### Antipatrón: un *prompt* que supone memoria compartida {#ap-prompt}
+
+La Parte C envía a un subagente la instrucción «look into the thing we were discussing». **El fallo**: el informe dice «NO FINDING: the prompt did not say what to look for». **El diagnóstico** es que el subagente no tiene acceso a la conversación; el historial del padre no pasa. **La corrección** son las cinco partes de la tabla anterior. El costo de la corrección es un *prompt* más largo escrito para un extraño, que es el precio del aislamiento.
+
+### Antipatrón: un subagente al que se le hacen todas las preguntas, una tras otra {#ap-group}
+
+La Parte D da a un solo subagente las ocho preguntas, una detrás de otra, y luego reparte las mismas preguntas en grupos de cuatro, dos y una. **El fallo**: un único subagente da respuestas concretas a 3 de 8; dos subagentes con cuatro preguntas cada uno, a 6 de 8; cuatro subagentes con dos preguntas cada uno, y ocho con una cada uno, a las 8. **El diagnóstico** es que la ventana de un subagente tiene el mismo límite que la del padre y se llena igual, así que sus respuestas posteriores se apoyan en un detalle que ya perdió. El aislamiento protege al padre; no hace nada por la carga del propio subagente. **La corrección** es dimensionar cada delegación para que quepa en una ventana: una pregunta acotada por subagente, o un grupo lo bastante pequeño para que todo lo que lee siga cabiendo.
+
+## Cuándo es mejor leer directamente {#direct}
+
+Delegar no es gratis y puede ser más lento: un subagente nuevo debe reunir un contexto que la conversación principal ya tiene. Lee directamente cuando:
+
+- la pregunta trata de un archivo pequeño o unas pocas líneas, y un subagente gastaría más de lo que ahorra;
+- harás preguntas de seguimiento sobre los mismos detalles, que una respuesta de una línea ya no contiene;
+- la lectura es parte del razonamiento que estás haciendo (comparar dos diseños que tienes delante);
+- el trabajo es en sí corto, así que no hay nada que desechar.
+
+Delegar una pregunta demasiado pequeña para justificar un subagente es el fallo opuesto; aquí se describe y no se ejecuta, porque su costo depende del *prompt* y de los tokens de una llamada real que la simulación no modela.
+
+La regla no es «delega todo». Es: **delega lo voluminoso y desechable, conserva lo que seguirás usando.**
+
+## Qué dice la documentación {#docs}
+
+::: {.callout-note}
+## Comportamiento documentado, rotulado como complementario (X-27)
+
+Estas afirmaciones provienen de la documentación actual (consultada el 2026-12-06). La simulación está **escrita a partir de ellas y no se ejecutó contra ningún SDK ni API**.
+
+- Un subagente corre en su propia ventana de contexto. Sus llamadas a herramientas quedan fuera del contexto del padre, y el padre recibe un resumen cuando termina; un subagente parte de cero salvo que sea una *bifurcación* (*fork*), que empieza con una copia de la conversación (un subagente *fork* no es lo mismo que la bifurcación de sesión del TS 1.3) ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), [subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)).
+- Para un subagente que parte de cero, «el único contenido que pasas del padre al subagente es la cadena del *prompt* de la herramienta Agent, así que incluye directamente en ese *prompt* las rutas de archivo, los mensajes de error o las decisiones que el subagente necesite» ([subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)). El CLAUDE.md del proyecto también le llega, cargado mediante la opción `settingSources` del SDK.
+- Claude Code tiene un subagente `Explore` integrado, de solo lectura, «optimizado para buscar y analizar bases de código», y Claude le delega por su cuenta las búsquedas amplias en el código ([subagents](https://code.claude.com/docs/en/sub-agents), [best practices](https://code.claude.com/docs/en/best-practices)).
+- Los subagentes cuestan tokens: cada uno envía sus propias solicitudes contra el mismo uso que la conversación principal, y un subagente nuevo «puede terminar siendo más lento que hacer la tarea donde estás» ([best practices](https://code.claude.com/docs/en/best-practices)). «Ejecutar muchos subagentes que devuelven cada uno resultados detallados puede consumir mucho contexto» ([subagents](https://code.claude.com/docs/en/sub-agents)).
+- Por defecto un subagente puede lanzar subagentes propios, hasta tres capas por debajo de la conversación principal, y puedes limitar la profundidad, la concurrencia y el gasto ([subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)).
+- Las transcripciones de los subagentes se guardan en archivos aparte, y compactar la conversación principal no las afecta ([subagents](https://code.claude.com/docs/en/sub-agents)).
+:::
+
+La documentación te da el aislamiento y el costo. No te da la disciplina de una pregunta acotada y una respuesta limitada; eso lo escribes tú en el *prompt*.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un agente lleva dos horas rastreando un sistema de nómina. Cuando le preguntan qué módulo redondea las horas extra, responde «los sistemas de nómina normalmente guardan eso en un auxiliar de cálculo». ¿Cuál es la forma más rápida de saber si perdió el hallazgo o nunca lo hizo?
+Pedirle la ruta y el símbolo. Si hizo el hallazgo y aún lo tiene, los nombrará. Si no puede, revisa las notas o el registro de la sesión: un hallazgo que se hizo y ya no está en la ventana apunta a una pérdida, y uno que nunca apareció significa que la búsqueda aún está por hacer. La comprobación separa dos causas que necesitan soluciones distintas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un compañero propone un subagente que lea los 40 archivos de un módulo y devuelva su contenido «para que el agente principal decida por sí mismo». ¿Qué está mal y qué pedirías en su lugar?
+Lo que devuelve es la inundación trasladada: la ventana del padre ahora contiene lo que habrían puesto 40 lecturas, y el trabajo de leer se sigue haciendo. Pide lo que el agente principal necesita para decidir: por cada archivo, la entidad que define y una línea sobre lo que hace, con un límite al número de líneas. Si la decisión depende de un archivo concreto, léelo directamente después.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Necesitas el valor por defecto de un ajuste definido en un archivo de configuración de 12 líneas. ¿Delegas?
+No. La respuesta está a una línea de distancia, un subagente gastaría más de lo que ahorra, y puede que necesites las líneas vecinas para la pregunta siguiente. Delegar rinde cuando el camino hasta la respuesta es largo y desechable, no cuando la respuesta es corta.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="window"}
+:::

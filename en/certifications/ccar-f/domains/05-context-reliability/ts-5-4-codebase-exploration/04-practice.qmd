@@ -1,0 +1,168 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 5.4 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative design activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 5.4."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Systems, counts and figures below are invented for practice.
+
+### Basic 1 — Where does each thing live? {#ex-basic-1}
+
+An agent is exploring a legacy payroll system for a week. For each item, choose where it should live: only in the window, in a notes file, in a brief for the next phase, in the project's standing instructions (CLAUDE.md), or nowhere. (a) The class that rounds overtime. (b) A 3,000-line result of searching for the word "tax". (c) The decision to treat the `archive/` folder as dead code. (d) The team rule that generated files are never edited by hand. (e) A hunch that the batch module posts ledger entries. (f) The full text of a 400-line file already summarised in one line.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) Notes, as `path::symbol` with a line on what it does; it will be needed long after the window has moved on, and it goes into the brief if a later phase relies on it. (b) Only in the window, or better in a subagent's window: it is disposable, and nothing of it should be kept except what was concluded from it. (c) Notes and the brief: it is a decision that later agents must respect, with its reason. (d) CLAUDE.md: it is a standing rule for every session, not a finding of this exploration. (e) Notes, marked as a suspicion, and in the brief only with that label. (f) Nowhere: the one-line summary with its path is enough, and the file can be reopened. Only (b) and (f) are fine to lose. (a), (c) and (e) disappear with the window unless they are written down, and (d) is already safe if it is in CLAUDE.md.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Write a prompt for a stranger {#ex-basic-2}
+
+You have spent an hour learning that a pricing library in `core/pricing/` reads a configuration object called `TaxTable`, and you want to know every module that reads it, with the line, without loading the search results into your own window. Write the prompt for a fresh subagent and say what each part is for.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A sound prompt has: **the question** ("list every module that reads the `TaxTable` configuration object"); **a starting point** (the object is defined in `core/pricing/`; search for its name from there); **what to ignore** (`archive/` and generated files); **the shape and size of the reply** ("one line per reader: path:line and the function; at most 25 lines; if there are more, give the count and the 25 closest to `core/`"); and **what to say when nothing is found** ("report that the search ran and found no readers, and list the search terms used"). Each part does a specific job: the starting point saves discovery, the ignore list protects the subagent's window, the format protects yours, and the empty-result rule keeps "found nothing" distinguishable from "failed".
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Write the brief {#ex-int-1}
+
+Phase 1 of a survey of a clinic appointment system produced these notes: (1) `booking/slots.py::SlotPlanner` verified, builds the free slots for each doctor; (2) `booking/reminders.py::ReminderJob` verified, sends a reminder the day before; (3) `billing/copay.py::CopayRule` verified, but the tariff table it reads has not been located; (4) a suspicion, from a variable name, that `booking/waitlist.py` also promotes waiting patients into cancelled slots; (5) a suspicion, from a comment, that `reports/daily.py` writes cancellations back to the booking tables; (6) the full text of five files and two long search results. Phase 2 will send three agents: one on scheduling, one on billing, one on reporting. Write the brief and say what you leave out.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Brief: "Verified: `booking/slots.py::SlotPlanner` builds free slots; `booking/reminders.py::ReminderJob` sends the day-before reminder; `billing/copay.py::CopayRule` computes the copay (the tariff table it reads is still unlocated, so that is open). Suspected, not verified: `booking/waitlist.py` may promote waiting patients into cancelled slots (from a variable name only); `reports/daily.py` may write cancellations back to the booking tables (from a comment only). Nothing is marked to ignore. Your task: [the agent's own question, and the size of the reply]." Leave out the five files and the two search results: they are the evidence, each agent can reopen what it needs through the paths, and carrying them would put thousands of words into three prompts. Keep both suspicions labelled and say who should settle each (the scheduling agent for the waitlist, the reporting agent for the write-back), and keep the open question about the tariff table because the billing agent will need to start there.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — A notes protocol for three days {#ex-int-2}
+
+An engineer will explore a mapping-service codebase for three days, in sessions of about two hours, with colleagues merging code in between. Define a protocol for the notes file: when entries are written, what each carries, when the file is read, and what happens at the start of day two.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Write an entry as soon as a finding is made: `path::symbol`, one line, the revision read, a status (verified or suspected) and any open question. Read the whole file at the start of every session, before every phase, and before writing any final answer. At the start of day two, compare the current revision with the one recorded on each entry; for entries whose files changed, mark them `recheck` and reopen those files before relying on them. Keep entries to one line so the file stays small enough to load whole, and move closed items to a separate section. The fixed points are: written at discovery, read before use, tied to a revision. The sizes and the cadence are the team's choice.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Transfer: overnight log analysis {#ex-int-3}
+
+A coordinator analyses the previous night's logs from twelve services, one agent per service, to find which service first showed errors. Logs are still being appended while the job runs, and the machine may restart. Design the state, the manifest and the validity check, and say what makes this setting different from reading source files.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Fix the analysis window at the start ("22:00 to 06:00 on the given date") and give every agent that same cut-off, so the input stops changing. Each agent writes its state (first error time, error count, the lines that support it) to its own file, and the coordinator records `done` in the manifest after the file is complete, using a temporary file and a rename. The validity check is a fingerprint of the log segment inside the window (for example its byte length and a hash), not of the whole growing file, because appends after the cut-off do not change the answer. On resume, reuse an agent only if the fingerprint of its segment still matches. The difference from source files is that logs change by appending: without a fixed window every resume would see "changed" input and rerun everything, and with a fixed window a legitimate rerun is needed only when a segment was truncated or replaced.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Find the defects {#ex-adv-1}
+
+Five decisions from the log of an exploration run: (A) The coordinator adds an agent to the manifest as `done`, then writes the agent's state file. (B) On resume, every rerun agent receives the full state files of all eleven others, about 2,000 words each. (C) A notes entry reads "retry logic lives in `utils/` (probably)" and carries no status. (D) A subagent is asked to return the contents of the files it matched "so we can double-check them". (E) On resume, the coordinator reruns only the agents whose saved fingerprint no longer matches the source, and puts into each rerun agent's prompt the one-line findings of the peers it depends on. Which are defects, which is sound, and what is each defect called in this unit?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A is the manifest written before its state (section "Writing the manifest before the state", Example 5 Part E): after a crash between the two writes the resume trusts an entry that points at nothing; write the state first and use the manifest entry as the commit point. B is whole state files in every prompt (same section): 22,000 words of state in every prompt, when each agent needs only the findings that bear on its own work. C is an unlabelled guess ("A guess in the brief", Example 4 Part B): it will be read later as a fact. D is the subagent that returns everything it read (Example 2 Part B): returning the contents puts the flood back into the parent's window; ask for pointers and let the parent open the one file that is in doubt. E is sound: validity is checked per agent, so only invalid work is repeated, and the prompts carry condensed findings, not whole state files. Four defects (A, B, C, D) and one sound entry (E).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Pick the mechanism {#ex-adv-2}
+
+For each situation choose between reading directly, a subagent, a notes file, `/compact` with a focus and a fresh session, and name the cost of your choice and a case in which the opposite would win. (a) A fifteen-minute task in one module. (b) A three-day exploration shared by two engineers. (c) You need the one line of a build log that shows the first compiler error. (d) A second task, unrelated to the first, about to begin in a session that has already collected a large amount of discovery output. (e) An investigation that has run for hours, whose window is now mostly old build and trace output, and whose next steps need only what already sits in a well-kept notes file and a short plan; nothing in the thread depends on the conversation's own wording.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) Read directly: the work is short and nothing needs to be discarded; the cost is a window that ends up cluttered, and the opposite wins if the module turns out to be much larger than expected. (b) A notes file, shared and tied to a revision: both engineers need the findings and they must outlive any session; the cost is the discipline of writing and rereading, and the opposite (relying on memory) wins only for work so short that the notes would outlast the task. (c) A subagent, or a plain search with a narrow pattern: the answer is one line in a large, disposable output; the cost is a prompt and the subagent's tokens, and reading directly wins if you already know the log is short. (d) A fresh session (`/clear`): nothing in the old window helps the new task, and carrying it would cost tokens on every message; the cost is that the old conversation leaves the window (it can be resumed), and `/compact` with a focus wins if the second task depends on what the first found. (e) A fresh session that opens the notes file and the plan: nothing needed is lost and the window is clean. The cost is that the new session does not remember the conversation's wording. `/compact` would win if the next step depended on conversational context not yet written down, or if restarting is not allowed.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.4" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: context plan for a large exploration of your own {#integrative}
+
+For a codebase or document set of your choosing, offline:
+
+1. State the questions the exploration must answer and which of them involve verbose reading.
+2. Decide which questions go to subagents, and write one prompt and its reply format.
+3. Define the notes entry (fields, status values, revision) and when the file is read.
+4. Define the brief between two phases, separating verified facts, suspicions and decisions.
+5. Define the per-agent state, the manifest and the validity check used on resume.
+6. Say when you would use `/compact`, what you would tell it to keep, and which exact items you would write to a file first.
+
+**Competence self-assessment.** Tick each criterion only when your own work meets it:
+
+::: {data-cch="competence" data-unit="ts-5.4"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 5.4 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-5.4"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.4"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.4" data-unit="ts-5.4"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 5.4 when you can, without notes:
+
+- recognise a long exploration that has lost its specifics, and explain why a larger window only delays it;
+- decide what to delegate, write a prompt that stands alone and bound the reply, and say when to read directly;
+- keep findings in a notes file, with entries that can be checked and a routine that reads them;
+- write a brief that separates verified facts from guesses and leaves the evidence out;
+- design a restart with per-agent state, a manifest written after its state and a check that saved state is still valid;
+- choose between `/compact` with a focus, a notes file and a fresh session, and say what each loses.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.4, p. 22 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-12-06 |
+| [How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works) | Official documentation | *Complementary:* the context window, automatic compaction, `/compact` focus, subagents and sessions (X-27) | 2026-12-06 |
+| [Explore the context window](https://code.claude.com/docs/en/context-window) | Official documentation | *Complementary:* what survives compaction (X-27) | 2026-12-06 |
+| [Commands](https://code.claude.com/docs/en/commands) | Official documentation | *Complementary:* `/compact`, `/clear`, `/context`, `/resume` (X-27) | 2026-12-06 |
+| [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) | Official documentation | *Complementary:* subagent windows, transcripts, resuming, nesting (X-27) | 2026-12-06 |
+| [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents) | Official documentation | *Complementary:* what a subagent receives and returns, limits (X-27) | 2026-12-06 |
+| [Best practices for Claude Code](https://code.claude.com/docs/en/best-practices) | Official documentation | *Complementary:* what subagents cost and when they help (X-27) | 2026-12-06 |
+| [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd), [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd), [TS 5.1](../ts-5-1-conversation-context/index.qmd) and [TS 5.3](../ts-5-3-error-propagation/index.qmd) | This hub | Coordinators, sessions, facts that persist and failure reports | 2026-12-06 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). Product facts are *docs-backed* (X-27) and shown as **complementary**. The ferry repository, the warehouse logs, the notes entry, the brief, the state files, the manifest and the window model are a teaching model.
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="practice"}
+:::

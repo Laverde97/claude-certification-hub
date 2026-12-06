@@ -1,0 +1,196 @@
+---
+title: "2 · Notes, briefs, resuming and compacting"
+subtitle: "TS 5.4 · Keeping findings outside the window, starting the next phase informed, restarting after a crash and choosing what a summary keeps"
+description: "How a notes file carries findings across the window, what an entry holds and how it stays honest, how a brief ends one exploration phase and starts the next, how per-agent state and a manifest allow a restart that checks what it reuses, and what /compact keeps, each shown failing and corrected in code."
+body-classes: cch-unit
+---
+
+## Notes {#notes}
+
+A **notes file** is a file the agent writes during the exploration and reads again later. It is often called a scratchpad. Its job is narrow: to hold findings in a place that does not depend on the window, so that a finding made at question 1 can be used at question 40.
+
+Example 3 runs the eight questions again, this time with one line written to a file after each finding and the file read back when the answers are needed.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex3_notes.md >}}
+
+In Part A the notes cost 87 words in all, and the same window that answered three of eight questions now answers all eight. The window did not get bigger. The findings stopped depending on it.
+
+### What an entry holds {#entry}
+
+An entry has to be usable by someone who was not there, which includes the same agent after the window has moved on.
+
+| Field | Example | Why |
+|---|---|---|
+| Where | `bookings/holds.py::SeatHoldReaper` | a path and a symbol can be checked and searched for |
+| What it does, in a line | "expires holds nobody paid for after twelve minutes" | enough to decide whether to reopen it |
+| The revision it was read at | `r41` | lets a later reader tell if the code has moved |
+| Status | verified in the code, or only suspected | separates what was read from what was guessed |
+| Open question, if any | "who calls it besides the nightly job?" | the next step travels with the finding |
+
+### When to write and when to read {#when}
+
+- **Write when the finding is made**, not at the end. A note written from memory after thirty steps is subject to the drift it exists to prevent.
+- **Read before answering anything that depends on earlier findings**, and before starting a new phase. A notes file that is never consulted is only a diary.
+- **Keep it small enough to load whole.** A file the agent cannot read back in one go will not be read back at all.
+
+### Notes done badly {#ap-notes}
+
+Part B of Example 3 runs the two common failures.
+
+- **Never read back.** The notes exist, 87 words of them, and the answer count is back to three of eight. **The diagnosis** is that nothing in the agent's routine sent it to the file. **The correction** is a rule in the task: "before the final answer, read `notes.md`", or a read at the start of each phase.
+- **A dump instead of notes.** The agent pastes each file it reads into the notes. The file reaches 1,563 words, does not fit the window and cannot be loaded. **The diagnosis** is that notes were used as a copy of the evidence, so they inherit the evidence's size. **The correction** is one line per finding with a path that leads back to the evidence.
+
+A third failure is **notes that have gone stale** (Part D). An entry for `bookings/holds.py::SeatHoldReaper` is written at revision `r41`, and then the class is renamed `HoldExpiryJob`. **The failure**: with the revision check off, the design note cites `SeatHoldReaper`, a symbol that no longer exists in the code. **The diagnosis** is that an entry records what was true when it was written, nothing more. **The correction** is the revision and hash on each entry: before an entry is used for something that matters (an edit, a claim in a report), compare them with the file. With the check on, the entry is flagged `recheck`, the agent goes back to the file and cites `HoldExpiryJob`. The check costs one comparison.
+
+::: {.callout-note}
+## Complementary (X-27)
+
+Claude Code keeps instructions between sessions in CLAUDE.md files and in auto memory, both loaded at the start of every session ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), consulted 2026-12-06). Those carry standing rules and learned preferences. A notes file for one investigation is a convention you define; the documentation names no such file.
+:::
+
+## Briefs between phases {#phases}
+
+Large explorations come in phases: first a map ("what are the areas and their main entities?"), then a closer look at each area. The agents of the second phase start with empty windows. If they begin from nothing, each of them repeats the survey.
+
+The remedy is a **brief**: the first phase's output, condensed and written into the first prompt of each second-phase agent. Example 4 runs five second-phase agents, each listing the files that mention its area's main class, with four kinds of brief.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex4_phases.md >}}
+
+All four runs reach the same findings. What differs is the work:
+
+| Brief | Words read | What happened |
+|---|---|---|
+| None | 2,911 | each agent searched for its area, opened every candidate file, then did its real task |
+| Vague ("fares and bookings seem important") | 2,961 | no entity was named, so discovery still ran, and the prompt was longer |
+| Summary of the survey | 1,114 | each agent went straight to its task |
+| Raw transcript of the survey | 10,379 | the facts were there, buried in about 1,900 words of tool output repeated five times |
+
+### A guess in the brief {#ap-guess}
+
+Part B of Example 4 puts a false guess into the brief ("the SMS gateway expires seat holds"), once labelled as a guess and once not. **The failure**: the unlabelled guess is repeated as fact and the final report makes one false statement; the labelled one is checked against the code, rejected, and the report makes none. **The diagnosis** is that once a suspicion is inside a prompt, nothing but its label tells it apart from a verified fact. **The correction** is to mark every guess as a guess, with where it came from, and to have the first agent that touches that area confirm or reject it.
+
+### What goes in a brief {#brief}
+
+- **Verified facts with pointers**: path, symbol, one line each, so the next agent can check them.
+- **Decisions already made**: "ignore `legacy/`", with the reason.
+- **Guesses, marked as guesses.** A suspicion that travels unlabelled arrives as a fact. The second-phase agent will build on it, and the final report will state it.
+- **The question this agent should answer**, and the size of the reply you want.
+
+What stays out is the evidence itself. The survey's file contents and search output are exactly what you delegated to avoid carrying.
+
+### When a summary is not enough {#brief-limits}
+
+A brief is lossy by design. If a second-phase agent finds that a pointer is wrong, it should say so in its reply rather than quietly repair it, because the first phase's other claims may be wrong in the same way. And if the first phase produced only a few findings, skip the ceremony: put them in the prompt as they are.
+
+## Resuming after a crash {#resume}
+
+A long exploration can stop for reasons unrelated to the code: a crash, a rate limit, a closed laptop. If every agent's work lives only in a window, the restart begins from nothing. **Structured state** changes that. Each agent writes its result to a known place when it finishes, and the coordinator keeps a **manifest**: an index that lists the agents, where each one's state is and whether it is done. On resume, the coordinator loads the manifest first.
+
+Example 5 runs five agents with state files and a manifest, and crashes the run after the third agent has done its work.
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex5_resume.md >}}
+
+Part A is the baseline: without saved state, a restart reads all 2,911 words again. Part B resumes from the manifest. Two agents were saved, so they are reused, and three are rerun (the third had finished its work but crashed before saving it, so that work is lost) at a cost of 1,436 words.
+
+### The resume algorithm {#algorithm}
+
+1. Load the manifest. If it is missing or unreadable, say so; do not guess which agents finished.
+2. For each agent the manifest calls done, load its state file and check that it is still valid (see below). Reuse it if so.
+3. For every other agent, start it again. Put into its prompt the condensed findings of the finished agents it depends on (the one-line results, not whole state files), so it continues from findings and does not rediscover them. If what that agent read changed, say which file changed.
+4. After each agent finishes, write its state first and update the manifest second. The manifest entry is the commit point: it says "this state file is complete".
+
+With agents running in parallel, give the coordinator the sole right to write the manifest. Agents write their own state files and report to the coordinator, which adds the entry. Several agents appending to one manifest is a race (described, not run: it would need real concurrency, which the deterministic mock avoids).
+
+### Resuming done badly {#ap-resume}
+
+Four ways to lose or falsify what a resume was meant to recover, each with its failure, its diagnosis and its correction.
+
+### Trusting the manifest after the code changed {#ap-stale}
+
+Part C renames a class in `bookings/holds.py` while the run is down. The blind resume reuses the saved bookings result and returns `SeatHoldReaper`, a class that no longer exists. **The diagnosis** is that the manifest records that an agent finished, not whether its findings are still true. **The correction** is to store, with each state, a fingerprint of what the agent read (here a hash of the file; a revision identifier of the repository is cruder but cheaper) and to compare it on resume. The checked resume reruns bookings and returns `HoldExpiryJob`. The cost is a comparison per agent, which is small against rereading. In the mock the hash covers only the entity's file, not the other files searched; a real fingerprint must cover everything the agent's answer depends on.
+
+### Writing the manifest before the state {#ap-order}
+
+Part E records `fares` as done in the manifest and then crashes while its state file is being written. **The failure**: the manifest lists `bookings` and `fares`, but `state/fares.json` holds 0 characters, and the resume that believes the manifest counts `fares` as lost and does not run it again, so its answer is missing. **The diagnosis** is that the manifest entry said "complete" before the state was. **The correction** is the order in the algorithm: state first, manifest second. With that order the same crash leaves the manifest listing only `bookings`, and the resume reruns `fares` with the others. A crash then costs a rerun and never a missing answer.
+
+### Whole state files in every prompt {#ap-whole}
+
+On a resume, giving each rerun agent the full state files of all the others (Advanced 1, item B) repeats the raw-transcript failure from the table above: thousands of words in every prompt where one line per finding would do. This one is described, not run.
+
+### Writing the manifest in place {#ap-inplace}
+
+Part D interrupts the manifest write. Written directly, the file is left holding the first 25 characters of a JSON document: the resume cannot parse it, reports "cannot resume", and the state files that were saved are unreachable. **The correction** is to write to a temporary file and rename it over the real one: the rename is all-or-nothing, so a crash leaves the previous manifest intact. The leftover temporary file is harmless and is overwritten later.
+
+::: {.callout-note}
+## Complementary (X-27)
+
+Claude Code also saves every session as a local file so that it can be resumed (`claude --continue`, `claude --resume`) or forked, and the SDK can resume a session by ID. A resumed subagent keeps its full history, and each new subagent call otherwise starts a new instance ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), [subagents](https://code.claude.com/docs/en/sub-agents), consulted 2026-12-06). That resumes a conversation. The manifest in this unit resumes a *job* made of several agents, and it is a design of your own: the documentation defines no manifest format.
+:::
+
+## Compacting {#compact}
+
+Sometimes the session has to go on in the same window: the work is one thread, and discovery output has filled it. `/compact` summarises the conversation so far and continues from the summary. You can give it instructions about what the summary should keep.
+
+Part C of Example 3 models this. The model is crude: a summary that replaces the window and is kept for the rest of the run, keeping only the findings that match a focus.
+
+| What happened | Answers still specific |
+|---|---|
+| Compact after question 3, no focus | 3 of 8: the summary kept no findings (in the mock; a real summary may keep some, but unpredictably), so only the last three reads survived |
+| Compact after question 3, focus on two areas | 5 of 8: the summary kept those two findings |
+| Compact with no focus, notes read back at the end | 8 of 8: the findings never depended on the summary |
+
+Two rules follow.
+
+- **Name what to keep.** An automatic or unfocused summary decides for itself what mattered, and detail from early in the session is the part most likely to go.
+- **Anything exact belongs in a file, not a summary.** A summary is prose written to be short. A list of twelve call sites that must all be changed, or a set of identifiers that must match exactly, should be written down before compacting, and read again afterwards.
+
+Compacting is not a substitute for delegation. It shrinks what is already in the window; it does not stop the next search from filling it again.
+
+::: {.callout-note}
+## Documented behaviour, labelled complementary (X-27)
+
+From current documentation (consulted 2026-12-06):
+
+- `/compact [instructions]` frees context by summarising the conversation, with optional focus instructions such as `/compact focus on the API changes`. You can also add a "Compact Instructions" section to CLAUDE.md to control what compaction preserves ([commands](https://code.claude.com/docs/en/commands), [how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)).
+- Claude Code compacts automatically as the window nears its limit; "the summary keeps your requests and key code snippets, but detailed instructions from early in the conversation may be lost" ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)).
+- After compaction, the project-root CLAUDE.md and auto memory are re-injected from disk, and up to five of the most recently modified files that were read or edited are read again. Path-scoped rules and nested CLAUDE.md files loaded earlier are summarised away with the rest ([explore the context window](https://code.claude.com/docs/en/context-window)). SessionStart hooks that match the `compact` source run again and add their output to the compacted context.
+- `/clear` starts a new conversation with empty context; to free space and continue the same conversation, the documentation says to use `/compact` ([commands](https://code.claude.com/docs/en/commands)). `/context` shows what is using the window.
+- Running `/compact` on a long session is itself a large request, because it reads the whole conversation to summarise it ([best practices](https://code.claude.com/docs/en/best-practices)).
+:::
+
+The mock's summary is a model, not an account of how Claude Code writes one.
+
+This is the Claude Code command. The API's server-side compaction described in [TS 5.1](../ts-5-1-conversation-context/index.qmd) is a separate platform feature.
+
+## Choosing between them {#choosing}
+
+| Situation | Reach for | What it costs you |
+|---|---|---|
+| A broad search or a full read whose result you will not reuse | a subagent with a bounded reply | its own tokens; a prompt written for a stranger |
+| Findings that must still be exact tomorrow, or after a restart | a notes file | a write per finding and a read before use |
+| The next phase of a large exploration | a brief in each agent's first prompt | the work of condensing; whatever the brief leaves out |
+| A long job made of several agents that may crash | per-agent state and a manifest | a validity check on resume |
+| One continuing thread that has outgrown the window | `/compact` with a focus | everything the focus does not name is summarised |
+| Unrelated work after the current task | `/clear` and a new prompt | the conversation (resumable, but not in the window) |
+
+The opposite choice wins more often than it seems. For a short task, none of this machinery is worth its cost; a single window is simpler and sufficient. For a very long job, `/compact` alone is not enough, and the notes file is what remains once the summaries have been summarised.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. An agent finishes surveying a legacy accounts system and its notes file says "the posting logic is probably in the batch module". Phase 2 starts and six agents build on that line. What should the notes have said, and why does it matter?
+They should have marked the line as a suspicion, with where it came from ("from a comment in the batch module's header; not confirmed in code"). Unlabelled, a guess travels into six prompts as a fact, and each agent's findings stand on it. A marked guess can be checked by whichever agent touches that area first.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. The coordinator of an overnight exploration crashes at 3 a.m. After restart, its manifest lists nine of twelve agents as done. Before reusing them, what is the one thing worth checking, and why does the manifest not already answer it?
+Whether what each agent read is still the same. The manifest records that an agent finished, not that its findings are still true; if the repository changed overnight, a finished agent's state may describe code that no longer exists. Compare the fingerprint saved with each state against the current source and rerun only the agents whose input changed.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A teammate says: "we already compact automatically, so we do not need a notes file." What does the automatic summary not give you?
+Control and exactness. The summary is written to be short and decides for itself what matters; detail from early in the session is what is most likely to go. It also does not survive the end of the session in a form you can open and check. A file keeps exactly what was written, can be reread after any number of compactions and can be reviewed by a person.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="notes"}
+:::

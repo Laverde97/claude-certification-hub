@@ -1,0 +1,136 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 5.4 · A bounded window, subagents, notes, briefs and a manifest, in six runnable examples, all offline"
+description: "Python teaching model for exploring a large codebase: invented repositories, a context window that drops its oldest items, subagents with a prompt in and a message out, a notes file, phase briefs, per-agent state with a manifest and a validity check, and six runnable examples with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `world.py` (two invented repositories and their questions), `engine.py` (window, tools, subagents, notes, compaction model, briefs, state files and manifest) |
+| Data | Text held in memory; the "files" are strings and the "workspace" is a dictionary. No real file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts54_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_4.ex1_degradation
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an agent. A "word" stands in for a token. A window drops its oldest items when it overflows, which is a simplification of how real context behaves. A fact can be cited only while an item carrying it is in the window. The explorer picks the best file by counting matches. Subagents, the notes file and the manifest are plain functions and dictionaries. The tests prove that the functions do what the pages say. They do not show how often a real model drifts, how it would phrase a finding, or what a real compaction keeps. Three failures the pages describe are not run in the examples: several agents appending to one manifest, whole state files pasted into every prompt, and delegating a question too small to be worth a subagent.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: world.py (invented repositories)
+
+{{< include /_generated/code/ccar_f/ts_5_4/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: engine.py (window, subagents, notes, compaction, phases, manifest)
+
+{{< include /_generated/code/ccar_f/ts_5_4/engine.md >}}
+:::
+
+## Example 1 — One window, eight questions {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex1_degradation.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex1_degradation.md >}}
+
+**What to notice:**
+
+- The answers for Q1 to Q5 are the generic fallback, because the findings they needed are no longer in the window. The fallback is a stand-in for the model's habit of describing what such code usually looks like.
+- The search for the smallest sufficient window ends just above the 1,694 words read.
+
+## Example 2 — Delegating, and three ways to break it {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex2_delegation.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex2_delegation.md >}}
+
+**What to notice:**
+
+- `run_subagent` builds a fresh `Context`: the only argument that reaches it is the prompt. With `tell_what_to_find=False` the prompt carries no question, and the subagent cannot do anything useful.
+- `run_subagent_batch` puts several questions into one subagent window. Part D varies the group size: a window fills the same way whoever owns it.
+- With `unbounded=True` the reply contains the subagent's whole transcript, so the main window receives what it would have read itself.
+
+## Example 3 — Notes and compaction {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex3_notes.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex3_notes.md >}}
+
+**What to notice:**
+
+- Facts in the notes are found by parsing the notes text (`facts_in`); nothing is added by hand.
+- The pasted-file notes overflow, so `explore` records the reason and the answers fall back to three of eight.
+- `notes_entry` records the revision and a hash of the file when the entry is written; `cite_from_notes` compares them (Part D) and returns `recheck` with the current symbol when the file changed, and `symbol_exists` shows whether the symbol cited is still in the code.
+- `compact` keeps a finding only if its identifier contains a word from the focus, and the summary stays pinned. The real `/compact` does not work like this; the model only shows that a summary keeps what it is told to keep.
+
+## Example 4 — A brief for the second phase {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex4_phases.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex4_phases.md >}}
+
+**What to notice:**
+
+- `trace_area` skips discovery only when the brief contains the area's main entity as `path::Name`. The vague brief names areas, not entities, so it saves nothing.
+- `consume_brief` checks a line labelled `suspected` against the source before repeating it, and repeats any other line as a fact. Part B shows the difference with a false guess.
+- Two areas have no other file that mentions their main class: that is a valid empty result, reported as such.
+
+## Example 5 — Crash, manifest and resume {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex5_resume.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex5_resume.md >}}
+
+**What to notice:**
+
+- `coordinator_run` writes an agent's state first and the manifest second. The simulated crash in Part B happens between the work and the save, so that agent's work is lost.
+- `manifest_first=True` reverses that order (Part E); with `tear_state_of` the crash tears the state file after the manifest already lists it, and `trust_manifest=True` is the resume that believes the manifest.
+- `validate=True` compares the hash recorded in the state file with the current file. Without it, Part C reuses the stale result.
+- `write_atomic` writes to `<path>.tmp` and then renames. A crash in the first step leaves the old manifest in place.
+
+## Example 6 — The same engine on warehouse logs {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_4/ex6_transfer.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_4/ex6_transfer.md >}}
+
+**What to notice:**
+
+- No engine code changes; only the files, the questions and the window size do. The three ways of keeping findings behave as in the ferry repository.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. `answer` returns a specific finding only if its identifier is among the facts in the window. Why is that a fair model for the exam's concern and not a fair model of Claude?
+It captures the one consequence the design depends on: a finding that is no longer in front of the agent cannot be relied on. It does not capture how real models lose detail gradually, how they sometimes recover a detail from nearby text, or how a summary rewrites it. Use it to reason about where findings live, not to predict behaviour.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In `coordinator_run`, why is the order "write the state file, then update the manifest" and not the reverse?
+Because the manifest entry says "this state is complete". If the manifest were updated first and the crash came before the state was written, the resume would trust an entry that points at nothing. With the state first, a crash leaves at worst a finished state file that no manifest line mentions, which costs a rerun and nothing worse.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.4" data-section="implementation"}
+:::
