@@ -1,0 +1,168 @@
+---
+title: "5 · Práctica y evaluación"
+subtitle: "TS 5.1 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas de práctica originales, flashcards, glosario, lista de dominio y referencias del TS 5.1."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los sistemas, las cantidades y las cifras de abajo son inventados para practicar.
+
+### Básico 1 — Clasifica lo que debe sobrevivir {#ex-basic-1}
+
+Un chat de un mostrador de préstamo de equipos lleva 25 turnos. Notas del chat: (a) referencia del préstamo LN-5520; (b) la persona parecía irritada hacia el turno 6; (c) la persona dice que el personal le permitió quedarse con la cámara hasta el 12 de marzo; (d) el agente probó dos frases de búsqueda antes de hallar el registro; (e) el sistema muestra una multa por retraso de 8.50 hasta ahora; (f) la persona pidió que la contactaran por teléfono. ¿Cuáles van al bloque de datos del caso y cuáles quedan en el historial para resumirse? Luego: el servicio reconstruye cada petición solo con el bloque y el último mensaje. ¿Qué se rompe?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Bloque: (a); (c), registrado como afirmación de la persona y no como fecha verificada, junto a la fecha de vencimiento del sistema; (e), con el sistema como fuente; (f), pequeño y útil más adelante. Historial: (b) y (d). Dan forma a la historia y no tienen que ser exactos. La petición reconstruida rompe la coherencia: un mensaje como «¿qué dijiste hace un momento sobre la multa?» se refiere a la respuesta anterior, que no está. Una petición necesita el bloque, un resumen de los turnos antiguos y los turnos más recientes tal cual, porque la respuesta depende de los tres.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Cuenta el volumen {#ex-basic-2}
+
+Un registro de consulta tiene 960 caracteres. La tarea usa 6 campos de 40 caracteres cada uno. Una sesión hace 15 consultas. Con cuatro caracteres por token, compara los totales sin recortar y recortado y di qué parte del texto de la consulta es relevante.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Sin recortar: 15 × 960 = 14400 caracteres, unos 3600 tokens. Recortado: 15 × 240 = 3600 caracteres, unos 900 tokens. Un cuarto de cada registro (240 de 960) es relevante, así que tres cuartos del texto de las consultas es peso muerto que viaja en cada petición posterior.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Dispón una entrada agregada {#ex-int-1}
+
+Un coordinador recibe doce subinformes de unas 2000 palabras cada uno, de agentes que examinaron partes de la línea de productos de un proveedor de software. Un agente de síntesis debe recomendar si se renueva el contrato. Diseña la entrada: qué va primero, cómo se organiza el resto, quién decide qué es un hallazgo clave y dónde va la pregunta.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Empieza con una lista ordenada de los hallazgos de los que depende la recomendación, cada uno con el nombre de su sección. Luego doce secciones con encabezados que indiquen el área del proveedor y la fuente, en un orden fijo, y después la pregunta. Pide a cada subagente un valor de importancia con cada hallazgo para que el orden no sea una suposición del coordinador, y conserva todas las secciones, también las que no se ordenaron. Comprueba una muestra del orden contra las secciones. Costos: una entrada más larga que una lista sola y un paso de ordenación que puede equivocarse.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Listas de campos por rol {#ex-int-2}
+
+Una consulta de envío devuelve 28 campos. La usan un agente de trámites aduaneros, un agente de estado de entrega y un agente de facturación. Elige qué conserva cada uno, di dónde se hace el recorte y qué ocurre cuando un rol necesita un campo que otro cortó.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Cada rol conserva los campos que usan sus propias preguntas. Aduana: contenido, valor declarado, origen, código arancelario. Entrega: estado, transportista, seguimiento, fecha estimada. Facturación: costo del flete, moneda, impuesto, descuentos, estado del pago. Los campos compartidos se repiten en cada lista. El recorte se hace en el envoltorio que atiende a cada rol (o en un *hook* de ese agente), no en el *prompt*. El identificador del envío se queda en los datos del caso, y un rol que necesite un campo cortado vuelve a llamar a la herramienta. El registro completo se guarda fuera del contexto.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Escribe el contrato {#ex-int-3}
+
+Un subagente de búsqueda web y uno de análisis de documentos aportan cifras para una estimación del tamaño de un mercado que sintetiza un tercer agente, con un presupuesto de entrada pequeño. Especifica el registro que devuelve cada uno, cómo se trata una cifra de fecha desconocida y una regla para combinar cifras.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Registro: afirmación, valor, unidad, relevancia, ubicación de la fuente, año de los datos, método y una advertencia breve. Una cifra de fecha desconocida lleva `data_year: null` y una advertencia que lo dice, para que sea visible en lugar de omitirse; quien sintetiza no debe ponerla por encima de una fechada ni combinarla con una fechada sin decirlo. Regla: las cifras solo se combinan o comparan cuando coinciden año y método; cuando difieren, se informan ambas con sus etiquetas. Los registros se validan contra un esquema antes de llegar a quien sintetiza.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Ejecuta el registro del caso {#ex-adv-1}
+
+Sucesos en orden: (1) el cliente dice que el depósito de visita fue de 50.00; (2) el sistema de pagos muestra 45.00; (3) una consulta de factura muestra 118.40 en disputa, estado abierto; (4) el cliente dice que la factura debería ser de 80.00; (5) una consulta posterior de la factura muestra 96.40 con estado crédito pendiente. Escribe el registro final de cada asunto y di qué puede decirle el agente al cliente.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Asunto de reparación: `deposit_paid` 45.00 del sistema de pagos; `deposit_stated` 50.00 como afirmación del cliente. Asunto de facturación: `disputed_amount` 96.40 y estado crédito pendiente de la consulta posterior, que reemplaza 118.40; `amount_stated` 80.00 como afirmación del cliente. El agente puede decir lo que muestran los registros (45.00 pagados, 96.40 en revisión con un crédito pendiente) y que las cifras del cliente difieren, sin llamar errónea a ninguna; si la diferencia importa, pide un comprobante o escala. El 118.40 anterior queda en un registro, no en el bloque.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Planifica un caso de tres días {#ex-adv-2}
+
+Un caso de soporte durará tres días y unos 120 turnos, repartidos en varias sesiones. Dos subagentes (una consulta de registros y una consulta de políticas) devuelven resultados grandes, y la cuenta tiene dos asuntos abiertos. Decide dónde vive cada tipo de información, cuándo condensar, qué comprobar al inicio de cada sesión y nombra los costos.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Los datos del caso y los registros por asunto viven en tu propio almacén y se reconstruyen en cada petición, con sus fuentes. Los subagentes devuelven registros estructurados con relevancia y metadatos, recortados a la tarea. El historial se resume cuando pasa de un tamaño que fijas, siempre con el bloque por encima y los últimos turnos tal cual. Una sesión nueva arranca del bloque almacenado más un resumen breve, no de la transcripción vieja, y primero vuelve a leer los datos del sistema que pueden haber cambiado, como un estado. Las funciones de la plataforma pueden reducir el trabajo (*compaction* para la historia, *context editing* para resultados viejos, un almacén de memoria para lo que debe durar más que una sesión), al costo de depender de una beta y de tener menos control sobre qué se conserva. Costos del diseño: un paso de extracción y actualización que mantener, un bloque que debe mantenerse acotado y una nueva comprobación al inicio de cada sesión.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.1" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: una capa de datos en papel y en un simulador {#integrative}
+
+Para un asistente de larga duración que elijas tú, sin conexión:
+
+1. Enumera los datos que el asistente nunca debe perder y separa los verificados de las afirmaciones.
+2. Define el bloque de datos del caso y los registros por asunto, con las reglas de actualización y la regla de conflicto.
+3. Escribe la lista de campos a conservar de cada resultado de herramienta que ve el asistente y di cómo se vuelve a pedir un campo cortado.
+4. Dispón una entrada agregada con los hallazgos clave primero y encabezados, y nombra quién los ordena.
+5. Define el registro que devuelve cada agente anterior, con metadatos y un límite de tamaño.
+6. Agrega al simulador un fallo propio (una cifra perdida, un campo recortado en exceso o un conflicto sin etiquetar) y muestra la corrección.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-5.1"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 5.1 en escenarios realistas. Cada una explica por qué las opciones correctas lo son y por qué cada distractor está mal. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-5.1"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.1"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.1" data-unit="ts-5.1"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Dominas el TS 5.1 cuando puedes, sin apuntes:
+
+- explicar por qué una petición debe llevar aquello de lo que depende la respuesta;
+- decir qué suele perder un resumen y dónde deben vivir esos datos en su lugar;
+- llevar un registro por asunto y manejar fuentes que discrepan;
+- recortar un resultado de herramienta a lo que pide la tarea y conservar una forma de recuperar el resto;
+- disponer una entrada agregada larga de modo que nada importante dependa del medio;
+- especificar el resultado estructurado, con metadatos, que debe un agente anterior.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.1, p. 20 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S6 | 2026-12-06 |
+| [Ventanas de contexto](https://platform.claude.com/docs/en/build-with-claude/context-windows) | Documentación oficial | Todo lo de la petición cuenta; *context rot*; tamaños de ventana; *context awareness*; bloques de *thinking* (X-24) | 2026-12-06 |
+| [Compaction](https://platform.claude.com/docs/en/build-with-claude/compaction) | Documentación oficial | *Complementario:* resumen del lado del servidor, beta, *prompt* de resumen propio (X-24) | 2026-12-06 |
+| [Context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing) | Documentación oficial | *Complementario:* despejar resultados de herramientas, cabecera beta, valores por defecto, efecto en la caché (X-24) | 2026-12-06 |
+| [Herramienta de memoria](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool) | Documentación oficial | *Complementario:* persistencia del lado del cliente, combinación con *compaction* (X-24) | 2026-12-06 |
+| [Buenas prácticas de *prompting*](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) | Documentación oficial | Documentos largos cerca del inicio, citar primero las partes relevantes, estado estructurado | 2026-12-06 |
+| [Cómo funciona Claude Code](https://code.claude.com/docs/en/how-claude-code-works) | Documentación oficial | La compactación automática puede perder instrucciones tempranas; reglas persistentes en CLAUDE.md | 2026-12-06 |
+| [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/index.qmd), [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) y [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) | Este hub | El historial reenviado en cada turno; sembrar una sesión con un resumen; verificación de la confianza | 2026-12-06 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-24) y las funciones de la plataforma son *complementarias*. El simulador, los tamaños y el lector de inicio y final son un modelo didáctico.
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="practice"}
+:::

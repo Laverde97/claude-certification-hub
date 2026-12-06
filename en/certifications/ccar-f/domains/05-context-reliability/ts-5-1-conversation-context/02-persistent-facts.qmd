@@ -1,0 +1,109 @@
+---
+title: "2 · Keeping the facts"
+subtitle: "TS 5.1 · A case-facts block, one record per issue, trimming at the boundary, platform features and diagnosis"
+description: "Moving exact facts out of the condensed history into a block rebuilt on every request, keeping a separate record for each issue in a multi-issue session, trimming verbose tool results to the fields the task needs, and how platform features relate to these patterns."
+body-classes: cch-unit
+---
+
+## A case-facts block {#case-facts}
+
+The remedy for eroding summaries is to stop asking the summary to carry the exact facts. Pull the **transactional facts** (figures, dates, reference codes, status values, and what the customer was told or promised) into a small block that your code owns and puts into **every** request, in the same place, **outside** whatever gets condensed.
+
+Three design points matter more than the format.
+
+- **Your code writes it, not the summariser.** Facts enter the block when a tool result confirms them or when the customer states them and you record the statement with its source. A tool result is stronger evidence than a remark, so keep the source beside each value.
+- **It is authoritative and it is rebuilt.** The block is regenerated from stored data for every request; the text around it says that when the summary and the block disagree, the block wins.
+- **It stays small.** Only facts that later decisions use. Narrative, tone and exploration belong to the history and may be summarised.
+
+Example 2 builds a request this way. The summary below it is still the vague one from Example 1, and now it does no harm: the figures live above it.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex2_facts.md >}}
+
+### An anti-pattern worked through {#worked}
+
+A support agent compacts at turn 20 and the summary reads, "the customer asked about a refund for the cancelled order and was told it would be processed." At turn 34 the customer writes, "so I get the full amount back by Friday?" The agent has no amount and no day, so it either asks again, which the customer experiences as having been ignored, or answers with a plausible guess.
+
+The correction is not a better summarising prompt alone. Add the commitments to the block as they are made (`refund.amount`, `refund.promised_by`, each with its source) and let the summary keep the story. At turn 34 the request contains both numbers whatever the summary says. A better summarising prompt is still worth having, because it improves the story, but nothing depends on it for the figures.
+
+## One record per issue {#issue-layers}
+
+A session can carry several issues at once: a repair claim, a disputed invoice, a change of address. If facts are stored as a flat list, "the amount" is ambiguous and a figure from one issue gets applied to another. Keep a **separate record per issue**, keyed by a stable issue identifier, and render each fact with its issue as the prefix, as Example 2 does (`repair.deposit_paid`, `billing.disputed_amount`).
+
+Rules for keeping the layers honest:
+
+- **Update by issue and by field.** A later tool result for the invoice overwrites `billing.disputed_amount` and records its new source; it cannot touch `repair.*`. Example 2 shows an amount changing from 118.40 to 96.40 with the status.
+- **When two sources disagree, record both.** If the customer says the deposit was 50.00 and the payment system says 45.00, keep the system value as the verified one and note the customer's statement as a statement. Do not choose silently, and do not average.
+- **Close issues explicitly.** A resolved issue moves out of the active layer so that the block does not grow forever.
+
+A flat block works for a single-issue session and is simpler; the layers earn their keep when two issues share field names.
+
+## Trim at the boundary {#trimming}
+
+The cheapest context to manage is context that never enters. When a tool returns thirty-one fields and the task uses seven, cut the result **where it is received**: in the tool wrapper, in the MCP server's response shaping or in a post-tool-use hook ([TS 1.5](../../01-agentic-architecture/ts-1-5-agent-sdk-hooks/index.qmd) covers hooks). Model-side instructions such as "ignore the irrelevant fields" do not remove them from the request.
+
+The keep-list should come from **the questions the task asks**, not from what looks important in the record. Example 3 shows the failure: a list chosen for cancellation decisions drops `check_in`, and a question about the check-in time on the next turn cannot be answered. The correction is to derive the list per task or per agent role, to keep the identifier in the case-facts block, and to be able to **fetch the full record again** when a question needs a field that was cut. Trimming that cannot be undone is a loss, not an optimisation.
+
+| Choice | Cost | When the other wins |
+|---|---|---|
+| Trim to a fixed keep-list | a missed field costs a re-fetch | an exploratory task where nobody knows yet which fields matter |
+| Return everything and rely on the model | bulk accumulates and dilutes | a one-shot call whose context is discarded right after |
+| Clear old results later instead | the model sees them once, at full size | results are small, or the cache prefix is valuable (see below) |
+
+## What the platform offers (complementary) {#platform}
+
+Several platform features now do part of this work. They are *docs-backed* and **complementary**: the exam wording for this task statement is about what you build yourself.
+
+| Feature | What it does | Status and limits (consulted 2026-12-06) |
+|---|---|---|
+| Server-side compaction | Claude summarises earlier turns on the server so the conversation can continue | Beta; for Claude 4.6 and later models; a custom summarisation prompt is supported |
+| Context editing | Clears the oldest tool results (and optionally thinking blocks) by rule when a threshold is reached, leaving a placeholder | Beta header `context-management-2025-06-27`; `trigger` defaults to 100,000 input tokens, `keep` to 3 tool uses; `exclude_tools` protects chosen tools; clearing invalidates the cached prompt prefix, so `clear_at_least` helps decide whether it pays |
+| Memory tool | Claude reads and writes files in a `/memories` directory that your application serves | Client-side and generally available; keeps information across conversations; the docs suggest compaction for the active context and memory for what must survive summarisation |
+| Context awareness | The model tracks its remaining window | Only Claude Sonnet 4.5 (retired on Anthropic-operated platforms) and Claude Haiku 4.5 (automatic) |
+
+Sources: [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows), [compaction](https://platform.claude.com/docs/en/build-with-claude/compaction), [context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing), [memory tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool).
+
+::: {.callout-warning}
+## Guide wording and current documentation
+
+**For the exam:** keep exact facts in a block that your own code puts into every prompt, outside the summarised history, and trim tool output to relevant fields before it accumulates.
+
+**In the current documentation** (consulted 2026-12-06; discrepancy X-24), server-side compaction is named the primary strategy for long-running conversations, with context editing for finer control and the memory tool for information that must outlast summarisation. Windows reach 1M tokens on many current models, and the same page warns that more context is not automatically better. The two views are compatible: those features lower the effort of managing context, and none of them tells you which values are authoritative. A summary written by the platform is still a summary. Design the facts layer first, then decide which platform features reduce the work around it.
+:::
+
+## Anti-patterns and diagnosis {#anti-patterns}
+
+| Anti-pattern | Why it fails | Correction |
+|---|---|---|
+| Summary as the only record | exact values vanish and compound | case-facts block rebuilt every request |
+| One flat list for several issues | figures of one issue get applied to another | one record per issue, issue-prefixed |
+| "Ignore the extra fields" in the prompt | the fields are still in every request | trim in the wrapper or hook |
+| Keep-list chosen from the current step only | next question needs a cut field | derive from the task, keep the id, allow re-fetch |
+| Facts written by the summariser | the summariser decides what matters | code writes the block from confirmed sources |
+
+| Symptom | Likely cause | First thing to look at |
+|---|---|---|
+| The agent asks again for a number given earlier | fact not in the request | the assembled request at that turn |
+| A plausible but wrong amount appears after a long session | summary-only memory | compare the answer with the block and the summary |
+| Answers on issue B use issue A's figures | flat facts | field names and prefixes |
+| Context fills long before the task is done | untrimmed results | size of each tool result in the history |
+| Cut field requested later, agent guesses | over-trimming without re-fetch | the keep-list and the stored identifier |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A summariser is asked to "preserve all important numbers". Is the case-facts block now unnecessary?
+No. The instruction is a request to a component whose job is to shorten, and it applies each time it runs. The block is deterministic and tested; the summary is not. Keep the instruction as a bonus, not as the guarantee.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. A tool result contains a customer's date of birth that no step ever needs. The team adds it to the keep-list "just in case". What is the cost?
+It joins every later request, adds to the context and widens what must be protected. Keep-lists come from what the task asks; if a step later needs it, re-fetch it then.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The payment system shows a refund of 45.00 and the customer insists it was 54.00. What does the block hold?
+Both, labelled by source: the system value as verified and the customer's figure as a statement. The agent can then say what the records show and, if the difference matters, escalate or ask for proof, without having overwritten either value.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="facts"}
+:::

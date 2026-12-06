@@ -1,0 +1,86 @@
+---
+title: "TS 5.1 · Conservar los datos clave en conversaciones largas"
+subtitle: "Qué pierde una conversación larga, una capa de datos del caso fuera del resumen, resultados de herramientas recortados y entradas que el siguiente agente pueda usar"
+description: "Unidad de aprendizaje del task statement 5.1 de CCAR-F: por qué el historial completo viaja en cada petición, cómo los resúmenes erosionan cifras y fechas, los efectos de la posición en entradas largas, los resultados de herramientas que saturan el contexto, los datos del caso y las capas por asunto fuera del resumen, y la salida estructurada de subagentes con metadatos. Incluye un simulador sin conexión, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 5 · 15 %]{.cch-pill} [Guía v1.1, p. 20]{.cch-pill} [≈ 2 horas]{.cch-pill} [Se apoya en el TS 1.7]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Una conversación larga falla en silencio. Nada se cae: el agente sigue respondiendo con soltura mientras la cantidad que se le dijo, la fecha que se le dio o lo que se le prometió al cliente ha dejado de estar delante de él. Las respuestas se vuelven más vagas y luego erróneas, y nadie puede señalar el turno en que ocurrió.
+
+Esta unidad trata de qué hay en la petición en cada turno y de quién lo decide.
+
+- **El resumen ordenado.** Los turnos anteriores se condensan y las cifras se van con ellos.
+- **El hallazgo enterrado.** Un resultado queda en medio de una entrada larga y no se usa.
+- **El contexto saturado.** Una consulta devuelve treinta campos y cinco turnos después casi toda la ventana son consultas.
+- **El caso compartido.** Una sesión lleva dos asuntos y sus datos se mezclan.
+- **El traspaso inservible.** Un subagente devuelve un relato largo y el siguiente agente no sabe qué cifra está vigente.
+
+El [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.qmd#history) explicó por qué la aplicación reenvía el historial, el [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) trató reanudar y empezar de cero con un resumen, y el [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) trató la división de una revisión grande. Esta unidad no los repite: trabaja sobre lo que sobrevive dentro de una misma ejecución larga.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Las afirmaciones sobre ventanas de contexto, *compaction*, *context editing*, la herramienta de memoria y Claude Code están *respaldadas por la documentación* (consultada el 2026-12-06) y se citan donde se usan. **El código, las conversaciones, las cifras, los tamaños y el lector que solo ve el inicio y el final de una entrada son inventados.** No se llamó a ningún modelo. Nada de aquí mide cuánto olvida un modelo.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando lo puedas hacer sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-5.1"}
+1. Explicar por qué cada petición debe llevar el historial del que depende y qué suele perder un resumen de ese historial.
+2. Describir cómo la posición y el volumen en una entrada larga afectan lo que se usa, y colocar el material en consecuencia.
+3. Mantener los datos verificados en un bloque que se reconstruye en cada petición, fuera de cualquier resumen, para un asunto o para varios.
+4. Recortar los resultados de herramientas a los campos que la tarea necesita sin quitar lo que un paso posterior requiere.
+5. Armar una entrada agregada con los hallazgos clave primero y encabezados de sección claros.
+6. Especificar la salida estructurada, con metadatos, que un agente anterior debe a un agente posterior con poco presupuesto.
+:::
+
+## Prerrequisitos {#prerequisites}
+
+| Deberías saber | Dónde |
+|---|---|
+| El historial se reenvía en cada petición | [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.qmd#history) |
+| Reanudar una sesión y sembrar una nueva con un resumen | [TS 1.7](../../01-agentic-architecture/ts-1-7-session-management/index.qmd) |
+| Qué recibe y qué devuelve un subagente | [TS 1.3](../../01-agentic-architecture/ts-1-3-subagent-invocation/index.qmd) |
+| Funciones y diccionarios en Python 3.10+ | — |
+
+## Qué espera el examen {#exam-scope}
+
+La guía enumera cuatro puntos de conocimiento y seis habilidades para el TS 5.1 (guía p. 20), reformulados aquí con otras palabras.
+
+::: {.table-responsive}
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Saber que condensar una conversación una y otra vez tiende a convertir cifras exactas, porcentajes, fechas y lo que espera el cliente en expresiones vagas | [Los resúmenes erosionan las cifras](01-what-gets-lost.qmd#summaries) | 1 | Básico 1 | 272, 281, 283 |
+| K2 | Saber que lo que está cerca del inicio o del final de una entrada larga tiene más probabilidad de aprovecharse que lo enterrado en el medio | [La posición en una entrada larga](01-what-gets-lost.qmd#position) | 4 | Intermedio 1 | 275 |
+| K3 | Saber que los resultados de herramientas se acumulan en el contexto fuera de proporción con lo que de ellos importa | [Los resultados de herramientas se acumulan](01-what-gets-lost.qmd#accumulation) | 3 | Básico 2 | 274, 282 |
+| K4 | Saber que cada petición debe llevar la conversación de la que depende, o las respuestas pierden coherencia | [La petición es la memoria](01-what-gets-lost.qmd#history) | 1 | Básico 1 | 280 |
+| S1 | Sacar los datos transaccionales (cifras, fechas, códigos de referencia, valores de estado) a un bloque que entra en cada *prompt* y queda fuera del historial condensado | [Un bloque de datos del caso](02-persistent-facts.qmd#case-facts) | 1, 2 | Básico 1, Avanzado 2 | 273 |
+| S2 | Mantener los datos estructurados de cada asunto abierto en una capa aparte cuando una sesión atiende varios | [Un registro por asunto](02-persistent-facts.qmd#issue-layers) | 2 | Avanzado 1 | 279 |
+| S3 | Recortar un resultado de herramienta verboso a los campos que usa la tarea antes de que entre en el contexto | [Recortar en la frontera](02-persistent-facts.qmd#trimming) | 3 | Básico 2, Intermedio 2 | 274, 282 |
+| S4 | Poner un resumen de los hallazgos clave al inicio de una entrada agregada y organizar el detalle bajo encabezados explícitos | [Resumen primero, encabezados en todo el texto](03-aggregated-inputs.qmd#summary-first) | 4 | Intermedio 1 | 275, 276 |
+| S5 | Exigir a los subagentes que devuelvan fechas, ubicación de las fuentes y notas de método junto con sus resultados para que un paso posterior pueda combinarlos bien | [Los metadatos viajan con el resultado](03-aggregated-inputs.qmd#metadata) | 5 | Intermedio 3 | 277, 283 |
+| S6 | Cambiar los agentes anteriores para que devuelvan afirmaciones, de dónde sale cada una y un orden de relevancia, y no texto largo y razonamiento, cuando el siguiente agente tiene poco espacio | [Estructura para un presupuesto pequeño](03-aggregated-inputs.qmd#upstream-structure) | 5 | Intermedio 3, Avanzado 2 | 276, 278 |
+{.cch-ks-table}
+:::
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-5.1"}
+1. [Lo que se pierde: la petición como memoria, los resúmenes, la posición y los resultados de herramientas](01-what-gets-lost.qmd)
+2. [Conservar los datos: bloque del caso, capas por asunto, recorte, funciones de la plataforma y diagnóstico](02-persistent-facts.qmd)
+3. [Entradas agregadas: resumen primero, metadatos y estructura para un presupuesto pequeño](03-aggregated-inputs.qmd)
+4. [Implementación en Python](04-implementation.qmd)
+5. [Práctica y evaluación](05-practice.qmd)
+:::
+
+## Etiquetas del contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (consultada el 2026-12-06; discrepancia X-24). *Compaction*, *context editing* y la herramienta de memoria se presentan como **complementarios** (más allá de la redacción de la guía para este task statement). Las conversaciones, las cifras, los tamaños y el lector de inicio y final son **decisiones didácticas**. El juicio sobre qué entra en el bloque de datos del caso, qué recortar y qué pedir a los agentes anteriores es una **explicación original**.

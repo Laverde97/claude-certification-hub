@@ -209,3 +209,7 @@ Agent reviews only. Details in `_docs/reviews/ts-4.5.md`. SC-6 simulator risk re
 ## TS 4.6 (q-0260 to q-0271), 2026-12-05
 
 Quality-assured by independent agents; no human validation. Eligible by scenario 1 to 6: 35, 44, 30, 63, 35, 33. Details: `_docs/reviews/ts-4.6.md`, `_docs/reviews/domain-4.md`.
+
+## TS 5.1 (q-0272 to q-0283), 2026-12-06
+
+Quality-assured by independent agents; no human validation. q-0281 is complementary and not simulator-eligible. Details: `_docs/reviews/ts-5.1.md`. Simulator scenario-coverage risk record unchanged.

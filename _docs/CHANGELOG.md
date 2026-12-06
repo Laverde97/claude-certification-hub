@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 — TS 5.1 (Domain 5 begins)
+
+- TS 5.1 (keeping key facts through long conversations), EN/ES, with 12 original questions, and the Domain 5 index. Agent-reviewed only.
+
 ## 2026-12-05 — TS 4.6 and Domain 4 closure
 
 - TS 4.6 (review with several instances or passes), EN/ES, with 12 original questions. Agent-reviewed only.

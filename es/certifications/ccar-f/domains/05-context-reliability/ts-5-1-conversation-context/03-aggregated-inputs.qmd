@@ -1,0 +1,98 @@
+---
+title: "3 · Entradas agregadas"
+subtitle: "TS 5.1 · Resumen primero, metadatos que viajan con los resultados y estructura para un presupuesto pequeño"
+description: "Disponer una entrada agregada larga con los hallazgos clave primero y encabezados de sección explícitos, exigir a los subagentes fechas, fuentes y notas de método, y cambiar los agentes anteriores para que devuelvan datos estructurados en lugar de texto largo cuando el siguiente agente tiene poco espacio."
+body-classes: cch-unit
+---
+
+## Resumen primero, encabezados en todo el texto {#summary-first}
+
+Cuando un coordinador reúne la salida de varios subagentes en una sola entrada para un paso de síntesis, tiene en sus manos dos decisiones de disposición: qué va primero y cómo se divide el resto.
+
+1. **Hallazgos clave primero.** Una lista corta y ordenada de los hallazgos de los que depende la conclusión, cada uno con el identificador de la sección que guarda su detalle.
+2. **Encabezados explícitos.** Una sección por fuente, cada una con un encabezado que nombra la fuente y el tema, en un orden fijo.
+3. **Detalle después.** El material completo sigue disponible debajo, para que cualquier punto de la lista pueda comprobarse.
+
+El Ejemplo 4 construye ambas disposiciones a partir de los mismos seis informes y las lee con el lector de juguete de inicio y final de la [página 1](01-what-gets-lost.qmd#position). En la concatenación simple, el único hallazgo que limita toda conclusión sobre demoras empieza en el carácter 1310 de 2612 y el lector de juguete no lo ve. En la disposición estructurada el hallazgo es la primera entrada de la lista y el lector lo ve. El lector es un supuesto; el principio de disposición no depende de él.
+
+{{< include /_generated/code/ccar_f/ts_5_1/aggregate.md >}}
+
+El esqueleto, sea cual sea el formato:
+
+```text
+KEY FINDINGS (most important first)
+- R4: <the finding that limits what can be concluded>
+- R5: <next finding>
+
+## R1 <source and topic>
+<detail>
+## R2 <source and topic>
+<detail>
+```
+
+¿Dónde van la pregunta o la instrucción? La documentación aconseja colocar los documentos largos cerca del inicio de un *prompt* y la consulta después ([buenas prácticas de *prompting*](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), consultado el 2026-12-06), lo que encaja con la disposición de arriba: hallazgos y secciones primero, instrucción al final. Los encabezados también ayudan a las personas y a las pruebas, porque una sección que falta se nota.
+
+Costos y límites:
+
+- **Alguien debe ordenar.** Si el coordinador ordena los hallazgos con su propio criterio, un orden equivocado oculta un hallazgo. Pide a los agentes anteriores un campo `importance` o `relevance` ([abajo](#upstream-structure)) y conserva todas las secciones, estén ordenadas o no.
+- **Un resumen puede estar equivocado.** Por eso el detalle se queda y cada entrada de la lista nombra su sección.
+- **Una entrada corta no necesita nada de esto.** Ordenar tres párrafos no es un problema de diseño.
+
+## Los metadatos viajan con el resultado {#metadata}
+
+La síntesis falla de una forma particular cuando los resultados llegan sin su contexto. Dos subagentes informan la espera promedio de los barcos en un puerto: 31 horas y 44 horas. Sin más información parecen una contradicción, y quien sintetiza o los promedia, o elige uno, o informa confusión. Con la fecha de los datos, la ubicación de la fuente y el método, el mismo par se vuelve legible: uno es una mediana de 2022 y el otro una media de 2024.
+
+Exige a cada subagente que devuelva, junto a cada afirmación, al menos:
+
+| Campo | Qué permite hacer al paso siguiente |
+|---|---|
+| ubicación de la fuente (documento, página o tabla, URL) | comprobar la afirmación y citarla |
+| fecha de los datos (no la de la consulta) | distinguir un valor que cambió de uno que está en conflicto |
+| nota de método (medida, muestra, definición) | distinguir cifras comparables de incomparables |
+
+El Ejemplo 5 compara los dos casos. La regla de comparación es pequeña: valores iguales coinciden; valores distintos con año o método distintos están *explicados*, y se informan ambos con sus etiquetas; valores distintos con el mismo año y método son un conflicto real que requiere una decisión, no un promedio.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex5_handoff.md >}}
+
+### Un antipatrón resuelto paso a paso {#worked}
+
+La respuesta completa de un subagente es: «La espera de los barcos es de unas 31 horas en promedio, según algunas fuentes». Más tarde el coordinador recibe «44 horas» de otro agente y tiene que elegir. No puede preguntarle al primero, que ya terminó; solo puede adivinar o repetir el trabajo. La corrección es un contrato para el primer agente: cada número viene con `source`, `data_year` y `method`, y un agente que no puede aportar uno lo dice en el campo en lugar de omitirlo. Así el coordinador compara afirmaciones etiquetadas en lugar de frases. El manejo de fuentes más allá de esto (qué hacer con los conflictos y con los vacíos) es el tema de un task statement posterior de este dominio, que aún no está construido.
+
+## Estructura para un presupuesto pequeño {#upstream-structure}
+
+El agente posterior tiene una ventana como cualquier otro y suele tener además otro trabajo en ella. Cuando el agente anterior devuelve todo su trabajo, el posterior hereda ese trabajo: las búsquedas intentadas, las dudas, las opciones descartadas. Un contrato mejor es un **resultado estructurado**: las afirmaciones, de dónde sale cada una y un orden de relevancia para cada una, y nada más.
+
+El Ejemplo 5 mide la diferencia para las mismas dos afirmaciones: unos 940 caracteres de prosa frente a unos 340 como registros. Con un presupuesto, el paso posterior puede entonces conservar los registros más relevantes que quepan, y lo hace por un campo, no adivinando a partir de prosa.
+
+Cómo debería verse el contrato:
+
+- **Un registro por afirmación**, con `claim`, `value`, `unit`, `relevance`, `source`, `data_year` y `method`.
+- **Un campo breve de advertencia** con un límite de longitud, para lo único que un lector no debe pasar por alto.
+- **Validación en la frontera.** La estructura es solo una promesa hasta que se comprueba (el [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd) y el [TS 4.4](../../04-prompt-engineering/ts-4-4-validation-retry/index.qmd) tratan los esquemas y el reintento).
+- **El razonamiento, guardado aparte.** Regístralo para auditoría si lo necesitas; no lo reenvíes por defecto.
+
+| Opción | Costo | Cuándo gana la otra |
+|---|---|---|
+| Registros estructurados | el matiz debe caber en los campos | el hallazgo es un argumento, no un dato (reenviar un pasaje etiquetado) |
+| Texto verboso con razonamiento | consume el presupuesto del paso posterior | el agente posterior es quien juzga el razonamiento |
+| Puntaje de relevancia del agente anterior | los puntajes son opinión del agente anterior | comprobar una muestra, como en el [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/02-passes-and-routing.qmd#verification) |
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un coordinador pone la lista de hallazgos clave arriba y luego elimina las secciones para ahorrar espacio. ¿Qué se perdió?
+La capacidad de comprobar. Una lista que no se puede rastrear hasta su detalle es un resumen con la misma debilidad que cualquier otro. Conserva las secciones disponibles o, al menos, los identificadores y una forma de recuperarlas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un subagente informa una tasa de abandono de 12 % con datos de 2023 sobre todos los clientes, y otro de 15 % con datos de 2025 solo sobre clientes nuevos. El borrador dice «el abandono subió tres puntos». ¿Qué salió mal?
+La síntesis trató dos afirmaciones etiquetadas como si fueran una serie. Los años difieren, y también las poblaciones que describen las cifras, así que la resta no significa nada. Los metadatos bastaban para verlo, que es justamente su función: informa ambas cifras con sus etiquetas y di que no se pueden comparar, o pide una cifra comparable.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un agente anterior empieza a devolver registros compactos y las respuestas posteriores empeoran en los casos que necesitan una explicación. ¿Qué revisas primero?
+Si los registros tienen un lugar para la razón que importa, como un campo breve de advertencia, y si la explicación se puede recuperar a pedido. La solución es un mejor contrato, no volver a reenviarlo todo.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="aggregation"}
+:::

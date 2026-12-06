@@ -1,0 +1,98 @@
+---
+title: "3 · Aggregated inputs"
+subtitle: "TS 5.1 · Summary first, metadata that travels with results and structure for a small budget"
+description: "Laying out a long aggregated input with key findings first and explicit section headers, requiring subagents to return dates, sources and method notes, and changing upstream agents to return structured facts instead of long text when the next agent has little room."
+body-classes: cch-unit
+---
+
+## Summary first, headers throughout {#summary-first}
+
+When a coordinator gathers the output of several subagents into one input for a synthesising step, two layout choices are in its hands: what comes first and how the rest is divided.
+
+1. **Key findings first.** A short ranked list of the findings the conclusion depends on, each with the identifier of the section that holds its detail.
+2. **Explicit headers.** One section per source, each with a header that names the source and the topic, in a fixed order.
+3. **Detail after.** The full material stays available below, so that anything in the list can be checked.
+
+Example 4 builds both layouts from the same six reports and reads them with the toy start-and-end reader from [page 1](01-what-gets-lost.qmd#position). In the plain concatenation the one finding that limits every delay conclusion starts at character 1,310 of 2,612 and the toy reader misses it. In the structured layout the finding is the first entry in the list and the reader sees it. The reader is an assumption; the layout principle does not depend on it.
+
+{{< include /_generated/code/ccar_f/ts_5_1/aggregate.md >}}
+
+The skeleton, whatever the format:
+
+```text
+KEY FINDINGS (most important first)
+- R4: <the finding that limits what can be concluded>
+- R5: <next finding>
+
+## R1 <source and topic>
+<detail>
+## R2 <source and topic>
+<detail>
+```
+
+Where does the question or instruction go? The documentation advises placing long documents near the top of a prompt and the query after them ([prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), consulted 2026-12-06), which fits the layout above: findings and sections first, instruction last. Headers also help people and tests, since a missing section is visible.
+
+Costs and limits:
+
+- **Someone must rank.** If the coordinator ranks findings by its own judgement, a wrong ranking hides a finding. Ask upstream agents for an `importance` or `relevance` field ([below](#upstream-structure)) and keep every section, ranked or not.
+- **A summary can be wrong.** That is why the detail stays and why each list entry names its section.
+- **A short input needs none of this.** Ordering three paragraphs is not a design problem.
+
+## Metadata travels with the result {#metadata}
+
+Synthesis fails in a particular way when results arrive without their context. Two subagents report the average wait for ships at a port: 31 hours and 44 hours. Without more information they look like a contradiction, and a synthesiser either averages them, picks one or reports confusion. With the date of the data, the source location and the method, the same pair becomes legible: one is a median over 2022 and the other a mean over 2024.
+
+Require each subagent to return, alongside every claim, at least:
+
+| Field | What it lets the next step do |
+|---|---|
+| source location (document, page or table, URL) | check the claim and cite it |
+| date of the data (not the date of retrieval) | tell a changed value from a conflicting one |
+| method note (measure, sample, definition) | tell comparable figures from incomparable ones |
+
+Example 5 compares the two cases. The comparison rule is small: equal values agree; different values with different year or method are *explained*, and both are reported with their labels; different values with the same year and method are a real conflict that needs a decision, not an average.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex5_handoff.md >}}
+
+### An anti-pattern worked through {#worked}
+
+A subagent's whole answer is: "Vessel wait is about 31 hours on average, according to a few sources." The coordinator later receives "44 hours" from another agent and has to choose. It cannot ask the first agent, which has finished; it can only guess or re-run the work. The correction is a contract on the first agent: every number comes with `source`, `data_year` and `method`, and an agent that cannot supply one says so in the field rather than leaving it out. Then the coordinator compares labelled claims instead of sentences. Source handling beyond this (what to do with conflicts and with gaps) is the subject of a later task statement of this domain, which is not built yet.
+
+## Structure for a small budget {#upstream-structure}
+
+The downstream agent has a window like any other and usually also has other work in it. When the upstream agent returns its whole working, the downstream one inherits the working: searches tried, the doubts, the discarded options. A better contract is a **structured result**: the claims, where each came from and a rank for each, and nothing else.
+
+Example 5 measures the difference for the same two claims: about 940 characters of prose against about 340 as records. With a budget, the downstream step can then keep the most relevant records that fit, and it does so by a field, not by guessing from prose.
+
+What the contract should look like:
+
+- **One record per claim** with `claim`, `value`, `unit`, `relevance`, `source`, `data_year` and `method`.
+- **A short caveat field** with a length limit, for the one thing a reader must not miss.
+- **Validation at the boundary.** The structure is only a promise until it is checked ([TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd) and [TS 4.4](../../04-prompt-engineering/ts-4-4-validation-retry/index.qmd) cover schemas and retry).
+- **Reasoning kept elsewhere.** Log it for audit if you need it; do not forward it by default.
+
+| Choice | Cost | When the other wins |
+|---|---|---|
+| Structured records | nuance must fit the fields | the finding is an argument, not a fact (forward a labelled passage) |
+| Verbose text with reasoning | consumes the downstream budget | the downstream agent is the one that judges the reasoning |
+| Relevance score from upstream | scores are the upstream agent's opinion | check a sample, as in [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/02-passes-and-routing.qmd#verification) |
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A coordinator puts the key-findings list at the top and then drops the sections to save space. What was lost?
+The ability to check. A list that cannot be traced to detail is a summary with the same weakness as any other. Keep sections available, or at least keep the identifiers and a way to retrieve them.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. One subagent reports a churn rate of 12 % from 2023 data on all customers, another 15 % from 2025 data on new customers only. The draft says "churn rose three points". What went wrong?
+The synthesis treated two labelled claims as one series. The years differ, and so do the populations the figures describe, so the subtraction means nothing. The metadata was enough to see this, which is exactly its job: report both figures with their labels and state that they cannot be compared, or request a like-for-like figure.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. An upstream agent starts returning compact records, and downstream answers get worse in cases that need an explanation. What do you check first?
+Whether the records have a place for the reason that matters, such as a short caveat field, and whether the explanation is retrievable on request. The fix is a better contract, not a return to forwarding everything.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="aggregation"}
+:::

@@ -1,0 +1,88 @@
+---
+title: "1 · What gets lost"
+subtitle: "TS 5.1 · The request as memory, summaries, position in a long input and tool results that pile up"
+description: "Why every request must carry the conversation it depends on, how repeated summarising turns figures and dates into vague wording, how position and bulk affect what is used from a long input and how verbose tool results crowd the context."
+body-classes: cch-unit
+---
+
+## The request is the memory {#history}
+
+The model does not remember the previous turn. Each call to the Messages API is answered from what is **in that request**: the system prompt, every message in `messages` (tool results included), the tool definitions and, on some models, earlier thinking blocks. The documentation puts it as "everything in the request counts toward the context window" and describes previous turns as preserved completely in the standard flow ([context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows), consulted 2026-12-06). [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.qmd#history) showed the loop that resends it.
+
+So conversational coherence is an engineering property of your request builder. If a later request leaves out the turn in which the customer gave a reference, the reply cannot use it, however well the previous turn went. Part A of Example 1 shows the same question asked twice: the mock answers only from text that is in the request, which is the property that matters here (the mock stands in for the model; it is not a measurement of one).
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex1_history.md >}}
+
+**For the exam:** each request carries the whole conversation history.
+
+Two consequences follow, and they pull in opposite directions.
+
+- **Send what the reply depends on.** An application that keeps state in a database may rebuild each request from stored data instead of replaying every raw message. That is legitimate if the request still carries what the next reply needs. It is the idea behind the case-facts block on the [next page](02-persistent-facts.qmd#case-facts).
+- **Do not send everything blindly.** More text is not automatically better: the documentation notes that as the token count grows, accuracy and recall degrade, which it calls *context rot*, so what is in the request needs curating as much as fitting.
+
+## Summaries erode figures {#summaries}
+
+When the history gets long, a common remedy is to replace the older turns with a summary and continue. That is *progressive summarisation*: each round condenses what the last round produced. A summary is written to be short, and the cheapest things to drop are the exact ones. "A 45.00 deposit was paid and a technician was promised within 5 working days" becomes "a deposit and a visit were discussed". The topic survives and the amount, the date and the promise do not.
+
+Part B of Example 1 shows it. A hand-written summary keeps the topics of five turns, and the facts check afterwards finds none of the four facts in the compacted context. The follow-up questions then fail, not because the model is careless, but because the answer is no longer in the request.
+
+{{< include /_generated/code/ccar_f/ts_5_1/history.md >}}
+
+What tends to go first:
+
+| Kind of content | Why it is fragile | What it turns into |
+|---|---|---|
+| Amounts, percentages, counts | exact values take space and look like detail | "a deposit", "some delay" |
+| Dates and deadlines | easily folded into "recently" or "soon" | "a visit was arranged" |
+| Identifiers | opaque strings look disposable | "the claim" |
+| What the customer expects or was promised | it is a statement about the future, not an event | "the customer was told it would be handled" |
+
+Compounding is the quiet part: a second summary of a first summary has even less to keep.
+
+Summaries are not wrong. They are good at order of events, tone, topics already closed and what has been tried. The error is to let them be the **only** home of facts that later decisions need. The correction is on the [next page](02-persistent-facts.qmd#case-facts): move the exact facts out of the part that gets condensed.
+
+::: {.callout-note}
+## Current documentation on summarising (complementary)
+
+The platform can summarise for you: server-side *compaction* replaces older turns with a summary written by Claude, and the documentation describes a way to supply your own summarisation prompt when the default drops something later turns need ([compaction](https://platform.claude.com/docs/en/build-with-claude/compaction), consulted 2026-12-06; beta). Claude Code compacts automatically too, and its documentation says that detailed instructions from early in a conversation may be lost, which is why it advises putting persistent rules in `CLAUDE.md` ([how Claude Code works](https://code.claude.com/docs/en/how-claude-code-works), consulted 2026-12-06). Both agree with the guide's point: a summary is lossy, so the facts that must survive need a home of their own.
+:::
+
+## Position in a long input {#position}
+
+A long input has a start, an end and a middle. Material near the start or the end of a long input is the most likely to be acted on, and material buried between them the most likely to be skipped. Treat it as a **tendency to design around**, not as a measured rate: this unit gives no figure for it, and the documentation does not name the effect, though it does advise placing long documents near the top of the prompt, above the question, and asking Claude to quote the relevant parts first when working from long documents ([prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), consulted 2026-12-06).
+
+The practical form of the problem is aggregation. A coordinator receives six sub-reports, joins them in arrival order and hands the whole to a synthesising agent. The one finding that changes the conclusion happens to be the fourth. Example 4 uses a **toy reader** that attends only to the first and last stretch of the text. That is an assumption chosen to make the risk visible, not a model of Claude.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex4_position.md >}}
+
+The fix is not "tell the model to look harder at the middle". It is to change the layout so that nothing important depends on the middle ([page 3](03-aggregated-inputs.qmd#summary-first)).
+
+## Tool results accumulate {#accumulation}
+
+Every tool result is a message, and every message is resent on every later request. A lookup that returns thirty-one fields gives the model one or two it needs, and keeps all thirty-one in every request that follows, for the rest of the session. Six lookups make six copies of the surplus.
+
+Example 3 counts it: six records of 31 fields reach about 7,000 characters (a stand-in for tokens, at roughly four characters per token), over an invented budget of 4,000 by the fourth lookup. Keep the 7 fields the task uses and the same six lookups total about 1,100 characters.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex3_trim.md >}}
+
+Bulk has two costs. One is plain: tokens are billed and the window is finite, whatever its size. The other is the one the guide stresses: the few fields that matter sit among a great many that do not, so the share of the context that matters keeps shrinking. How to cut the surplus without cutting what a later step needs is on [page 2](02-persistent-facts.qmd#trimming).
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A team moves to a model with a 1M-token window so it never has to summarise. What problem remains?
+Size is not the only problem. The documentation says accuracy and recall degrade as the context grows and that curating what is in it matters as much as how much fits. A large window postpones the moment at which you must decide what to keep, and costs more per request; it does not decide which facts are authoritative. Exact figures still deserve a place that is not left to the surrounding bulk.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. An architect says every call should send only the latest message plus a database lookup of the case, to keep services stateless. Is that wrong?
+Not necessarily. Rebuilding the request from stored state is a valid way to give the model its memory, and it is close to the case-facts idea. It is wrong only if the rebuilt request leaves out something the next reply depends on, such as what was promised two turns ago. Check the request, not the architecture diagram.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A 60-page filing is sent with the instruction "read all sections equally". The clause that matters is on page 31. Is the instruction enough?
+It does no harm, but it does not change where the clause is. Restructure so that the clause does not depend on the middle: extract or quote the relevant parts first, put the key points before the bulk and label sections.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="erosion"}
+:::

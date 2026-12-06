@@ -1,0 +1,88 @@
+---
+title: "1 · Lo que se pierde"
+subtitle: "TS 5.1 · La petición como memoria, los resúmenes, la posición en una entrada larga y los resultados de herramientas que se acumulan"
+description: "Por qué cada petición debe llevar la conversación de la que depende, cómo resumir una y otra vez convierte cifras y fechas en expresiones vagas, cómo la posición y el volumen afectan lo que se usa de una entrada larga y cómo los resultados de herramientas verbosos saturan el contexto."
+body-classes: cch-unit
+---
+
+## La petición es la memoria {#history}
+
+El modelo no recuerda el turno anterior. Cada llamada a la API de Messages se responde con lo que está **en esa petición**: el *system prompt*, cada mensaje de `messages` (con los resultados de herramientas incluidos), las definiciones de herramientas y, en algunos modelos, los bloques de *thinking* anteriores. La documentación lo dice así: «todo lo de la petición cuenta para la ventana de contexto», y describe los turnos previos como conservados por completo en el flujo estándar ([ventanas de contexto](https://platform.claude.com/docs/en/build-with-claude/context-windows), consultado el 2026-12-06). El [TS 1.1](../../01-agentic-architecture/ts-1-1-agentic-loops/02-loop-mechanics.qmd#history) mostró el bucle que lo reenvía.
+
+Por eso la coherencia de una conversación es una propiedad de ingeniería de tu constructor de peticiones. Si una petición posterior omite el turno en que el cliente dio una referencia, la respuesta no puede usarla, por buena que haya sido la anterior. La parte A del Ejemplo 1 hace la misma pregunta dos veces: el simulador responde solo con el texto que está en la petición, que es la propiedad que importa aquí (el simulador sustituye al modelo; no es una medición de ninguno).
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex1_history.md >}}
+
+**Para el examen:** cada petición lleva el historial completo de la conversación.
+
+De ahí se siguen dos consecuencias que tiran en sentidos opuestos.
+
+- **Envía aquello de lo que depende la respuesta.** Una aplicación que guarda el estado en una base de datos puede reconstruir cada petición a partir de datos almacenados en lugar de reproducir cada mensaje en bruto. Es legítimo si la petición sigue llevando lo que necesita la próxima respuesta. Es la idea del bloque de datos del caso de la [página siguiente](02-persistent-facts.qmd#case-facts).
+- **No envíes todo a ciegas.** Más texto no es automáticamente mejor: la documentación señala que, a medida que crece el número de tokens, la exactitud y la recuperación se degradan, fenómeno que llama *context rot*, así que lo que entra en la petición hay que curarlo tanto como hacerlo caber.
+
+## Los resúmenes erosionan las cifras {#summaries}
+
+Cuando el historial se alarga, un remedio común es reemplazar los turnos más antiguos por un resumen y seguir. Es el *resumen progresivo*: cada ronda condensa lo que produjo la anterior. Un resumen se escribe para ser corto, y lo más barato de quitar es lo exacto. «Se pagó un depósito de 45.00 y se prometió un técnico en 5 días hábiles» pasa a ser «se habló de un depósito y de una visita». El tema sobrevive; el monto, la fecha y la promesa, no.
+
+La parte B del Ejemplo 1 lo muestra. Un resumen escrito a mano conserva los temas de cinco turnos, y la comprobación posterior no encuentra ninguno de los cuatro datos en el contexto compactado. Las preguntas siguientes fallan, no porque el modelo sea descuidado, sino porque la respuesta ya no está en la petición.
+
+{{< include /_generated/code/ccar_f/ts_5_1/history.md >}}
+
+Lo que suele perderse primero:
+
+| Tipo de contenido | Por qué es frágil | En qué se convierte |
+|---|---|---|
+| Montos, porcentajes, cantidades | los valores exactos ocupan espacio y parecen detalle | «un depósito», «algo de demora» |
+| Fechas y plazos | se pliegan fácilmente en «hace poco» o «pronto» | «se coordinó una visita» |
+| Identificadores | las cadenas opacas parecen prescindibles | «el reclamo» |
+| Lo que el cliente espera o le prometieron | es una afirmación sobre el futuro, no un suceso | «al cliente se le dijo que se atendería» |
+
+La composición es la parte silenciosa: un segundo resumen de un primer resumen tiene todavía menos que conservar.
+
+Los resúmenes no están mal. Son buenos para el orden de los sucesos, el tono, los temas ya cerrados y lo que se ha intentado. El error es dejar que sean el **único** lugar de los datos de los que dependen decisiones posteriores. La corrección está en la [página siguiente](02-persistent-facts.qmd#case-facts): sacar los datos exactos de la parte que se condensa.
+
+::: {.callout-note}
+## La documentación actual sobre resumir (complementario)
+
+La plataforma puede resumir por ti: la *compaction* del lado del servidor reemplaza los turnos más antiguos por un resumen que escribe Claude, y la documentación describe cómo aportar tu propio *prompt* de resumen cuando el predeterminado omite algo que los turnos posteriores necesitan ([compaction](https://platform.claude.com/docs/en/build-with-claude/compaction), consultado el 2026-12-06; beta). Claude Code también compacta automáticamente, y su documentación dice que las instrucciones detalladas del comienzo de una conversación pueden perderse, por lo que aconseja poner las reglas persistentes en `CLAUDE.md` ([cómo funciona Claude Code](https://code.claude.com/docs/en/how-claude-code-works), consultado el 2026-12-06). Ambas coinciden con el punto de la guía: un resumen pierde información, así que los datos que deben sobrevivir necesitan un lugar propio.
+:::
+
+## La posición en una entrada larga {#position}
+
+Una entrada larga tiene inicio, final y medio. Lo que está cerca del inicio o del final de una entrada larga es lo que con más probabilidad se aprovecha, y lo que queda enterrado en medio, lo que con más probabilidad se pasa por alto. Tómalo como una **tendencia para la que hay que diseñar**, no como una tasa medida: esta unidad no da ninguna cifra, y la documentación no le pone nombre al efecto, aunque sí aconseja colocar los documentos largos cerca del inicio del *prompt*, antes de la pregunta, y pedirle a Claude que cite primero las partes relevantes cuando trabaja con documentos largos ([buenas prácticas de *prompting*](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), consultado el 2026-12-06).
+
+La forma práctica del problema es la agregación. Un coordinador recibe seis subinformes, los une en el orden de llegada y entrega el conjunto a un agente de síntesis. El único hallazgo que cambia la conclusión resulta ser el cuarto. El Ejemplo 4 usa un **lector de juguete** que solo atiende al primer y al último tramo del texto. Es un supuesto elegido para hacer visible el riesgo, no un modelo de Claude.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex4_position.md >}}
+
+La solución no es «decirle al modelo que mire con más empeño el medio». Es cambiar la disposición para que nada importante dependa del medio ([página 3](03-aggregated-inputs.qmd#summary-first)).
+
+## Los resultados de herramientas se acumulan {#accumulation}
+
+Cada resultado de herramienta es un mensaje, y cada mensaje se reenvía en cada petición posterior. Una consulta que devuelve treinta y un campos le da al modelo uno o dos que necesita y mantiene los treinta y uno en cada petición siguiente, durante el resto de la sesión. Seis consultas hacen seis copias del excedente.
+
+El Ejemplo 3 lo cuenta: seis registros de 31 campos llegan a unos 7000 caracteres (un sustituto de los tokens, a unos cuatro caracteres por token), y superan un presupuesto inventado de 4000 en la cuarta consulta. Si se conservan los 7 campos que usa la tarea, las mismas seis consultas suman unos 1100 caracteres.
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex3_trim.md >}}
+
+El volumen tiene dos costos. Uno es simple: los tokens se facturan y la ventana es finita, sea cual sea su tamaño. El otro es el que subraya la guía: los pocos campos que importan quedan entre una enorme cantidad que no importa, de modo que la parte del contexto que importa se reduce sin cesar. Cómo recortar el excedente sin recortar lo que necesita un paso posterior está en la [página 2](02-persistent-facts.qmd#trimming).
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Un equipo pasa a un modelo con ventana de 1 M de tokens para no tener que resumir nunca. ¿Qué problema queda?
+El tamaño no es el único problema. La documentación dice que la exactitud y la recuperación se degradan a medida que el contexto crece y que curar lo que hay en él importa tanto como cuánto cabe. Una ventana grande pospone el momento en que debes decidir qué conservar, y cuesta más por petición; no decide qué datos son los vigentes. Las cifras exactas siguen mereciendo un lugar que no se deje al volumen que las rodea.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Un arquitecto dice que cada llamada debe enviar solo el último mensaje más una consulta a la base de datos del caso, para que los servicios no guarden estado. ¿Está mal?
+No necesariamente. Reconstruir la petición a partir del estado almacenado es una forma válida de darle memoria al modelo, y se parece mucho a la idea del bloque de datos del caso. Está mal solo si la petición reconstruida omite algo de lo que depende la próxima respuesta, como lo prometido dos turnos antes. Revisa la petición, no el diagrama de arquitectura.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Se envía un expediente de 60 páginas con la instrucción «lee todas las secciones por igual». La cláusula que importa está en la página 31. ¿Basta la instrucción?
+No hace daño, pero no cambia dónde está la cláusula. Reestructura para que la cláusula no dependa del medio: extrae o cita primero las partes relevantes, pon los puntos clave antes del volumen y rotula las secciones.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="erosion"}
+:::

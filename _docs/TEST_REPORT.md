@@ -2,6 +2,10 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-06 — TS 5.1 accepted (snapshot on ext4)
+
+Passed: full build 0 warnings; `pytest` 761; `test:js` 26; `test:e2e` 320; `validate_questions` 279 questions, 0 errors, 0 warnings; terminology; `paraphrase_check --all` 0 findings over 25 units (a screen, not proof). Not executed: any model API call.
+
 ## Run 2026-12-05 — TS 4.6 and Domain 4 closure
 
 Passed: full build 0 warnings; `pytest` 740; `test:js` 26; `test:e2e` 309 on the second run (first run 308 passed, 1 failed: a stale glossary count in the new spec, corrected); `validate_questions` 267, 0 errors, 0 warnings; `paraphrase_check --all` 0 findings over 24 units (a screen, not proof). Not executed: any model API call.

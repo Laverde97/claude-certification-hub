@@ -1,0 +1,140 @@
+---
+title: "4 · Implementation in Python"
+subtitle: "TS 5.1 · Stateless replies, a case-facts ledger, trimming, position and structured handoffs, all offline"
+description: "Python teaching model for keeping key facts in long conversations: a stateless mock reply, lossy compaction, a per-issue ledger, trimming of verbose records, aggregated input layouts and structured subagent output, with real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `history.py` (mock reply, compaction), `ledger.py` (case facts), `records.py` (trimming), `aggregate.py` (layouts), `handoff.py` (structured output) |
+| Data | Values held in memory; no file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts51_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_1.ex1_history
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an agent. The mock reply only reads the text it is given. The summary is written by hand to show a failure, not produced by a model. Sizes are characters, a stand-in for tokens, and the reader that sees only the start and the end of an input is an **assumption** made to show the risk. The tests prove that the functions do what the pages say, not how much any model forgets.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: history.py (mock reply and compaction)
+
+{{< include /_generated/code/ccar_f/ts_5_1/history.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: ledger.py (case facts)
+
+{{< include /_generated/code/ccar_f/ts_5_1/ledger.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: records.py (trimming)
+
+{{< include /_generated/code/ccar_f/ts_5_1/records.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: aggregate.py (layouts)
+
+{{< include /_generated/code/ccar_f/ts_5_1/aggregate.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: handoff.py (structured output)
+
+{{< include /_generated/code/ccar_f/ts_5_1/handoff.md >}}
+:::
+
+## Example 1 — The request is the memory {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex1_history.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex1_history.md >}}
+
+**What to notice:**
+
+- Part A: the only difference between the two replies is the text in the request.
+- Part B: all four facts are in the full history and none is in the compacted context. The kept turns happen to contain none of them.
+- `survives` is a substring check. It tells you whether the text is present, not whether a reader would use it.
+
+## Example 2 — A ledger with two issues {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex2_facts.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex2_facts.md >}}
+
+**What to notice:**
+
+- The block comes first and says it outranks the summary.
+- Facts carry their issue as a prefix and their source in brackets.
+- The later lookup replaces the amount and the status and replaces their sources.
+
+## Example 3 — Trimming at the boundary {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex3_trim.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex3_trim.md >}}
+
+**What to notice:**
+
+- The untrimmed total crosses the invented budget at the fourth lookup. The trimmed one is still far below it at the sixth.
+- The keep-list for cancellation decisions cannot answer a question about the check-in time; the list built from both questions can.
+- `clear_old` is a toy: it only shows the idea of replacing old results by a marker. It does not model the platform feature.
+
+## Example 4 — Where a finding sits {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex4_position.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex4_position.md >}}
+
+**What to notice:**
+
+- The structured layout is a little longer than the plain one and the critical finding is not in the middle.
+- The result depends on the reader assumed in `skim`. Change `width` to 1,400 and the plain layout also passes, which says nothing about a real model.
+
+## Example 5 — Structured handoff with metadata {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex5_handoff.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex5_handoff.md >}}
+
+**What to notice:**
+
+- The same two numbers are a conflict without metadata and an explained difference with it.
+- The third record (opening hours) is the first to go when the budget is short.
+- The relevance values are invented, and in a real system they are the upstream agent's opinion.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. In Example 2 the same issue gets two updates in a row from different sources. Which source does `render` show?
+The latest, because `record` overwrites the field and its source label. A real system should also keep the earlier value in a log, so that a disagreement between sources can be reconstructed.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 5, what would `compare` say about two records with equal values but different methods?
+"agree". It looks only at the values first. A stricter rule could report that equal numbers from different methods are a coincidence worth noting.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="implementation"}
+:::

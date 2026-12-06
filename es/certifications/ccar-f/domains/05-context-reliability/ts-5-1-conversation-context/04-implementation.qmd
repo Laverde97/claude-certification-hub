@@ -1,0 +1,140 @@
+---
+title: "4 · Implementación en Python"
+subtitle: "TS 5.1 · Respuestas sin estado, un registro de datos del caso (*ledger*), recorte, posición y traspasos estructurados, todo sin conexión"
+description: "Modelo didáctico en Python para conservar los datos clave en conversaciones largas: una respuesta simulada sin estado, una compactación con pérdidas, un *ledger* por asunto, el recorte de registros verbosos, disposiciones de entradas agregadas y salida estructurada de subagentes, con salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `history.py` (respuesta simulada, compactación), `ledger.py` (datos del caso), `records.py` (recorte), `aggregate.py` (disposiciones), `handoff.py` (salida estructurada) |
+| Datos | Valores en memoria; no se lee ni se escribe ningún archivo, y no se usa shell, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts51_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_1.ex1_history
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un agente. La respuesta simulada solo lee el texto que recibe. El resumen está escrito a mano para mostrar un fallo, no lo produce un modelo. Los tamaños son caracteres, un sustituto de los tokens, y el lector que solo ve el inicio y el final de una entrada es un **supuesto** hecho para mostrar el riesgo. Las pruebas demuestran que las funciones hacen lo que dicen las páginas, no cuánto olvida un modelo.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: history.py (respuesta simulada y compactación)
+
+{{< include /_generated/code/ccar_f/ts_5_1/history.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: ledger.py (datos del caso)
+
+{{< include /_generated/code/ccar_f/ts_5_1/ledger.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: records.py (recorte)
+
+{{< include /_generated/code/ccar_f/ts_5_1/records.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: aggregate.py (disposiciones)
+
+{{< include /_generated/code/ccar_f/ts_5_1/aggregate.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: handoff.py (salida estructurada)
+
+{{< include /_generated/code/ccar_f/ts_5_1/handoff.md >}}
+:::
+
+## Ejemplo 1 — La petición es la memoria {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex1_history.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex1_history.md >}}
+
+**Qué observar:**
+
+- Parte A: la única diferencia entre las dos respuestas es el texto de la petición.
+- Parte B: los cuatro datos están en el historial completo y ninguno está en el contexto compactado. Los turnos conservados no contienen ninguno.
+- `survives` es una comprobación de subcadena. Dice si el texto está presente, no si un lector lo usaría.
+
+## Ejemplo 2 — Un registro del caso (*ledger*) con dos asuntos {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex2_facts.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex2_facts.md >}}
+
+**Qué observar:**
+
+- El bloque va primero y dice que manda sobre el resumen.
+- Los datos llevan su asunto como prefijo y su fuente entre corchetes.
+- La consulta posterior reemplaza el monto y el estado, y reemplaza sus fuentes.
+
+## Ejemplo 3 — Recorte en la frontera {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex3_trim.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex3_trim.md >}}
+
+**Qué observar:**
+
+- El total sin recortar cruza el presupuesto inventado en la cuarta consulta. El recortado sigue muy por debajo en la sexta.
+- La lista de campos para decisiones de cancelación no puede responder una pregunta sobre la hora de entrada; la lista construida con ambas preguntas sí.
+- `clear_old` es un juguete: solo muestra la idea de reemplazar resultados viejos por un marcador. No modela la función de la plataforma.
+
+## Ejemplo 4 — Dónde queda un hallazgo {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex4_position.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex4_position.md >}}
+
+**Qué observar:**
+
+- La disposición estructurada es algo más larga que la simple y el hallazgo crítico no queda en el medio.
+- El resultado depende del lector supuesto en `skim`. Si cambias `width` a 1400, la disposición simple también pasa, lo que no dice nada de un modelo real.
+
+## Ejemplo 5 — Traspaso estructurado con metadatos {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_1/ex5_handoff.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_1/ex5_handoff.md >}}
+
+**Qué observar:**
+
+- Los mismos dos números son un conflicto sin metadatos y una diferencia explicada con ellos.
+- El tercer registro (horario de apertura de la puerta de acceso) es el primero en salir cuando el presupuesto es corto.
+- Los valores de relevancia son inventados y, en un sistema real, son la opinión del agente anterior.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. En el Ejemplo 2, un mismo asunto recibe dos actualizaciones seguidas de fuentes distintas. ¿Qué fuente muestra `render`?
+La más reciente, porque `record` sobrescribe el campo y su etiqueta de fuente. Un sistema real debería además guardar el valor anterior en un registro, para poder reconstruir una discrepancia entre fuentes.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 5, ¿qué diría `compare` de dos registros con valores iguales pero métodos distintos?
+«agree». Mira primero solo los valores. Una regla más estricta podría informar que cifras iguales de métodos distintos son una coincidencia digna de nota.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.1" data-section="implementation"}
+:::
