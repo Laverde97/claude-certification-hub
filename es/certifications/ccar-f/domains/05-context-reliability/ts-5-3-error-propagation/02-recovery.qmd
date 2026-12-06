@@ -24,7 +24,7 @@ El ejemplo 3 muestra las dos primeras filas y el tope. `MAX_LOCAL_ATTEMPTS` es 3
 
 La **parte A** compara el mismo *timeout* transitorio con y sin recuperación local. Con ella, el coordinador recibe un mensaje exitoso (`attempts 2`) y lo usa. Sin ella, el coordinador recibe un error y debe decidir él mismo reintentar: el coordinador carga con una decisión por cada tropiezo, multiplicada por el número de subagentes.
 
-La **parte B** es un *timeout* que nunca pasa. El subagente se detiene en el tope (tres llamadas) y sube lo que sabe: el tipo (`timeout`), la petición, `attempts 3`, que una repetición posterior aún podría funcionar (`retryable True`), nada recuperado y ninguna alternativa. Ahora el coordinador puede decidir: reintentar más tarde, aceptar un vacío o consultar a una persona.
+La **parte B** es un *timeout* que nunca pasa. El subagente se detiene en el tope (tres llamadas) y sube lo que sabe: el tipo (`timeout`), la petición, `attempts 3`, que una repetición posterior aún podría funcionar (`retryable True`), nada recuperado y ninguna alternativa. Ahora el coordinador puede decidir: reintentar más tarde, aceptar una laguna o consultar a una persona.
 
 La **parte C** es un rechazo. Una sola llamada, y el informe dice que no es reintentable y nombra el archivo. Un subagente que repitiera un rechazo tres veces solo agregaría demora, y la parte D lo muestra.
 
@@ -38,7 +38,7 @@ Dos cosas mantienen honesta la recuperación local. **Informa los intentos**, in
 
 Un subagente bajo presión por entregar puede hacer desaparecer un fallo: devuelve una lista vacía como éxito. La parte A del ejemplo 2 ([página 1](01-what-travels.qmd#kinds)) muestra el resultado para las retenciones de aduana. Con un subagente que suprime, las dos semanas producen el *mismo* mensaje, `{'status': 'ok', 'items': []}`, y el coordinador toma la misma acción, `record_none`, en ambas. En la segunda semana la fuente rechazó la credencial, y aun así el informe dirá «nada encontrado».
 
-**El fallo** no tiene ningún síntoma en toda la ejecución: ni un error, ni una línea de *log*, un informe ordenado. **El diagnóstico** son los mensajes idénticos: lo que distingue las semanas se perdió en el subagente, así que ningún paso posterior puede recuperarlo. Por eso el defecto es peor que un error visible. **La corrección** es la parte B: el fallo viaja como fallo. El costo es que el informe final queda menos ordenado: contiene un vacío, y alguien tiene que leerlo.
+**El fallo** no tiene ningún síntoma en toda la ejecución: ni un error, ni una línea de *log*, un informe ordenado. **El diagnóstico** son los mensajes idénticos: lo que distingue las semanas se perdió en el subagente, así que ningún paso posterior puede recuperarlo. Por eso el defecto es peor que un error visible. **La corrección** es la parte B: el fallo viaja como fallo. El costo es que el informe final queda menos ordenado: contiene una laguna, y alguien tiene que leerlo.
 
 Una forma emparentada es el subagente que omite los registros que no pudo procesar y aun así informa `complete`. La prueba es la misma: ¿podría el coordinador distinguir esta ejecución de una perfecta?
 
@@ -48,7 +48,7 @@ El defecto en espejo es un coordinador que termina el trabajo en el primer fallo
 
 {{< include /_generated/outputs/ccar_f/ts_5_3/ex4_abort.md >}}
 
-La parte A se detiene en las llegadas de buques, el tercer tema. Atraques y retenciones de aduana están respondidos; el resto se marca como *no ejecutado*, incluidos los cupos de tren, que habrían respondido. Dos de seis temas están respondidos por completo y cuatro no. La parte B continúa: tres de seis están respondidos por completo, dos llevan salvedades y uno es un vacío. **El diagnóstico** es que el aborto trató el fallo de una fuente como el fallo del trabajo. **La corrección** es continuar y decir qué falta.
+La parte A se detiene en las llegadas de buques, el tercer tema. Atraques y retenciones de aduana están respondidos; el resto se marca como *no ejecutado*, incluidos los cupos de tren, que habrían respondido. Dos de seis temas están respondidos por completo y cuatro no. La parte B continúa: tres de seis están respondidos por completo, dos llevan salvedades y uno es una laguna. **El diagnóstico** es que el aborto trató el fallo de una fuente como el fallo del trabajo. **La corrección** es continuar y decir qué falta.
 
 Detenerse sigue siendo correcto a veces, y la regla depende del **consumidor del resultado**:
 
@@ -77,7 +77,7 @@ La última fila es la razón por la que el estado genérico cuesta llamadas: el 
 ::: {.callout-warning}
 ## Redacción de la guía y documentación vigente
 
-**Para el examen:** espera que el diseño correcto deje al subagente absorber los fallos pasajeros y que lo que reenvía diga qué se intentó, qué sobrevivió y si la fuente era ilegible o solo estaba vacía.
+**Para el examen:** espera que el diseño correcto deje al subagente absorber los fallos pasajeros y que lo que reenvía diga qué se intentó, qué sobrevivió y si la fuente no se pudo leer o solo estaba vacía.
 
 **En la documentación vigente** (consultada el 2026-12-06; discrepancia X-26) no hay un campo integrado para el tipo de fallo, los intentos ni las alternativas, y el padre de un subagente recibe solo el mensaje final del subagente. Un corte de la plataforma (por ejemplo, un límite de tasa que termina un subagente) llega como salida parcial más una nota, o como un mensaje de terminación anticipada, con las palabras de la plataforma. El diseño de la guía es compatible con esto y lo implementas tú: indica al subagente que termine con el informe estructurado, y haz que el coordinador acepte tu formato y las notas de la plataforma.
 :::

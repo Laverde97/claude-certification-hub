@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 — TS 5.3 Spanish wording
+
+- Spanish pages of TS 5.3 independently read in full; agreement errors and gap-sense terminology corrected.
+
 ## 2026-12-06 — TS 5.3
 
 - TS 5.3 (how failures travel between agents), EN/ES, with 12 original questions (q-0296 to q-0307). Accepted by independent agent review (not human validation).
