@@ -1,0 +1,167 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 5.5 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas de práctica originales, flashcards, glosario, lista de dominio y referencias del TS 5.5."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los sistemas, los conteos y las cifras de abajo son inventados para practicar.
+
+### Básico 1 — ¿Dónde encontraría más errores una hora de revisor? {#ex-basic-1}
+
+Una empresa de reparto extrae dos campos (`recipient` y `date`) de tres tipos de hoja de comprobante de entrega. Resultados etiquetados de 12 000 registros: las hojas de entrega, 4 000 registros por campo, con 99,0 % correcto en `recipient` y 98,5 % en `date`; las notas del conductor, 500 registros por campo, con 90 % y 84 %; las fotos con teléfono, 1 500 registros por campo, con 97 % y 93 %. Calcula la exactitud global. Luego, para los dos segmentos con más errores, da la parte del volumen y la parte de los errores, y di cuál investigarías primero y por qué.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Errores por segmento: hojas de entrega 40 y 60, notas 50 y 80, fotos 45 y 105, 380 en total, así que la exactitud global es 1 − 380/12 000 = 96,8 %. Los dos segmentos con más errores son `date` de las fotos (105 errores, 27,6 % de todos los errores, 12,5 % del volumen) y `date` de las notas del conductor (80 errores, 21,1 % de los errores, 4,2 % del volumen). Juntos reúnen casi la mitad de los errores (48,7 %) en el 16,7 % del volumen. El `date` de las notas es la señal más fuerte por registro (84 % de exactitud frente a 93 %), así que es el primero que hay que examinar en busca de una causa; el `date` de las fotos es la bolsa mayor de errores, así que es donde el tiempo de revisión rinde más en términos absolutos mientras se busca la causa. Una cifra global de 96,8 % parece sana y no describe ninguno de los dos segmentos. Ambos son campos `date` en hojas no estándar, lo que sugiere mirar cómo se escriben las fechas ahí antes de mirar en otro lado.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Diseña el campo y las comprobaciones {#ex-basic-2}
+
+Un extractor de facturas de flete debe devolver, para cada uno de cuatro campos, el valor, qué tan seguro está, el pasaje que lo respalda y si dos partes de la factura discrepan. Lista de deseos del equipo: la confianza debe estar entre 0 y 1; el valor de `currency` debe ser uno de tres códigos; un campo ausente de la factura debe volver como nulo y no como un valor inventado; y los importes no pueden ser negativos. Escribe la forma del campo y di cuáles de los deseos puede imponer el *schema* y cuáles tiene que comprobar tu código.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Forma: `{"value": string o null, "confidence": number, "evidence": string, "sources_agree": boolean}`, con `value` que admite nulo para que un campo ausente se informe como ausente (TS 4.3). El *schema* puede imponer los tipos, las claves obligatorias, el valor que admite nulo y los tres códigos de moneda permitidos como una enumeración (la documentación advierte que no se garantiza la mayúscula/minúscula de los valores de un *enum*, así que se comparan sin distinguirla). No puede imponer el rango de 0 a 1 de la confianza ni que el importe no sea negativo: la documentación enumera las restricciones numéricas como `minimum` y `maximum` entre las características de *schema* no admitidas, así que tu código comprueba ambas cosas cuando llega la respuesta y rechaza, o enruta a una persona, un registro que las incumpla. Que un campo ausente lo esté de verdad es una cuestión de verdad, que el *schema* tampoco garantiza. El *schema* garantiza la forma, no la corrección, y la confianza sigue siendo un campo que validar y luego comparar con resultados etiquetados.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Planifica el conjunto etiquetado {#ex-int-1}
+
+Un distrito escolar extrae tres campos de formularios de matrícula. El cuatro por ciento de los formularios son cartas de traslado, con un diseño distinto; el resto son formularios estándar. El extractor es confiado (en el umbral que se prueba o por encima) en cerca del 60 % de los registros. La política exige 100 registros confiados etiquetados por tipo de documento y campo antes de abrir un segmento. ¿Cuántos formularios hay que etiquetar si se sacan al azar del flujo? Propón una manera más barata de llenar el segmento raro y di qué le hace a la cifra de exactitud global.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Cada formulario lleva los tres campos, así que un segmento de cartas de traslado tiene un registro por carta de traslado. Con 60 % de confiados, 100 etiquetas confiadas exigen unas 100 / 0,6 = 167 cartas de traslado. Con el 4 % del flujo, un sorteo al azar necesita 167 / 0,04 ≈ 4 170 formularios para contenerlas, y los otros 4 000 más o menos serían formularios estándar etiquetados por encima de lo que necesitan. La manera más barata es **etiquetar por cupo**: elegir cartas de traslado a propósito hasta tener unas 170, y sacar al azar los formularios estándar para el resto. El precio es que el conjunto etiquetado ya no refleja el flujo, así que cualquier cifra global debe recalcularse ponderando cada tipo por su parte real del volumen (4 % y 96 %), o informarse solo por segmento. La decisión de la compuerta es por segmento y el cupo no la afecta.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Dos días de una cola {#ex-int-2}
+
+La capacidad es de 4 revisiones al día. La política: leer por orden de riesgo estimado de error, salvo que todo registro que haya esperado dos días se lee primero. El día 1 dejó dos registros en espera: L1 (riesgo 0,05) y L2 (riesgo 0,04), ambos llegados el día 1. El día 2 llegan cinco registros: N1 0,30, N2 0,22, N3 0,12, N4 0,08, N5 0,03. El día 3 llegan cuatro más: M1 0,28, M2 0,20, M3 0,10, M4 0,02. Di qué registros se leen el día 2 y el día 3.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Día 2: nadie ha esperado aún dos días (L1 y L2 han esperado uno), así que el orden es por riesgo entre los siete registros: se leen N1 (0,30), N2 (0,22), N3 (0,12), N4 (0,08). En espera tras el día 2: L1, L2 y N5. Día 3: L1 y L2 llegaron el día 1 y ya han esperado dos días, así que van primero y ocupan dos de los cuatro cupos. Los otros dos van a los de mayor riesgo del resto: M1 (0,28) y M2 (0,20). En espera tras el día 3: N5 (0,03), M3 y M4, con N5 ya como el más antiguo. La regla cambia algo del orden por riesgo por una cota al tiempo de espera. Sin la cota, un registro de riesgo muy bajo podría esperar indefinidamente detrás de un flujo de registros más arriesgados; con ella, los registros de 0,05 y 0,04 se leen el día 3 mientras M3 (0,10) espera.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Transferencia: un plan de muestreo para resultados de laboratorio {#ex-int-3}
+
+Un sistema de laboratorio acepta sin revisión unos 600 resultados extraídos por semana de tres tipos de informe: hemogramas (70 %), análisis de orina (25 %) y texto de imágenes diagnósticas (5 %). Una persona puede etiquetar 60 resultados muestreados por semana. El equipo quiere poder decir que cada tipo tiene una tasa de error por debajo del 5 %. Diseña el plan: los estratos, el reparto, la regla de alerta y qué pasa tras una alerta. Di cuánto tiempo necesita cada tipo antes de poder respaldar la afirmación si no se encuentran errores.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Estratos: los tres tipos de informe (un corte más fino por analito es posible, pero repartiría 60 registros en demasiados trozos). Reparto: un mínimo de 15 por tipo (45) y los 15 restantes repartidos por tamaño, unos 10 a hemogramas, 4 a orina y 1 a imágenes, de modo que salen más o menos 25, 19 y 16 por semana. Regla de alerta: para cualquier estrato, si el extremo inferior del intervalo del 95 % de su tasa de error supera el 5 %, ese tipo vuelve a revisión completa. Tras una alerta: inspeccionar los errores muestreados en busca de un atributo común (el laboratorio que produjo la hoja, el escáner, la plantilla), etiquetar más resultados de ese tipo, corregir o recalibrar, y reabrir solo cuando etiquetas nuevas lo respalden. Para afirmar una tasa de error por debajo del 5 % sin errores hallados, un estrato necesita unos 73 registros (Ejemplo 4, Parte E): los hemogramas llegan en 3 semanas, la orina en 4, las imágenes en 5; si un estrato encuentra un error, necesita más (los tamaños usan el intervalo de Wilson bilateral del 95 % de esta unidad; otro intervalo da números algo distintos). Hasta entonces la afirmación no puede hacerse, y la tarea de la muestra es vigilar las alertas.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Encuentra los defectos {#ex-adv-1}
+
+Cinco decisiones del diseño de un extractor de solicitudes de préstamo: (A) los umbrales se eligieron con 300 registros etiquetados, y la exactitud informada a la junta se midió con esos mismos 300; (B) un segmento con 25 registros confiados etiquetados, todos correctos, se abre a la aceptación automática; (C) las reglas de enrutamiento envían a revisión todo lo que marcan las reglas del segmento, y el equipo no ha comparado esa cifra con la capacidad diaria de los revisores; (D) la tasa de error del flujo automático se estima a partir de las correcciones que hacen los revisores en la cola de revisión; (E) cada semana se sacan 80 registros aceptados con un mínimo de 8 por segmento, los etiqueta una persona, y un segmento vuelve a revisión completa cuando el extremo inferior de su intervalo de error supera la tolerancia. ¿Cuáles son defectos, cuál es correcta y cómo se llama cada defecto en esta unidad?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+A es medir con los datos a los que se ajustaron los umbrales (Ejemplo 2, «elige con un conjunto y mide con otro»): la cifra es optimista; reserva etiquetas o usa registros nuevos. B es un segmento abierto con un puñado de etiquetas (página 1, «un segmento abierto con un puñado de etiquetas»): 25 registros correctos dejan un intervalo muy ancho; el veredicto es necesita etiquetas. C es una cola dimensionada por las reglas y no por el equipo (Ejemplo 3, Parte B): la acumulación crece cada día y los registros más arriesgados esperan; compara la carga con la capacidad y elige entre orden, capacidad, etiquetas y reglas. D es estimar el error con registros revisados (Ejemplo 4, Parte B): son los dudosos, así que la tasa no dice nada del flujo automático; muestrea ese flujo. E es correcta: una muestra estratificada de los registros aceptados, un mínimo y una alerta basada en el intervalo. Cuatro defectos (A, B, C, D) y una entrada correcta (E). Ten en cuenta que E aún tiene límites, porque 80 registros repartidos entre varios segmentos es una muestra pequeña (Ejemplo 4, Parte E).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Reparte un presupuesto de etiquetado {#ex-adv-2}
+
+Política: un segmento se abre cuando el extremo inferior de su intervalo del 95 % es al menos 95 % y tiene al menos 100 registros confiados etiquetados. La compuerta muestra ahora cinco segmentos de un extractor de solicitudes de becas. S-A: 60 etiquetas confiadas, todas correctas; cada etiqueta confiada adicional cuesta 2 registros etiquetados. S-B: 140 etiquetas, 137 correctas (extremo inferior 93,9 %); costo 3. S-C: 140 etiquetas, 130 correctas; costo 3. S-D: 400 etiquetas, 392 correctas (extremo inferior 96,1 %). S-E: 20 etiquetas, todas correctas; costo 10. El presupuesto es de 300 registros etiquetados. ¿Dónde lo gastas y en qué supuesto se apoya tu respuesta?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+S-D ya está abierto. S-C tiene una exactitud observada de 92,9 %, por debajo de la meta: más etiquetas estrecharían el intervalo alrededor de una cifra demasiado baja, así que el esfuerzo va al extractor de ese segmento, no a las etiquetas. S-A necesita 40 etiquetas confiadas más para llegar a 100 (todas correctas darían un extremo inferior de 96,3 %), lo que cuesta 80 registros etiquetados. S-B necesita unas 65 más con su tasa actual (205 etiquetas con 201 correctas darían un extremo inferior de 95,1 %), lo que cuesta 195. S-E necesitaría 80 más a un costo de 800: fuera de presupuesto. S-A más S-B cuestan 275 de los 300; los 25 registros restantes conviene guardarlos para comprobar los umbrales nuevos con registros que no se usaron para elegirlos. El supuesto es que las etiquetas nuevas mostrarán la misma exactitud que las anteriores; si muestran más errores el segmento sigue cerrado, lo cual es un resultado útil y no un desperdicio.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un plan de revisión para una extracción propia {#integrative}
+
+Para una tarea de extracción que elijas, sin conexión:
+
+1. Enumera los tipos de documento y los campos, y decide los segmentos que usará la decisión.
+2. Define la salida por campo del extractor (valor, confianza, evidencia, una marca para fuentes discrepantes) y las comprobaciones que tu código hace sobre ella.
+3. Describe el conjunto etiquetado: cómo se saca, cuántos registros por segmento y cómo se mantiene representativo.
+4. Define la compuerta y la búsqueda de umbrales, con la meta, las etiquetas mínimas y el intervalo, y di qué pasa con un segmento con pocas etiquetas.
+5. Define los motivos de enrutamiento, el orden de la cola, la capacidad de los revisores y qué pasa con los registros que esperan.
+6. Define la muestra estratificada semanal, sus estratos, mínimo y tamaño, la regla de alerta y la respuesta a una alerta, y di qué cambios obligarían a recalibrar.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-5.5"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 5.5 en escenarios realistas. Cada una explica por qué son correctas las opciones acertadas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original.
+
+::: {data-cch="practice-set" data-ts="ts-5.5"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.5"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.5" data-unit="ts-5.5"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 5.5 cuando puedes, sin apuntes:
+
+- explicar por qué una cifra global de exactitud puede ocultar un tipo de documento o un campo débil, y desglosar una cifra en los segmentos que importan;
+- decidir por segmento si puede reducirse la revisión, con suficientes etiquetas y un intervalo, y distinguir «mantener la revisión» de «necesita etiquetas»;
+- pedir una confianza por campo, contrastarla con registros etiquetados y elegir umbrales por segmento con un conjunto y verificarlos con otro;
+- enrutar registros a personas por baja confianza, fuentes contradictorias, evidencia ausente o un segmento que aún no se ha ganado un umbral, y ordenar una cola para ajustarla a una capacidad limitada;
+- diseñar una muestra estratificada del flujo automático con un mínimo, dimensionarla para la afirmación que quieres hacer y leer sus intervalos con honestidad;
+- usar la muestra para notar un patrón de fallo nuevo, responder y decir qué no puede ver la muestra.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.5, pp. 22–23 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S4 | 2026-12-06 |
+| [Salidas estructuradas](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | Documentación oficial | *Complementario:* salida restringida por *schema*, restricciones numéricas no admitidas, salvedades de negativa y `max_tokens`, un campo `confidence` definido por el usuario en un ejemplo (X-28) | 2026-12-06 |
+| [Citaciones](https://platform.claude.com/docs/en/build-with-claude/citations) | Documentación oficial | *Complementario:* pasajes citados, incompatibilidad con las salidas estructuradas (X-28) | 2026-12-06 |
+| [Reducir las alucinaciones](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) | Documentación oficial | *Complementario:* permitir «no lo sé», fundamentar en citas, comparar ejecuciones, validar la información crítica (X-28) | 2026-12-06 |
+| [Crear evaluaciones empíricas sólidas](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests) | Documentación oficial | *Complementario:* casos de prueba representativos, casos límite, datos reservados (X-28) | 2026-12-06 |
+| [Referencia de la API de Messages](https://platform.claude.com/docs/en/api/messages) | Documentación oficial | *Complementario:* los parámetros de solicitud enumerados no contienen ningún parámetro de probabilidad de tokens ni de confianza (X-28) | 2026-12-06 |
+| [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd), [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) y [TS 5.2](../ts-5-2-escalation/index.qmd) | Este hub | *Schemas*, pasadas de revisión y traspasos a personas | 2026-12-06 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-28) y se muestran como **complementarios**. Los documentos de arrendamiento, las reclamaciones de garantía, la compuerta, la búsqueda de umbrales, el orden de la cola, el plan de muestreo y la regla de alerta son un modelo didáctico con políticas inventadas.
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="practice"}
+:::

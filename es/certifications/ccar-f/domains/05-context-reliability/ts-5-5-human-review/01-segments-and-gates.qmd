@@ -1,0 +1,105 @@
+---
+title: "1 · Segmentos y compuerta"
+subtitle: "TS 5.5 · Por qué una sola cifra de exactitud no basta, cómo leer la exactitud por tipo de documento y campo, y cuándo un segmento se ha ganado menos revisión"
+description: "Cómo una cifra global de exactitud oculta un segmento débil, cómo desglosar la exactitud por tipo de documento y campo, por qué la decisión de reducir la revisión exige suficientes registros etiquetados y un intervalo, qué devuelve una compuerta por segmento y qué hacer cuando un segmento aún no puede juzgarse, con cada fallo mostrado y corregido en código."
+body-classes: cch-unit
+---
+
+## El promedio que oculta {#aggregate}
+
+La simulación de esta unidad es un extractor de documentos de arrendamiento. Lee tres tipos de documento (contratos de arrendamiento, facturas de servicios y recibos manuscritos), saca algunos campos de cada uno (en un contrato: canon, depósito, fecha de inicio, nombre del arrendatario) e informa una confianza con cada valor. El equipo etiquetó a mano 3 000 registros: en cada uno, alguien decidió si el valor extraído era correcto. Todo aquí es inventado, incluidos los errores del extractor.
+
+El Ejemplo 1 empieza con la cifra que mostraría un panel. Las etiquetas del código y de sus salidas están en inglés: *lower end* = extremo inferior, *waiting* = en espera, *wrong in auto* = erróneos entre los aceptados automáticamente, *never accept* = nunca aceptar, *automate* = automatizar, *keep review* = mantener la revisión y *need labels* = necesita etiquetas.
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex1_segments.md >}}
+
+La Parte A abre con una **exactitud del 95,4 %** sobre los registros etiquetados. Un equipo con un listón del 95 % lo daría por aprobado. Ahora lee las líneas de debajo. Los recibos manuscritos son el 6,6 % del volumen y tienen una exactitud del 81,8 %. Dentro de ellos, `paid_on` es el 1,6 % del volumen, tiene una exactitud del 59,2 % y produce el 14,5 % de todos los errores. El segmento débil es demasiado pequeño para mover el promedio y lo bastante grande para importar: más o menos uno de cada siete valores erróneos viene de un campo que es el 1,6 % del tráfico.
+
+Dos ideas para llevarse.
+
+- **Un agregado es un promedio ponderado, y los pesos son volúmenes.** Un segmento raro en el flujo recibe un peso pequeño sea cual sea el costo de que falle. Si un canon de arrendamiento erróneo cuesta mucho y una fecha de recibo errónea cuesta poco, el promedio ni siquiera mide lo que te importa.
+- **Un segmento es un tipo de documento, un campo, o la pareja.** La pareja es la unidad que importa para la decisión, porque un campo puede ser fácil en un tipo de documento y difícil en otro: `start_date` impresa en un contrato no es la misma tarea que `paid_on` escrita a mano en un recibo.
+
+::: {.callout-note}
+## Por qué el segmento se fija antes de mirar
+
+Corta por las dimensiones que usará la decisión: aquí, tipo de documento y campo. Si buscas cortes a posteriori hasta que uno se vea mal, encontrarás uno por azar. Elige el corte según cómo se encenderá o apagará el sistema (¿por tipo?, ¿por campo?) y después mira.
+:::
+
+## Leer la exactitud por segmento {#segments}
+
+La Parte A imprime dos tablas: por tipo de documento y por segmento (tipo y campo), cada una con su parte del volumen y, en la segunda, su parte de todos los errores. Léelas en este orden.
+
+1. **Parte del volumen frente a parte de los errores.** Un segmento cuya parte de errores es mucho mayor que su parte del volumen es donde el tiempo de revisión rinde más.
+2. **Exactitud frente al listón.** Compara cada segmento con la política, no con los demás.
+3. **El número de etiquetas que lo respaldan.** `handwritten_receipt / paid_on` tiene 49 registros etiquetados en todo el conjunto. Una exactitud calculada con 49 registros arrastra mucha incertidumbre; la sección siguiente la convierte en una regla.
+
+| Mira | Pregunta que responde |
+|---|---|
+| Exactitud por tipo de documento | ¿un tipo de documento arrastra hacia abajo todo el flujo? |
+| Exactitud por campo dentro de un tipo | ¿qué valor falla y, por tanto, qué paso de revisión construir? |
+| Parte de los errores frente a parte del volumen | ¿dónde encuentra más fallos la hora de un revisor? |
+| Etiquetas por segmento | ¿la cifra es lo bastante estable para actuar sobre ella? |
+
+## La compuerta: cuándo puede reducirse la revisión {#gate}
+
+Reducir la revisión significa dejar que algunos registros la omitan: los confiados, en los segmentos que se lo han ganado. La **compuerta** (*gate*) es la regla que dice qué segmentos se lo han ganado. La compuerta de la simulación mira los registros etiquetados con confianza igual o superior a 0,90 y pregunta, por segmento:
+
+- ¿el **extremo inferior del intervalo del 95 %** de la exactitud está en la meta o por encima (97 %, una política inventada)? Si es así, y hay al menos 100 registros etiquetados que lo respaldan, el veredicto es *automatizar*;
+- ¿la **exactitud observada misma** está por debajo de la meta? Entonces, *mantener la revisión*;
+- ¿la exactitud observada está bien pero la evidencia es escasa? Entonces, *necesita etiquetas*.
+
+El intervalo importa porque una proporción medida con pocos registros es incierta. Treinta registros confiados todos correctos no significan una exactitud del 100 %; significan que la cifra real podría ser, con verosimilitud, tan baja como 88,6 % (la columna «lower end» de la Parte C). La simulación usa un intervalo de Wilson, una forma estándar de acotar una proporción; no necesitas la fórmula para el examen, solo la idea de que menos registros dan un intervalo más ancho.
+
+La Parte C del Ejemplo 1 da *automatizar* a cinco segmentos (los cuatro campos del contrato y `utility_bill / account_holder`), *mantener la revisión* a `paid_on`, *necesita etiquetas* a `amount_paid` y `payer` por tener muy pocos registros, y *necesita etiquetas* también a dos campos de las facturas de servicios (`amount_due` y `due_date`), aunque cada uno tiene más de 100 registros. En `due_date` la exactitud observada es del 97,7 %, pero el extremo inferior es del 93,5 %, por debajo de la meta del 97 %. Una política fija, aplicada igual a todos los segmentos, toma estas decisiones sin que nadie tenga que discutir cada una. Los mismos cinco segmentos abiertos aceptan 534 registros en el Ejemplo 1, donde se aplica un único umbral fijo de 0,90 a los registros de la semana, y 1 074 en el Ejemplo 3, donde cada segmento tiene su propio umbral buscado sobre el conjunto etiquetado (de 0,50 a 0,77): los umbrales más bajos dejan pasar más registros correctos, y la compuerta decide *qué segmentos* pueden abrirse, no cuántos registros deja pasar cada umbral.
+
+Dos puntos más.
+
+- **«Necesita etiquetas» es una instrucción distinta de «mantener la revisión».** «Mantener la revisión» dice que el segmento rinde mal. «Necesita etiquetas» dice que no se ha demostrado que el segmento rinda bien. La primera pide arreglar el extractor; la segunda pide etiquetar más registros, y las dos últimas líneas de la Parte C ponen precio a eso: 30 recibos confiados en 3 000 registros etiquetados significan unos 10 000 registros etiquetados para llegar a 100.
+- **La compuerta es un medio para reducir la revisión, no una medida del sistema.** Decide qué registros se saltan la cola. Cinco segmentos abiertos sacan de la cola 534 de los 1 500 registros de la semana 1, sin ninguno erróneo; 966 siguen yendo a una persona. Es un ahorro real, y es menor de lo que habría prometido un agregado.
+
+## Revisión reducida con la evidencia equivocada {#anti}
+
+### Antipatrón: decide el agregado {#ap-aggregate}
+
+La Parte B aplica la regla «la exactitud global es 95,4 %, por encima de nuestro listón del 95 %, así que se acepta todo con confianza 0,90 o superior». **El fallo:** 746 de los 1 500 registros de la semana 1 se aceptan sin persona y 12 son erróneos (1,6 %), lo que parece aceptable. Dentro de esa cifra, `handwritten_receipt / paid_on` tiene 5 erróneos de 11 aceptados (45,5 %) y aporta el 41,7 % de todos los errores aceptados. **El diagnóstico** es otra vez el promedio ponderado: la regla decidió con un número en el que el segmento débil casi no pesa, y la alta confianza que informa el extractor en ese segmento (véase el Ejemplo 2) le hizo pasar el umbral. **La corrección** es la Parte C: un veredicto por segmento, de modo que el débil no se abre nunca. El costo de la corrección es una tasa de automatización menor (534 aceptados en lugar de 746) y un esfuerzo de etiquetado para los segmentos que aún no pueden juzgarse.
+
+### Antipatrón: un segmento abierto con un puñado de etiquetas {#ap-sparse}
+
+La simulación no ejecuta este fallo; está *descrito, no ejecutado*, porque exige un segmento que se vea perfecto por suerte, y los datos inventados están construidos para que la compuerta lo atrape. Un segmento con 30 registros confiados, todos correctos, pasa cualquier compuerta que mire solo la tasa observada. El intervalo es lo que protege la decisión. En el Ejemplo 2, Parte D, el mismo efecto aparece en forma más suave: ningún segmento abierto por la regla de exactitud observada supera la tolerancia del 3 % con datos nuevos, pero `utility_bill / due_date` queda justo en ella, y dos segmentos con pocos registros pasan solo por suerte.
+
+::: {.callout-warning}
+## Una compuerta vale lo que valen sus etiquetas
+
+Si el conjunto etiquetado se sacó de escaneos limpios del año pasado y el flujo ahora incluye fotografías tomadas con teléfonos, los veredictos de la compuerta describen un flujo que ya no existe. Los registros etiquetados deben parecerse a los que verá el sistema; mira el Ejemplo 5 para ver qué pasa cuando dejan de parecerse.
+:::
+
+## Qué hacer con la respuesta {#decisions}
+
+| Veredicto | Acción | Qué lo cambiaría |
+|---|---|---|
+| Automatizar | Los registros confiados se saltan la cola; siguen formando parte del flujo muestreado (página siguiente) | Una muestra revela un error por encima de la tolerancia |
+| Mantener la revisión | Todo registro del segmento va a una persona; revisa los fallos para mejorar el extractor | Una corrección, seguida de evidencia etiquetada nueva |
+| Necesita etiquetas | Tratar como mantener la revisión hasta que haya suficientes registros etiquetados | Más etiquetas, de registros que se parezcan al flujo |
+
+Lo que hay que llevarse al examen (guía pp. 22–23): una cifra combinada nunca es la evidencia para sacar a las personas del proceso; la evidencia es la exactitud medida en cada tipo de documento y campo.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Dos extractores informan un 95 % de exactitud sobre el mismo flujo. En el primero, los errores se reparten por igual entre los campos; en el segundo, casi todos están en un solo campo raro. ¿Cuál es más fácil de llevar a una automatización parcial, y por qué?
+El segundo. Una compuerta por segmento puede abrir todos los segmentos salvo el que falla, así que la mayor parte del flujo se automatiza y el campo raro queda con personas. En el primero, todos los segmentos están cerca del 95 %, así que cada uno puede quedar bajo el listón y se podrá abrir poco, aunque la cifra global sea la misma. La cifra global no dice cuán automatizable es un sistema; lo dice su distribución entre segmentos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Los veredictos de la compuerta se midieron con registros de confianza igual o superior a 0,90. Un compañero quiere aplicar el mismo veredicto a los registros entre 0,80 y 0,90. ¿Se justifica?
+No. El veredicto describe los registros que se midieron. Los registros de una banda más baja tienen una exactitud propia, que puede ser menor o, como en el Ejemplo 2, Parte A, sorprendentemente alta, y nada en la compuerta dice cuál. Para abrir la banda inferior, mídela: baja el umbral en la búsqueda y comprueba si los registros aceptados siguen alcanzando la meta, con suficientes etiquetas, en el extremo inferior del intervalo.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. ¿Cuál elegirías para cortar un flujo antes de decidir qué automatizar: el idioma del documento o el día de la semana en que llegó?
+El que pueda cambiar la exactitud del extractor y sobre el que puedas actuar. El idioma plausiblemente cambia la exactitud y podrías desactivar la automatización por idioma. El día de la semana es poco probable que importe, y un corte sin vínculo causal con la exactitud producirá sobre todo patrones por azar. Si no tienes motivo para sospechar de una dimensión, déjala para que la revele la muestra.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="segments"}
+:::

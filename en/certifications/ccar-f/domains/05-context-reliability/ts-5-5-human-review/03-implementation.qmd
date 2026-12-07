@@ -1,0 +1,136 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 5.5 · A labelled set, a gate, cut-offs, a review queue and a stratified sample, in six runnable examples, all offline"
+description: "Python teaching model for human review of extractions: invented record streams with known error rates, an interval-based gate per segment, a cut-off search, routing with reasons, a risk-ordered queue, stratified sampling and a four-week monitoring run, with six runnable examples and real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `world.py` (a small random generator, the record type and two invented streams), `engine.py` (interval, gate, cut-off search, reliability table, routing, risk table, queue, samples, evidence check) |
+| Data | Records generated in memory from a fixed seed. No file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts55_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_5.ex1_segments
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not an extractor. The generator chooses each record's accuracy, whether it is overconfident and whether its sources disagree; the "confidence" is a number drawn to have the properties the pages need. Functions that read the correct/incorrect flag do so on purpose and say so: labelling is the only way real systems learn it. The tests prove that the functions do what the pages say and that the numbers quoted on the pages are what the examples print. They do not show how a real model reports confidence, how often real extractions fail, or how a real review team behaves. Two failures the pages describe are not run: reusing cut-offs after the extractor changes, and a score that is the same for every field.
+:::
+
+::: {.callout-note collapse="true"}
+## Source: world.py (generator and invented streams)
+
+{{< include /_generated/code/ccar_f/ts_5_5/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: engine.py (interval, gate, cut-offs, routing, queue, sampling)
+
+{{< include /_generated/code/ccar_f/ts_5_5/engine.md >}}
+:::
+
+## Example 1 — One figure, then one verdict per segment {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex1_segments.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex1_segments.md >}}
+
+**What to notice:**
+
+- `tally` groups labelled records by a key function, so the same code produces the by-type and by-segment tables.
+- `gate` ignores records whose sources disagree (they are routed separately) and returns one of three verdicts per segment. `automate` needs both an interval lower end at the target and a minimum number of labels; `keep review` means the observed accuracy is itself below target.
+- The week-1 comparison in Part B reads the correct flag of unlabelled records. That is possible only because the data is invented; in practice those labels would not exist.
+
+## Example 2 — Reliability tables and cut-offs {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex2_calibration.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex2_calibration.md >}}
+
+**What to notice:**
+
+- `reliability` buckets by stated confidence; Part B passes a different set of edges for the weak segment because it has too few records for four bands.
+- `choose_threshold` scans from 0.50 upwards and stops at the first cut-off that meets the target; `use_interval=False` makes it judge by observed accuracy, which is Part D's looser rule.
+- Part C and D evaluate on records generated with other seeds, so the numbers are not the ones the cut-offs were fitted to.
+
+## Example 3 — Routing, a limited queue and an evidence check {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex3_routing.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex3_routing.md >}}
+
+**What to notice:**
+
+- `route` returns the reason, with the conflict check first, so a contradiction is routed whatever the confidence, and `use_conflict=False` turns it off for Part C.
+- `review_batch` takes the first `capacity` records of the queue; with `order="risk"` the queue is first sorted by the observed error rate of each record's segment and confidence band. Records that are not reached stay in the backlog and join the next day's queue.
+- `evidence_found` is a normalised substring test. It cannot tell whether the quote means what the value says; it only rules out a quote that is not in the document.
+
+## Example 4 — Where to sample {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex4_sampling.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex4_sampling.md >}}
+
+**What to notice:**
+
+- The cut-offs here come from observed accuracy and 10 labels, so that small segments exist in the automatic stream; the comment in the code says so.
+- `stratified_sample` gives each segment a floor and shares what remains in proportion to size. Both samplers use the generator in `world.py`, so a seed reproduces a draw.
+- `error_estimate` reads labels from the sample only, never from the population. Part E searches for the smallest sample whose interval, with no errors found, stays below each tolerance.
+
+## Example 5 — Four weeks, with and without a sample {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex5_pipeline.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex5_pipeline.md >}}
+
+**What to notice:**
+
+- The labelled set is generated without the new template, as a validation set labelled before the template existed would be; the stream from week 3 includes it.
+- The alert rule sets the segment's cut-off to `None`, the same state as "never accept" in Example 2, which is why the review load rises in week 4 (633 records against 421 without a sample).
+- The last block repeats the alert rule on 40 healthy weeks to count false alarms. The error counts of the sampled run come from the sample alone; the "wrong in auto" column is the invented-data truth, which a real team would not have.
+
+## Example 6 — The same engine on warranty claims {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex6_transfer.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex6_transfer.md >}}
+
+**What to notice:**
+
+- No engine code changes; only the stream and the names do. Document types become channels, and the weak segment is a date taken from phone transcripts.
+- The gate opens only the three web-form segments here; the e-mail fields need more labels, as the lower ends show.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. `gate` and `choose_threshold` both drop records whose sources disagree before measuring. Why is that a fair choice, and what would be lost if they did not?
+Contradictory records are routed to a person by their own rule, so they will never be among the records a cut-off accepts. Measuring accuracy with them included would drag every segment's figure down by an error source the cut-off cannot influence, and could keep good segments closed. What is lost by dropping them is nothing about the accepted stream, provided the contradiction route really sends them all to people.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. In Example 5 the invented data lets the pipeline print the true errors of the automatic stream. Which of the printed columns would a real team have, and which would it not?
+It would have the number of records of each route and the sample errors, because a person labels the sampled records. It would not have "wrong in auto", which needs labels on all of the unread records. That column exists to show what the sample is detecting, and to make the cost of detection delay visible.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="implementation"}
+:::

@@ -2,6 +2,10 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-06 — TS 5.5 accepted (snapshot on ext4)
+
+Passed: full build exit 0 with 0 warnings; `pytest` 867 passed; `test:js` 26; `test:e2e` 364; `validate_questions` 327 questions, 0 errors, 0 warnings; `terminology`; `paraphrase_check --all` 0 findings over 29 units and 839 files (a screen, not proof); all 12 generated example outputs (6 examples, EN and ES) equal fresh runs. The unreviewed unit failed one structural test while its 12 scope warnings were open; they cleared only after independent agent confirmation of scope (not a weakened test). Not executed: any model API or Agent SDK call.
+
 ## Run 2026-12-06 — TS 5.4 accepted (snapshot on ext4)
 
 Passed: full build exit 0 with 0 warnings; `pytest` 837 passed; `test:js` 26; `test:e2e` 353; `validate_questions` 315 questions, 0 errors, 0 warnings; `terminology`; `paraphrase_check --all` 0 findings over 28 units and 815 files (a screen, not proof); all 12 generated example outputs (6 examples, EN and ES) equal fresh runs. The unreviewed unit failed one structural test while its 12 scope warnings were open; they cleared only after independent agent confirmation of scope (not a weakened test). Not executed: any model API or Agent SDK call.

@@ -24,7 +24,7 @@ LANGS = ("en", "es")
 # Development-only files that must not be published.
 IGNORE = shutil.ignore_patterns("*.test.js", "__pycache__", "*.pyc", ".DS_Store")
 CODE = SHARED / "code"
-CODE_PACKAGES = ("ccar_f/ts_1_1", "ccar_f/ts_1_2", "ccar_f/ts_1_3", "ccar_f/ts_1_4", "ccar_f/ts_1_5", "ccar_f/ts_1_6", "ccar_f/ts_1_7", "ccar_f/ts_2_1", "ccar_f/ts_2_2", "ccar_f/ts_2_3", "ccar_f/ts_2_4", "ccar_f/ts_2_5", "ccar_f/ts_3_1", "ccar_f/ts_3_2", "ccar_f/ts_3_3", "ccar_f/ts_3_4", "ccar_f/ts_3_5", "ccar_f/ts_3_6", "ccar_f/ts_4_1", "ccar_f/ts_4_2", "ccar_f/ts_4_3", "ccar_f/ts_4_4", "ccar_f/ts_4_5", "ccar_f/ts_4_6", "ccar_f/ts_5_1", "ccar_f/ts_5_2", "ccar_f/ts_5_3", "ccar_f/ts_5_4")
+CODE_PACKAGES = ("ccar_f/ts_1_1", "ccar_f/ts_1_2", "ccar_f/ts_1_3", "ccar_f/ts_1_4", "ccar_f/ts_1_5", "ccar_f/ts_1_6", "ccar_f/ts_1_7", "ccar_f/ts_2_1", "ccar_f/ts_2_2", "ccar_f/ts_2_3", "ccar_f/ts_2_4", "ccar_f/ts_2_5", "ccar_f/ts_3_1", "ccar_f/ts_3_2", "ccar_f/ts_3_3", "ccar_f/ts_3_4", "ccar_f/ts_3_5", "ccar_f/ts_3_6", "ccar_f/ts_4_1", "ccar_f/ts_4_2", "ccar_f/ts_4_3", "ccar_f/ts_4_4", "ccar_f/ts_4_5", "ccar_f/ts_4_6", "ccar_f/ts_5_1", "ccar_f/ts_5_2", "ccar_f/ts_5_3", "ccar_f/ts_5_4", "ccar_f/ts_5_5")
 
 
 def sync(lang: str) -> Path:

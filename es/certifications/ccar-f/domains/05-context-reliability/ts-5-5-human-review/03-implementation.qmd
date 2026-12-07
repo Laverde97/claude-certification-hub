@@ -1,0 +1,136 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 5.5 · Un conjunto etiquetado, una compuerta, umbrales, una cola de revisión y una muestra estratificada, en seis ejemplos ejecutables, todos sin conexión"
+description: "Modelo didáctico en Python de la revisión humana de extracciones: flujos de registros inventados con tasas de error conocidas, una compuerta por segmento basada en intervalos, una búsqueda de umbrales, enrutamiento con motivos, una cola ordenada por riesgo, muestreo estratificado y una ejecución de seguimiento de cuatro semanas, con seis ejemplos ejecutables y salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `world.py` (un pequeño generador aleatorio, el tipo de registro y dos flujos inventados), `engine.py` (intervalo, compuerta, búsqueda de umbrales, tabla de fiabilidad, enrutamiento, tabla de riesgo, cola, muestras, comprobación de evidencia) |
+| Datos | Registros generados en memoria a partir de una semilla fija. No se lee ni se escribe ningún archivo, y no se usa ningún *shell*, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts55_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_5.ex1_segments
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un extractor. El generador elige la exactitud de cada registro, si es demasiado confiado y si sus fuentes discrepan; la «confianza» es un número sacado para tener las propiedades que necesitan las páginas. Las funciones que leen la marca de correcto o incorrecto lo hacen a propósito y lo dicen: etiquetar es la única manera en que los sistemas reales la conocen. Las pruebas demuestran que las funciones hacen lo que dicen las páginas y que los números citados en las páginas son los que imprimen los ejemplos. No muestran cómo informa la confianza un modelo real, con qué frecuencia fallan las extracciones reales ni cómo se comporta un equipo de revisión real. Dos fallos que describen las páginas no se ejecutan: reutilizar los umbrales después de que cambie el extractor y una puntuación que es la misma para todos los campos.
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: world.py (generador y flujos inventados)
+
+{{< include /_generated/code/ccar_f/ts_5_5/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: engine.py (intervalo, compuerta, umbrales, enrutamiento, cola, muestreo)
+
+{{< include /_generated/code/ccar_f/ts_5_5/engine.md >}}
+:::
+
+## Ejemplo 1 — Una cifra y luego un veredicto por segmento {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex1_segments.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex1_segments.md >}}
+
+**Qué observar:**
+
+- `tally` agrupa los registros etiquetados con una función de clave, así que el mismo código produce las tablas por tipo y por segmento.
+- `gate` ignora los registros cuyas fuentes discrepan (se enrutan aparte) y devuelve uno de tres veredictos por segmento. `automate` exige a la vez un extremo inferior del intervalo en la meta y un número mínimo de etiquetas; `keep review` significa que la exactitud observada ya está por debajo de la meta.
+- La comparación de la semana 1 en la Parte B lee la marca de correcto de registros sin etiquetar. Eso solo es posible porque los datos son inventados; en la práctica esas etiquetas no existirían.
+
+## Ejemplo 2 — Tablas de fiabilidad y umbrales {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex2_calibration.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex2_calibration.md >}}
+
+**Qué observar:**
+
+- `reliability` agrupa por confianza declarada; la Parte B pasa otros límites de banda para el segmento débil porque tiene muy pocos registros para cuatro bandas.
+- `choose_threshold` recorre desde 0,50 hacia arriba y se detiene en el primer umbral que cumple la meta; `use_interval=False` la hace juzgar por exactitud observada, que es la regla más laxa de la Parte D.
+- Las Partes C y D se evalúan con registros generados con otras semillas, así que los números no son aquellos a los que se ajustaron los umbrales.
+
+## Ejemplo 3 — Enrutamiento, una cola limitada y una comprobación de evidencia {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex3_routing.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex3_routing.md >}}
+
+**Qué observar:**
+
+- `route` devuelve el motivo, con la comprobación de conflicto primero, de modo que una contradicción se enruta sea cual sea la confianza, y `use_conflict=False` la desactiva para la Parte C.
+- `review_batch` toma los primeros `capacity` registros de la cola; con `order="risk"` la cola se ordena antes por la tasa de error observada del segmento y la banda de confianza de cada registro. Los registros a los que no se llega se quedan en la acumulación pendiente y se unen a la cola del día siguiente.
+- `evidence_found` es una prueba de subcadena normalizada. No puede saber si la cita significa lo que dice el valor; solo descarta una cita que no está en el documento.
+
+## Ejemplo 4 — Dónde muestrear {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex4_sampling.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex4_sampling.md >}}
+
+**Qué observar:**
+
+- Los umbrales de aquí salen de la exactitud observada y de 10 etiquetas, para que existan segmentos pequeños en el flujo automático; el comentario del código lo dice.
+- `stratified_sample` da a cada segmento un mínimo y reparte lo que queda en proporción al tamaño. Ambos muestreadores usan el generador de `world.py`, así que una semilla reproduce un sorteo.
+- `error_estimate` lee etiquetas solo de la muestra, nunca de la población. La Parte E busca la muestra más pequeña cuyo intervalo, sin errores hallados, queda por debajo de cada tolerancia.
+
+## Ejemplo 5 — Cuatro semanas, con y sin muestra {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex5_pipeline.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex5_pipeline.md >}}
+
+**Qué observar:**
+
+- El conjunto etiquetado se genera sin la plantilla nueva, como lo estaría un conjunto de validación etiquetado antes de que esa plantilla existiera; el flujo desde la semana 3 sí la incluye.
+- La regla de alerta fija el umbral del segmento en `None`, el mismo estado que «never accept» del Ejemplo 2, por eso la carga de revisión sube en la semana 4 (633 registros frente a 421 sin muestra).
+- El último bloque repite la regla de alerta en 40 semanas sanas para contar las falsas alarmas. Los conteos de errores de la ejecución muestreada salen solo de la muestra; la columna «wrong in auto» es la verdad de los datos inventados, que un equipo real no tendría.
+
+## Ejemplo 6 — El mismo motor con reclamaciones de garantía {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_5/ex6_transfer.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex6_transfer.md >}}
+
+**Qué observar:**
+
+- El código del motor no cambia; solo cambian el flujo y los nombres. Los tipos de documento pasan a ser canales, y el segmento débil es una fecha tomada de transcripciones de llamadas.
+- Aquí la compuerta abre solo los tres segmentos del formulario web; los campos del correo electrónico necesitan más etiquetas, como muestran los extremos inferiores.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. `gate` y `choose_threshold` descartan antes de medir los registros cuyas fuentes discrepan. ¿Por qué es una decisión razonable, y qué se perdería si no lo hicieran?
+Los registros contradictorios se enrutan a una persona por su propia regla, así que nunca estarán entre los registros que acepta un umbral. Medir la exactitud con ellos incluidos arrastraría hacia abajo la cifra de cada segmento por una fuente de error que el umbral no puede influir, y podría mantener cerrados segmentos buenos. Lo que se pierde al descartarlos no es nada sobre el flujo aceptado, siempre que la ruta de contradicciones envíe de verdad todos esos registros a personas.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. En el Ejemplo 5 los datos inventados permiten que el flujo imprima los errores reales del flujo automático. ¿Qué columnas impresas tendría un equipo real y cuáles no?
+Tendría el número de registros de cada ruta y los errores de la muestra, porque una persona etiqueta los registros muestreados. No tendría «wrong in auto», que exige etiquetas de todos los registros no leídos. Esa columna existe para mostrar qué está detectando la muestra y para hacer visible el costo del retraso de detección.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="implementation"}
+:::

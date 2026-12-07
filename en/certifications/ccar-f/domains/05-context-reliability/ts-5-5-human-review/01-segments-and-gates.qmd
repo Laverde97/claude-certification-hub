@@ -1,0 +1,105 @@
+---
+title: "1 · Segments and the gate"
+subtitle: "TS 5.5 · Why one accuracy figure is not enough, how to read accuracy by document type and field, and when a segment has earned less review"
+description: "How an overall accuracy figure hides a weak segment, how to break accuracy down by document type and field, why the decision to reduce review needs enough labelled records and an interval, what a gate per segment returns, and what to do when a segment cannot yet be judged, each shown failing and corrected in code."
+body-classes: cch-unit
+---
+
+## The average that hides {#aggregate}
+
+The mock for this unit is a tenancy-paperwork extractor. It reads three kinds of document (leases, utility bills, handwritten receipts), pulls out a few fields from each (for a lease: rent, deposit, start date, tenant name) and reports a confidence with every value. The team has labelled 3,000 records by hand: for each, somebody decided whether the extracted value was right. Everything here is invented, including the extractor's mistakes.
+
+Example 1 starts with the number a dashboard would show.
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex1_segments.md >}}
+
+Part A opens with **95.4 % accuracy** over the labelled records. A team with a 95 % bar would call that a pass. Now read the lines below it. Handwritten receipts are 6.6 % of the volume and 81.8 % accurate. Inside them, `paid_on` is 1.6 % of the volume and 59.2 % accurate, and it produces 14.5 % of all the errors. The weak segment is too small to move the average and large enough to matter: roughly one wrong value in seven comes from a field that is 1.6 % of the traffic.
+
+Two ideas to take from this.
+
+- **An aggregate is a weighted average, and the weights are volumes.** A segment that is rare in the stream gets a small weight whatever it costs when it is wrong. If the cost of a wrong rent is high and the cost of a wrong receipt date is low, the average is not even measuring what you care about.
+- **A segment is a document type, a field, or the pair.** The pair is the unit that matters for the decision, because a field can be easy in one kind of document and hard in another: `start_date` printed in a lease is not the same task as `paid_on` handwritten on a receipt.
+
+::: {.callout-note}
+## Why the segment is fixed before you look
+
+Slice by the dimensions that the decision will use: document type and field here. If you search for slices after the fact until one looks bad, you will find one by chance. Choose the slicing from how the system will be switched on or off (per type? per field?), and then look.
+:::
+
+## Reading accuracy per segment {#segments}
+
+Part A prints two tables: by document type, and by segment (type and field), each with its volume share and, in the second, its share of all errors. Read them in this order.
+
+1. **Volume share against error share.** A segment whose share of errors is much bigger than its share of volume is where review time buys the most.
+2. **Accuracy against the bar.** Compare each segment with the policy, not with the others.
+3. **The number of labels behind it.** `handwritten_receipt / paid_on` has 49 labelled records in the whole set. An accuracy computed from 49 records carries wide uncertainty; the next section turns that into a rule.
+
+| Look at | Question it answers |
+|---|---|
+| Accuracy by document type | does one kind of document drag the stream down? |
+| Accuracy by field within a type | which value is wrong, so which review step to build? |
+| Share of errors against share of volume | where does a reviewer's hour find the most mistakes? |
+| Labels per segment | is the figure stable enough to act on? |
+
+## The gate: when review can shrink {#gate}
+
+Reducing review means letting some records skip it: the confident ones, in the segments that have earned it. The **gate** is the rule that says which segments have earned it. The mock's gate looks at labelled records with confidence at or above 0.90 and asks, per segment:
+
+- is the **lower end of the 95 % interval** for accuracy at or above the target (97 %, an invented policy)? If so, and at least 100 labelled records stand behind it, the verdict is *automate*;
+- is the **observed accuracy itself** below the target? Then *keep review*;
+- is the observed accuracy fine but the evidence thin? Then *need labels*.
+
+The interval matters because a proportion measured on few records is uncertain. Thirty confident records all correct does not mean 100 % accuracy; it means the true figure could plausibly be as low as 88.6 % (the "lower end" column of Part C). The mock uses a Wilson interval, a standard way to put bounds on a proportion; you do not need the formula for the exam, only the idea that fewer records mean a wider interval.
+
+Part C of Example 1 gives five segments *automate* (the four lease fields and `utility_bill / account_holder`), `paid_on` *keep review*, `amount_paid` and `payer` *need labels* because they have too few records, and two utility-bill fields (`amount_due` and `due_date`) *need labels* even though each has more than 100 records. For `due_date` the observed accuracy is 97.7 %, but the lower end is 93.5 %, below the 97 % target. A fixed policy, applied the same way to every segment, makes these calls without anyone having to argue each one. The same five open segments accept 534 records in Example 1, where one fixed 0.90 cut-off is applied to the week's records, and 1,074 in Example 3, where each segment has its own cut-off searched on the labelled set (0.50 to 0.77): lower cut-offs let more correct records through, and the gate decides *which segments* may be opened, not how many records each cut-off lets pass.
+
+Two further points.
+
+- **Need labels is a different instruction from keep review.** "Keep review" says the segment performs badly. "Need labels" says the segment has not been shown to perform well. The first calls for fixing the extractor; the second calls for labelling more records, and the last two lines of Part C price that: 30 confident receipts in 3,000 labelled records means about 10,000 labelled records to reach 100.
+- **The gate is a means of reducing review, not a measure of the system.** It decides which records skip the queue. Five open segments take 534 of the 1,500 records of week 1 out of the queue, with none wrong; 966 still go to a person. That is a real saving, and it is smaller than an aggregate would have promised.
+
+## Review reduced on the wrong evidence {#anti}
+
+### Anti-pattern: the aggregate decides {#ap-aggregate}
+
+Part B applies the rule "overall accuracy is 95.4 %, above our 95 % bar, so accept everything with confidence 0.90 or higher". **The failure:** 746 of the 1,500 records of week 1 are accepted without a person, and 12 of them are wrong (1.6 %), which looks acceptable. Inside that figure, `handwritten_receipt / paid_on` has 5 wrong of 11 accepted (45.5 %) and supplies 41.7 % of all the accepted errors. **The diagnosis** is the weighted average again: the rule decided on a number in which the weak segment has almost no weight, and the high confidence the extractor reports in that segment (see Example 2) made it pass the cut-off. **The correction** is Part C: a verdict per segment, so the weak one is never opened. The cost of the correction is a lower automation rate (534 accepted instead of 746) and a labelling effort for the segments that cannot yet be judged.
+
+### Anti-pattern: a segment opened on a handful of labels {#ap-sparse}
+
+The mock does not run this failure; it is *described, not run*, because it needs a segment that looks perfect by luck, and the invented data is built so that the gate catches it. A segment with 30 confident records, all correct, passes any gate that looks only at the observed rate. The interval is what protects the decision. In Example 2 Part D the same effect appears in milder form: no segment opened by the observed-accuracy rule exceeds the 3 % tolerance on fresh data, but `utility_bill / due_date` sits exactly on it, and two thin segments pass only by luck.
+
+::: {.callout-warning}
+## A gate is only as good as its labels
+
+If the labelled set was drawn from last year's clean scans and the stream now includes photographs taken on phones, the gate's verdicts describe a stream that no longer exists. Labelled records must resemble the records the system will see; see Example 5 for what happens when they stop doing so.
+:::
+
+## What to do with the answer {#decisions}
+
+| Verdict | Action | What would change it |
+|---|---|---|
+| Automate | Confident records skip the queue; they remain in the sampled stream (next page) | A sample shows error above tolerance |
+| Keep review | Every record in the segment goes to a person; look at the failures to improve the extractor | A fix, followed by new labelled evidence |
+| Need labels | Treat as keep review until enough labelled records exist | More labels, from records that look like the stream |
+
+The point to carry into the exam (guide pp. 22–23): a combined figure is never the evidence for taking people out of the loop; the evidence is accuracy measured for each document type and field.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Two extractors both report 95 % accuracy over the same stream. In the first, errors are spread evenly across fields; in the second, almost all of them sit in one rare field. Which is easier to put into partial automation, and why?
+The second. A gate per segment can open every segment except the failing one, so most of the stream is automated and the rare field stays with people. In the first, every segment is at about 95 %, so each may fall under the bar and little can be opened, even though the overall figure is the same. The overall figure does not say how automatable a system is; its distribution across segments does.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. The gate's verdicts were measured on records with confidence at or above 0.90. A teammate wants to apply the same verdict to records between 0.80 and 0.90. Is that justified?
+No. The verdict describes the records that were measured. Records in a lower band have an accuracy of their own, which may be lower or, as in Example 2 Part A, surprisingly high, and nothing in the gate tells you which. To open the lower band, measure it: lower the cut-off in the search and see whether the accepted records still reach the target, with enough labels, on the lower end of the interval.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Which would you choose to slice a stream on before deciding what to automate: the language of the document, or the day of the week it arrived?
+The one that can change the extractor's accuracy and that you could act on. Language plausibly changes accuracy and you could switch automation off per language. Day of the week is unlikely to matter, and a slice with no causal link to accuracy will mostly produce chance patterns. If you have no reason to suspect a dimension, leave it for the sample to reveal.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="segments"}
+:::

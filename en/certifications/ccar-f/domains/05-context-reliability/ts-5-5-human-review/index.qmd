@@ -1,0 +1,82 @@
+---
+title: "TS 5.5 · Human review and calibrated confidence"
+subtitle: "Deciding which extractions a person must read: measure by segment, calibrate the confidence you route on, send the doubtful and contradictory cases to people, and keep sampling what nobody reads"
+description: "Learning unit for CCAR-F task statement 5.5: why one accuracy figure hides weak document types and fields, how a gate per segment decides where review can be reduced, how field-level confidence is checked against a labelled validation set, how records are routed to a limited team of reviewers, and how stratified samples of the automatic stream measure error and expose new failure patterns. Includes an offline mock, code, exercises and twelve practice questions."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Domain 5 · 15 %]{.cch-pill} [Guide v1.1, pp. 22–23]{.cch-pill} [≈ 2 hours]{.cch-pill} [Builds on TS 4.3, TS 4.6 and TS 5.2]{.cch-pill}
+:::
+
+## Why this unit matters {#why}
+
+An extraction system reads documents and fills a schema. Somebody has to decide how many of its outputs a person looks at. Look at all of them and the system saves nothing; look at none and its mistakes flow downstream unseen. The decision is made with numbers, and the numbers are easy to get wrong in three ways.
+
+- **The average that hides.** The dashboard says 95 % and everyone relaxes. One kind of document, or one field, is wrong half the time, and it is too rare to move the average.
+- **The score that is not a probability.** The extractor reports a confidence next to each value. Treating "0.94" as "right 94 times in 100" is a claim about the world, and nobody has checked it.
+- **The stream nobody reads.** Once the confident outputs are accepted automatically, nothing looks at them. A new template, a new supplier or a changed prompt makes them worse, and the only evidence is a downstream complaint.
+
+The three share a root: **review capacity is scarce, so it has to be aimed with evidence, and the evidence has to be collected on the part you are about to stop reading.** The remedies fit together. Measure accuracy per document type and field before reducing review. Ask for a confidence per field and then check it against labelled records, one segment at a time. Send to people what the confidence flags, what the sources contradict and what the data cannot yet vouch for, in an order that fits the team. And keep drawing stratified samples from what is accepted automatically, so error is measured and new patterns surface.
+
+This unit builds on [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd) (schemas and nullable fields), [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) (independent review passes and routing) and [TS 5.2](../ts-5-2-escalation/index.qmd) (when a person takes over). Those units ask *how* to get structured output and *when* to hand over; this one asks *how much* to trust each output and *where* a person's time is best spent.
+
+::: {.callout-note}
+## What this unit claims about products
+
+What the Claude API documentation says about structured outputs, citations, uncertainty and evaluation is *docs-backed* (consulted 2026-12-06; discrepancy X-28) and cited where used. The documentation describes **no confidence calibration feature, no review-queue feature and no sampling feature**: those are designs you build. **The tenancy paperwork, the warranty claims, the extractor's "confidence", every count and every percentage printed by the examples are invented.** The extractor is a generator of records with chosen error rates; it is not a model of how Claude behaves, and nothing here calls a model, an API or a network. The examples show how the decisions behave on data with known properties. They do not show how well calibrated any real model's reported confidence is.
+:::
+
+## Learning objectives {#objectives}
+
+By the end of the unit you should be able to do the following. Tick each objective only when you can do it without notes; progress is shared between English and Spanish.
+
+::: {data-cch="objectives" data-unit="ts-5.5"}
+1. Explain why one accuracy figure can hide a failing document type or field, and break a figure down into the segments that decide the question.
+2. Decide per segment whether review can be reduced, using enough labelled records and an interval rather than a point estimate.
+3. Request a confidence per field, check it against a labelled validation set, and choose a cut-off per segment from the data, knowing when the choice must be redone.
+4. Route records to people for low confidence, contradictory sources, missing evidence or a segment that has not yet earned a cut-off, and order the queue so limited reviewer time catches the most errors.
+5. Draw a stratified random sample of the automatically accepted records, size it, and read its estimates honestly.
+6. Use that sample to notice a new failure pattern, respond to it, and say what a sample cannot tell you.
+:::
+
+## Prerequisites {#prerequisites}
+
+| You should know | Where |
+|---|---|
+| Extraction through a schema, with nullable fields | [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd) |
+| A second pass or a person reviews what the first pass produced | [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) |
+| Reasons to hand a case to a person | [TS 5.2](../ts-5-2-escalation/index.qmd) |
+| Python 3.10+ functions, dictionaries and lists | — |
+| What a proportion and a sample are | — |
+
+## What the exam expects {#exam-scope}
+
+The guide lists four knowledge items and four skills for TS 5.5 (guide pp. 22–23), put here in the unit's own words, grouped by where the unit teaches them.
+
+::: {.table-responsive}
+| ID | Requirement (restated in other words) | Taught in | Examples | Exercises | Questions |
+|---|---|---|---|---|---|
+| K1 | A single success rate across everything can look excellent while a particular kind of document or a particular field performs badly. | [The average that hides](01-segments-and-gates.qmd#aggregate) | 1 | Basic 1 | 320 |
+| S2 | Before any human review is removed, measure accuracy for every document type and field, and confirm that no segment is below the standard. | [Segments and the gate](01-segments-and-gates.qmd#gate) | 1 | Basic 1, Intermediate 1, Advanced 2 | 321, 329 |
+| K4 | Confident extractions should not be automated on the strength of the whole; each document-type and field segment has to show its own validated accuracy first. | [Segments and the gate](01-segments-and-gates.qmd#gate) | 1 | Intermediate 1, Advanced 1, Advanced 2 | 320, 321, 329 |
+| K3 | A confidence score per field is useful for deciding where reviewers look only after it has been compared with labelled examples. | [Confidence and cut-offs](02-confidence-routing-sampling.qmd#confidence) | 2 | Basic 2 | 322, 327 |
+| S3 | Records whose right answers are known are the test for any per-field confidence the extractor reports; that test, not the number, sets where review starts. | [Confidence and cut-offs](02-confidence-routing-sampling.qmd#cutoffs) | 2 | Basic 2, Advanced 1 | 322, 323, 328 |
+| S4 | Decide which extractions a person reads: the doubtful ones and those where the documents disagree or are unclear, and read them in the order that makes the best use of a small team's hours. | [Routing](02-confidence-routing-sampling.qmd#routing) | 3 | Intermediate 2, Advanced 1 | 324, 328, 330 |
+| K2 | Random samples drawn from each stratum of the confident extractions give error rates for the automated stream and reveal failure patterns nobody anticipated. | [Sampling](02-confidence-routing-sampling.qmd#sampling) | 4, 5 | Intermediate 3, Advanced 1 | 325, 326, 331 |
+| S1 | Keep sampling the automatically accepted extractions week after week, drawing at random within each stratum, so that the error rate can be followed and unfamiliar kinds of mistake noticed. | [Sampling](02-confidence-routing-sampling.qmd#monitoring) | 4, 5 | Intermediate 3, Advanced 1 | 325, 326, 331 |
+{.cch-ks-table}
+:::
+
+## Study route {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-5.5"}
+1. [Segments and the gate: the average that hides, and when review can shrink](01-segments-and-gates.qmd)
+2. [Confidence, routing and sampling](02-confidence-routing-sampling.qmd)
+3. [Implementation in Python](03-implementation.qmd)
+4. [Practice and assessment](04-practice.qmd)
+:::
+
+## Content labels {#content-labels}
+
+Explanations, examples, exercises and questions are **original**. The scope comes from the guide (*guide-backed*). What the Claude API documentation says about structured outputs, citations, uncertainty and evaluation is *docs-backed* (consulted 2026-12-06; discrepancy X-28) and marked **complementary** where it goes beyond the guide's wording. The gate, the cut-off search, the risk ordering, the sampling plan and the alert rule are **original explanations**: the documentation describes no such procedure, and the thresholds in them (a 97 % target, 100 labels, a 3 % tolerance) are **invented policies**. The tenancy paperwork, the warranty claims and the extractor are **teaching choices**.

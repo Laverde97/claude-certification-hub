@@ -1,0 +1,82 @@
+---
+title: "TS 5.5 · Revisión humana y confianza calibrada"
+subtitle: "Decidir qué extracciones debe leer una persona: medir por segmento, calibrar la confianza con la que se enruta, enviar a las personas los casos dudosos y contradictorios, y seguir muestreando lo que nadie lee"
+description: "Unidad de aprendizaje del task statement 5.5 de CCAR-F: por qué una sola cifra de exactitud oculta tipos de documento y campos débiles, cómo una compuerta por segmento decide dónde puede reducirse la revisión, cómo se contrasta la confianza por campo con un conjunto de validación etiquetado, cómo se enrutan los registros a un equipo limitado de revisores y cómo las muestras estratificadas del flujo automático miden el error y destapan patrones de fallo nuevos. Incluye una simulación sin conexión, código, ejercicios y doce preguntas de práctica."
+body-classes: cch-unit
+---
+
+::: {.cch-unit-meta}
+[Dominio 5 · 15 %]{.cch-pill} [Guía v1.1, pp. 22–23]{.cch-pill} [≈ 2 horas]{.cch-pill} [Se apoya en el TS 4.3, el TS 4.6 y el TS 5.2]{.cch-pill}
+:::
+
+## Por qué importa esta unidad {#why}
+
+Un sistema de extracción lee documentos y rellena un *schema*. Alguien tiene que decidir cuántas de sus salidas mira una persona. Si se miran todas, el sistema no ahorra nada; si no se mira ninguna, sus errores fluyen hacia los sistemas posteriores sin que nadie los vea. La decisión se toma con números, y los números se pueden estropear de tres maneras.
+
+- **El promedio que oculta.** El panel dice 95 % y todos se relajan. Un tipo de documento, o un campo, falla la mitad de las veces, y es demasiado raro para mover el promedio.
+- **La puntuación que no es una probabilidad.** El extractor informa una confianza junto a cada valor. Tratar «0,94» como «acierta 94 de cada 100 veces» es una afirmación sobre el mundo que nadie ha comprobado.
+- **El flujo que nadie lee.** Cuando las salidas confiadas se aceptan automáticamente, nada las mira. Una plantilla nueva, un proveedor nuevo o un *prompt* modificado las empeora, y la única evidencia es una queja de un sistema posterior.
+
+Los tres comparten una raíz: **la capacidad de revisión es escasa, así que hay que dirigirla con evidencia, y la evidencia hay que reunirla sobre la parte que estás a punto de dejar de leer.** Los remedios encajan entre sí. Mide la exactitud por tipo de documento y campo antes de reducir la revisión. Pide una confianza por campo y luego contrástala con registros etiquetados, un segmento a la vez. Envía a las personas lo que la confianza marca, lo que las fuentes contradicen y lo que los datos aún no pueden avalar, en un orden que se ajuste al equipo. Y sigue extrayendo muestras estratificadas de lo que se acepta automáticamente, para medir el error y que afloren patrones nuevos.
+
+Esta unidad se apoya en el [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd) (*schemas* y campos que admiten nulos), el [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) (pasadas de revisión independientes y enrutamiento) y el [TS 5.2](../ts-5-2-escalation/index.qmd) (cuándo una persona toma el relevo). Esas unidades preguntan *cómo* obtener salida estructurada y *cuándo* traspasar; esta, en cambio, se pregunta *cuánto* confiar en cada salida y *dónde* rinde más el tiempo de una persona.
+
+::: {.callout-note}
+## Qué afirma esta unidad sobre los productos
+
+Lo que dice la documentación de la API de Claude sobre las salidas estructuradas, las citaciones, la incertidumbre y la evaluación está *respaldado por la documentación* (consultada el 2026-12-06; discrepancia X-28) y se cita donde se usa. La documentación **no describe ninguna función de calibración de la confianza, de cola de revisión ni de muestreo**: son diseños que construyes tú. **Los documentos de arrendamiento, las reclamaciones de garantía, la «confianza» del extractor y cada conteo y porcentaje que imprimen los ejemplos son inventados.** El extractor es un generador de registros con tasas de error elegidas; no es un modelo de cómo se comporta Claude, y aquí nada llama a un modelo, una API ni una red. Los ejemplos muestran cómo se comportan las decisiones con datos de propiedades conocidas. No muestran qué tan bien calibrada está la confianza informada por ningún modelo real.
+:::
+
+## Objetivos de aprendizaje {#objectives}
+
+Al terminar la unidad deberías poder hacer lo siguiente. Marca cada objetivo solo cuando puedas lograrlo sin apuntes; el progreso se comparte entre inglés y español.
+
+::: {data-cch="objectives" data-unit="ts-5.5"}
+1. Explicar por qué una sola cifra de exactitud puede ocultar un tipo de documento o un campo que falla, y desglosar la cifra en los segmentos que deciden la cuestión.
+2. Decidir por segmento si puede reducirse la revisión, usando suficientes registros etiquetados y un intervalo en lugar de una estimación puntual.
+3. Pedir una confianza por campo, contrastarla con un conjunto de validación etiquetado y elegir un umbral por segmento a partir de los datos, sabiendo cuándo hay que rehacer la elección.
+4. Enrutar registros a personas por baja confianza, fuentes contradictorias, evidencia ausente o un segmento que aún no se ha ganado un umbral, y ordenar la cola para que el tiempo limitado de los revisores detecte la mayor cantidad de errores.
+5. Sacar una muestra aleatoria estratificada de los registros aceptados automáticamente, dimensionarla y leer con honestidad sus estimaciones.
+6. Usar esa muestra para notar un patrón de fallo nuevo, responder a él y decir qué no puede decirte una muestra.
+:::
+
+## Requisitos previos {#prerequisites}
+
+| Deberías conocer | Dónde |
+|---|---|
+| Extracción mediante un *schema*, con campos que admiten nulos | [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd) |
+| Una segunda pasada o una persona revisa lo que produjo la primera | [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) |
+| Motivos para pasar un caso a una persona | [TS 5.2](../ts-5-2-escalation/index.qmd) |
+| Funciones, diccionarios y listas de Python 3.10+ | — |
+| Qué es una proporción y qué es una muestra | — |
+
+## Qué exige el examen {#exam-scope}
+
+La guía enumera cuatro elementos de conocimiento y cuatro habilidades para el TS 5.5 (guía pp. 22–23), expresados aquí con las palabras de la unidad y agrupados por el lugar donde la unidad los enseña.
+
+::: {.table-responsive}
+| ID | Requisito (reformulado con otras palabras) | Dónde se enseña | Ejemplos | Ejercicios | Preguntas |
+|---|---|---|---|---|---|
+| K1 | Una única tasa de acierto sobre todo el conjunto puede parecer excelente mientras un tipo de documento o un campo concreto rinde mal. | [El promedio que oculta](01-segments-and-gates.qmd#aggregate) | 1 | Básico 1 | 320 |
+| S2 | Antes de quitar cualquier revisión humana, medir la exactitud de cada tipo de documento y campo y confirmar que ningún segmento queda por debajo del nivel exigido. | [Segmentos y compuerta](01-segments-and-gates.qmd#gate) | 1 | Básico 1, Intermedio 1, Avanzado 2 | 321, 329 |
+| K4 | Las extracciones confiadas no deben automatizarse por lo que dice el conjunto; cada segmento de tipo de documento y campo tiene que demostrar antes su propia exactitud validada. | [Segmentos y compuerta](01-segments-and-gates.qmd#gate) | 1 | Intermedio 1, Avanzado 1, Avanzado 2 | 320, 321, 329 |
+| K3 | Una puntuación de confianza por campo sirve para decidir dónde miran los revisores solo después de haberla comparado con ejemplos etiquetados. | [Confianza y umbrales](02-confidence-routing-sampling.qmd#confidence) | 2 | Básico 2 | 322, 327 |
+| S3 | Los registros cuyas respuestas correctas se conocen son la prueba de cualquier confianza por campo que informe el extractor; esa prueba, y no el número, fija dónde empieza la revisión. | [Confianza y umbrales](02-confidence-routing-sampling.qmd#cutoffs) | 2 | Básico 2, Avanzado 1 | 322, 323, 328 |
+| S4 | Decidir qué extracciones lee una persona: las dudosas y aquellas en que los documentos se contradicen o no están claros, y leerlas en el orden que mejor aproveche las horas de un equipo pequeño. | [Enrutamiento](02-confidence-routing-sampling.qmd#routing) | 3 | Intermedio 2, Avanzado 1 | 324, 328, 330 |
+| K2 | Las muestras aleatorias tomadas de cada estrato de las extracciones confiadas dan tasas de error del flujo automatizado y revelan patrones de fallo que nadie había previsto. | [Muestreo](02-confidence-routing-sampling.qmd#sampling) | 4, 5 | Intermedio 3, Avanzado 1 | 325, 326, 331 |
+| S1 | Seguir muestreando semana tras semana las extracciones aceptadas automáticamente, sacando al azar dentro de cada estrato, para poder seguir la tasa de error y notar tipos de error desconocidos. | [Muestreo](02-confidence-routing-sampling.qmd#monitoring) | 4, 5 | Intermedio 3, Avanzado 1 | 325, 326, 331 |
+{.cch-ks-table}
+:::
+
+## Ruta de estudio {#roadmap}
+
+::: {data-cch="unit-progress" data-unit="ts-5.5"}
+1. [Segmentos y compuerta: el promedio que oculta y cuándo puede reducirse la revisión](01-segments-and-gates.qmd)
+2. [Confianza, enrutamiento y muestreo](02-confidence-routing-sampling.qmd)
+3. [Implementación en Python](03-implementation.qmd)
+4. [Práctica y evaluación](04-practice.qmd)
+:::
+
+## Etiquetas de contenido {#content-labels}
+
+Las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. El alcance viene de la guía (*respaldado por la guía*). Lo que dice la documentación de la API de Claude sobre las salidas estructuradas, las citaciones, la incertidumbre y la evaluación está *respaldado por la documentación* (consultada el 2026-12-06; discrepancia X-28) y se marca como **complementario** donde va más allá de lo que dice la guía. La compuerta, la búsqueda de umbrales, el orden por riesgo, el plan de muestreo y la regla de alerta son **explicaciones originales**: la documentación no describe ningún procedimiento así, y los valores que contienen (una meta del 97 %, 100 etiquetas, una tolerancia del 3 %) son **políticas inventadas**. Los documentos de arrendamiento, las reclamaciones de garantía y el extractor son **decisiones didácticas**.

@@ -1,0 +1,183 @@
+---
+title: "2 · Confidence, routing and sampling"
+subtitle: "TS 5.5 · Field-level confidence checked against labelled records, who a person reads and in what order, and the sample that watches the automatic stream"
+description: "How to request a confidence per field, why the number is not a probability until it has been compared with labelled records, how to choose cut-offs per segment, how to route low-confidence, contradictory and unevidenced records to a limited team of reviewers, how to draw and size a stratified sample of the automatic stream, and how that sample notices a new failure pattern, with each mistake shown failing and corrected in code."
+body-classes: cch-unit
+---
+
+## Confidence, per field {#confidence}
+
+The extractor in the mock returns, for every field of every document, a value and a confidence between 0 and 1. A schema for one field might look like this (illustrative, not run against any API):
+
+```json
+{
+  "monthly_rent": {
+    "value": "640.00",
+    "confidence": 0.93,
+    "evidence": "Rent: 640.00 per calendar month",
+    "sources_agree": true
+  }
+}
+```
+
+Why **per field** and not one score for the whole document? Because reviewers' time is the scarce thing. A document with eleven fields, ten of them clear, should send a person to the one that is not. A single document-level score either sends the whole document or none of it.
+
+Why **evidence** next to the value? It lets code check that the value is anchored in the text (see Routing below). Why **sources agree**? Some documents say the same thing twice, in a heading and in a footer, and the two do not match. The extractor can flag that, and a flag costs nothing to read.
+
+### Is the number a probability? {#reliability}
+
+A reported 0.93 looks like "right 93 times in 100". Whether it is, is an empirical question, and it is answered only by comparing the reported value with labelled outcomes. Example 2 does that with a **reliability table**: group the labelled records by confidence band and set the mean stated confidence beside the share that was in fact right.
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex2_calibration.md >}}
+
+Part A looks, at first glance, reassuring: the top bands are right 98 % of the time. Look at the band 0.80 to 0.90: the stated mean is 0.85 and the observed accuracy is 0.97, so the extractor is **under**-confident there. That already shows that the number is not literally a probability. Part B cuts the same table for one segment, `handwritten_receipt / paid_on`: in the band 0.90 to 1.00 the stated mean is 0.94 and the observed accuracy is **0.57**. The extractor is confident and wrong, in a segment where the average says nothing is the matter.
+
+What this teaches, in three lines:
+
+- the number can be informative as a **ranking** (low-confidence records are wrong far more often: 0.14 observed in the lowest band) without being a probability;
+- how far it can be trusted differs by segment, so the check is repeated per segment, not once;
+- the mapping from "stated" to "observed" is **learned from labelled data**, which is what *calibration* means in this unit.
+
+## Cut-offs from labelled data {#cutoffs}
+
+A **cut-off** is the confidence at or above which a record in a segment may skip review. To choose one, take the labelled records of the segment (sources in agreement), try cut-offs from low to high, and keep the lowest one for which the accepted records reach the target on the lower end of the interval, with enough labels. A segment that never reaches it gets no cut-off ("never accept") and its records always go to a person.
+
+Part C of Example 2 compares two ways to set cut-offs, checked on 6,000 fresh records the cut-offs had never seen:
+
+| Approach | Accepted without a person | Wrong among them |
+|---|---|---|
+| One cut-off for everything (0.66, chosen on the whole labelled set) | 5,809 (96.8 %) | 129 (2.2 %) |
+| One cut-off per segment | 4,287 (71.5 %) | 46 (1.1 %) |
+
+The single cut-off looks good overall: 2.2 % wrong is under a 3 % tolerance. But `paid_on` alone had 119 records accepted under it, and 52 of them were wrong. A single cut-off is an aggregate in another form. Per-segment cut-offs accept 25 percentage points fewer records and are wrong half as often; the lost volume goes to a person, which is the price of keeping the weak segments out.
+
+Part D asks how much labelled data the calibration needs and what the decision rule is. With 200 labels and a rule that uses observed accuracy, seven segments are opened and 72 accepted records are wrong (1.4 %). With 3,000 labels and the same rule, nine segments are opened and 95 are wrong (1.7 %). With 3,000 labels and the **interval** rule, five are opened and 46 are wrong (1.1 %). The final lines list the four segments the observed-accuracy rule opens that the interval rule does not: on fresh data `amount_paid` and `payer` do well by luck on small counts (1.2 % and 1.6 % wrong), while `amount_due` is at 2.3 % and `due_date` at 3.0 %. More labels and an interval do not make a calibration perfect; they make an unlucky one less likely.
+
+Two habits keep a calibration honest.
+
+- **Choose on one set, measure on another.** Cut-offs picked on the labelled set will look good on that set. The check is the fresh data, here the 6,000 records of weeks 1 and 2.
+- **A calibration belongs to what it was measured on.** It describes one extractor, one prompt, one mix of documents. When any of them changes (a prompt edit, a model upgrade, a new supplier's template), the cut-offs are stale until fresh labelled records say otherwise. The sample described below is how you find out that something changed without being told.
+
+## Who a person reads {#routing}
+
+With cut-offs in place, each record gets a route, and the reason is kept. Part A of Example 3 counts them for week 1 (1,500 records):
+
+| Route | Records | Why |
+|---|---|---|
+| Automatic | 1,074 (71.6 %) | confident enough in a segment that has a cut-off, sources agree |
+| Low confidence | 9 (0.6 %) | below the cut-off of its segment |
+| No threshold | 396 (26.4 %) | the segment has no cut-off: everything in it is read |
+| Conflict | 21 (1.4 %) | two places in the document disagree |
+
+The guide (p. 23) names two triggers for sending a record to a person: the model is unsure, or the source documents are unclear or conflict. The mock adds two that the same design supports: a segment that has not earned a cut-off, and evidence that cannot be found. Part D of Example 3 shows the last one: the extractor quotes the passage that supports each value, and plain code checks that the quote appears in the source text. A value whose quote is not in the text, or is empty, goes to a person, however confident the extractor sounds. Spacing differences are ignored; wording differences are not.
+
+### Contradictions are routed whatever the confidence {#ap-conflict}
+
+Part C of Example 3 is an anti-pattern run. **The failure:** routing on confidence alone. Week 1 has 21 records whose sources disagree, and 11 of them are wrong. Routing on confidence alone lets 15 wrong records through; sending every conflict to a person lets 6 through. **The diagnosis** is that the extractor's confidence says how sure it is of the value it picked, not whether the document contradicts itself; a confident pick between two disagreeing sources is still a guess. **The correction** is a route that does not consult the confidence at all.
+
+### Limited reviewer time {#capacity}
+
+The week brings 426 records to read, 85 a day, and the invented team can read 60. Part B of Example 3 runs the week two ways. Both review 300 records. **Arrival order** reviews whatever is oldest; **risk order** reviews first the records whose segment and confidence band have the highest observed error rate in the labelled set (the mock smooths the rates slightly so that an empty cell does not look perfect). The outcome:
+
+| | Errors caught by reviewers | Errors still waiting at the end of the week |
+|---|---|---|
+| Arrival order | 33 | 14 |
+| Risk order | 44 | 3 |
+
+Ordering buys 11 more caught errors out of the same 300 reviews. It does not create capacity: in both runs 126 records are still waiting after day 5, and the backlog grows every day. **The anti-pattern** (a queue sized by the routing rules and not by the team) shows in the "waiting" column. The ways out are real decisions: more reviewers, more labels so that segments with no cut-off can earn one, a stricter or looser rule for sending records to a person, or accepting a lower review rate for the lowest-risk records and measuring them with a sample instead. The ordering rule answers "who first"; it cannot answer "how many".
+
+## What nobody reads {#sampling}
+
+Once records are accepted automatically, nobody sees them. If the labelled set was representative and nothing changes, that is fine. Both conditions can fail, and the only way to find out is to look at some of those records.
+
+### Where not to look {#ap-reviewed}
+
+Part B of Example 4 is the first failure. **The failure:** estimating the error rate of the system from the records people already read. Among the reviewed records 44.6 % are wrong; among the automatically accepted ones 1.4 % are. **The diagnosis:** reviewed records are the ones the routing rules found doubtful, so they are a different population; their errors tell you the routing works, not how the unread stream behaves. **The correction** is a sample drawn from the automatic stream itself, labelled by a person.
+
+### Stratified, with a floor {#strata}
+
+A **stratified random sample** divides the stream into strata (here, segments), draws at random inside each, and gives every stratum a minimum number of records (a *floor*). Part C of Example 4 draws 60 records from 1,426 accepted in week 1, by two methods.
+
+| Segment | Accepted | Uniform sample | Stratified sample |
+|---|---|---|---|
+| `handwritten_receipt / amount_paid` | 23 | 1 | 5 |
+| `handwritten_receipt / payer` | 34 | 2 | 5 |
+| `lease / deposit` | 232 | 11 | 8 |
+| `utility_bill / due_date` | 156 | 4 | 6 |
+
+(The full table has nine rows.) A uniform sample follows the volume, so the small segments get one or two records, or none. Part D repeats the draw 200 times: the smallest segment gets fewer than three records in 186 draws under uniform sampling and in none under stratified sampling. The smallest segments are the ones most likely to have been opened on thin evidence, so they are where a missing sample is most costly. The mock's eager team (cut-offs from observed accuracy, 10 labels) is what produces these small automatic segments; with the strict gate of page 1 they would not exist.
+
+### A sample is small, and says so {#sample-size}
+
+The estimates in Part C carry their intervals, and they are wide: 0 wrong of 8 is compatible with an error rate up to about 32 %. The population-weighted estimate is 3.83 % against a true 1.40 %, because one wrong record in a stratum of six or eight counts for a lot. Part E turns that into a rule of thumb (sizes use the two-sided 95 % Wilson interval of this unit; another interval gives somewhat different numbers): with no wrong record found, to claim an error rate below 10 % with 95 % confidence you need 35 records, below 5 % you need 73, below 3 % you need 125. **A sample of 60 with no errors does not support a claim of 3 %.** Size the sample from the claim you intend to make, per stratum if the claim is per stratum, and pool several weeks if one week is too small.
+
+## Watching it over time {#monitoring}
+
+Example 5 runs four weeks of the pipeline. The cut-offs were calibrated before week 1. From week 3, half of the lease documents use a new template, and in it `deposit` is read correctly only 55 % of the time while the extractor stays confident. The same stream runs twice.
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex5_pipeline.md >}}
+
+**Without a sample**, the "wrong in auto" column rises from 13 in week 2 to 63 and 57 in weeks 3 and 4. Nothing in the pipeline looks at those records, so the numbers are visible here only because the data is invented.
+
+**With a weekly stratified sample** of 90 records (floor 10 per segment), the alert rule is: if the lower end of the 95 % interval for a stratum's error rate is above 3 %, send that segment back to full review until it has been relabelled and recalibrated. In week 3 the sample finds 3 wrong of 19 in `deposit`, with lower end 5.5 %, and the errors by template are all `v2`: **the sample has located the cause, not only the symptom**, because each sampled error carries its template. Week 4 has 9 wrong in the automatic stream instead of 57.
+
+Three honest points about what the run shows.
+
+- **Detection lags.** The 63 wrong records of week 3 were accepted before the alert; the sample reports at the end of the week. Faster detection needs a larger or more frequent sample, which costs reviewer time.
+- **Alerts can be false.** The last block of Example 5 runs the same rule on 40 healthy weeks, with no new template: it fires 3 times, in 3 of the 40 weeks, and each time it would send a segment that is in fact fine back to full review. The rule trades missed drift for extra review. An alert is a reason to look at the records and label more, not a verdict. The cost of a real alert shows in week 4, when 633 records go to a person against 421 in the unsampled run.
+- **A sample sees only the strata it was built with.** Here the strata are segments and the error is found because the template shows up in the errors. If the problem lives in a dimension nobody recorded, the sample would show a higher error rate in the affected segments and not say why.
+
+The guide names two jobs for the sample: measuring the error rate of the confident extractions, and **detecting novel patterns** (guide p. 23). The second is what the template column does: the sample is a way to find mistakes you did not know to look for, which a fixed set of rules cannot do.
+
+## Further ways to get it wrong {#anti}
+
+| Mistake | Run? | What happens | Remedy |
+|---|---|---|---|
+| Treating a stated confidence as a probability | Example 2 A, B | the same 0.94 means 0.57 in one segment and 0.97 in another | compare with labels per segment |
+| One cut-off for all segments | Example 2 C | 2.2 % wrong overall, 52 of 119 wrong in the weak segment | a cut-off per segment |
+| Cut-offs from few labels and observed accuracy | Example 2 D | segments opened by luck | an interval, more labels, a held-out check |
+| Routing by confidence alone | Example 3 C | 15 wrong let through against 6 | route contradictions regardless |
+| A queue ordered by arrival under a fixed capacity | Example 3 B | 33 errors caught against 44 | order by estimated risk |
+| Measuring error on reviewed records | Example 4 B | 44.6 % against 1.4 % | sample the automatic stream |
+| A uniform sample over unequal segments | Example 4 C, D | small segments get 0 to 2 records | stratify with a floor |
+| No sample at all after automating | Example 5 | 63 and 57 wrong a week, unseen | a weekly stratified sample |
+| Reusing cut-offs after changing the extractor's prompt or model | *described, not run* | the stated confidence may mean something different | recalibrate on fresh labels; the sample is the alarm |
+| An extractor that returns the same confidence for every field | *described, not run* | no cut-off separates good from bad | route on other signals (conflict, evidence, segment) and keep sampling |
+
+The last two are **described, not run**: a changed prompt or a saturated score cannot be produced honestly by a generator whose behaviour is set by hand.
+
+## What the documentation says {#docs}
+
+::: {.callout-note}
+## Documented behaviour, labelled complementary (X-28)
+
+These statements come from current Claude API documentation (consulted 2026-12-06). The mock was **not run against any API**.
+
+- **Structured outputs** constrain the response to a JSON schema; the page promises valid, parseable output with the declared types and required fields ([structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)). That is about shape, not truth: the page makes no claim that values are correct. Its own classification example includes a `"confidence": {"type": "number"}` field, which is a field the caller defines; the page says nothing about whether the number is calibrated.
+- The same page lists **numerical constraints** (`minimum`, `maximum`, `multipleOf`) and string length constraints as unsupported schema features, so a 0-to-1 range for a confidence field has to be checked by your own code; raw schemas that use them are rejected with a 400 error, while SDK helpers can strip them and validate the response on the client. It also says the output might not match the schema when Claude refuses (`stop_reason: "refusal"`) or reaches `max_tokens`.
+- **Citations** return the exact passages that support each claim, and the page states that **citations and structured outputs are incompatible**: enabling both returns a 400 error ([citations](https://platform.claude.com/docs/en/build-with-claude/citations)). A design that needs a JSON schema therefore asks for an evidence quote as a field and checks the quote itself, as Example 3 Part D does. The citations page also documents a route that avoids the schema: ask for one line per field and parse the lines yourself; it warns that prompts demanding only JSON may return few or no citations.
+- On reducing hallucinations the documentation advises giving Claude explicit permission to say it does not know, grounding answers in quotes, and comparing several runs ("inconsistencies across outputs could indicate hallucinations"), and adds: "Always validate critical information, especially for high-stakes decisions" ([reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations)).
+- On evaluation the documentation advises test cases that mirror the real task distribution, including edge cases, and a held-out test set ([develop tests](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests)). The request parameters listed on the Messages API reference include no log-probability or confidence parameter ([Messages API](https://platform.claude.com/docs/en/api/messages)).
+:::
+
+The documentation gives you structured output, quotes and evaluation advice. It gives no calibration procedure, no review queue and no sampling method: the gate, the cut-offs, the ordering and the sample are yours to design, and a self-reported confidence is a field you must validate, never a measured probability.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Reviewers read only records whose confidence is below 0.80, and the team reports that their error rate is 30 %, so "the extractor is 70 % accurate". What is wrong with that sentence?
+The reviewed records are the low-confidence ones, selected because they are doubtful. Their error rate describes that selected group, not the whole stream. Accuracy of the system needs labelled records from the part nobody reviews as well, which is what a stratified sample of the accepted records provides.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Why does the reliability table use confidence bands instead of one comparison between the average stated confidence and the overall accuracy?
+Because an average can match while the bands do not: a band where the extractor is under-confident and another where it is over-confident cancel out in the mean. The cut-off decision lives in the bands, so the table has to show them, and per segment, since the same band can mean different things in different segments.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. A manager asks: "Why sample at all? Raise every cut-off to 0.99 and the automatic stream will be clean." What do you answer?
+A higher cut-off sends more records to people and shrinks the automatic stream, but it does not tell you the error rate of what remains: confident wrong values exist (Example 2 Part B shows 0.57 accuracy in a band stated at 0.94). A sample of the remaining stream is how you measure its error rate and notice changes, at any cut-off. The cut-off sets how much is automated; the sample says how well it is going.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="confidence"}
+:::

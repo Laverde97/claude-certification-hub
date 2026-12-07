@@ -1,0 +1,167 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 5.5 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative design activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 5.5."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Systems, counts and figures below are invented for practice.
+
+### Basic 1 — Where would a reviewer's hour find the most? {#ex-basic-1}
+
+A delivery company extracts two fields (`recipient` and `date`) from three kinds of proof-of-delivery sheet. Labelled results for 12,000 records: delivery slips, 4,000 records for each field, 99.0 % right for `recipient` and 98.5 % for `date`; driver notes, 500 records for each field, 90 % and 84 %; phone photos, 1,500 records for each field, 97 % and 93 %. Compute the overall accuracy. Then, for the two segments with the most errors, give the share of the volume and the share of the errors, and say which you would investigate first and why.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Errors per segment: slips 40 and 60, notes 50 and 80, photos 45 and 105, 380 in all, so overall accuracy is 1 − 380/12,000 = 96.8 %. The two segments with the most errors are photo `date` (105 errors, 27.6 % of all errors, 12.5 % of the volume) and driver-note `date` (80 errors, 21.1 % of errors, 4.2 % of the volume). Together they hold nearly half the errors (48.7 %) in 16.7 % of the volume. The note `date` is the stronger signal per record (84 % accuracy against 93 %), so it is the first one to examine for a cause; the photo `date` is the larger pool of mistakes, so it is where review time pays most in absolute terms while the cause is sought. A 96.8 % overall figure looks healthy and describes neither segment. Both are `date` fields on non-standard sheets, which suggests looking at how dates are written there before looking elsewhere.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Design the field and the checks {#ex-basic-2}
+
+A freight-bill extractor must return, for each of four fields, the value, how sure it is, the passage that supports it and whether two parts of the bill disagree. The team's wish list: the confidence must lie between 0 and 1; the value of `currency` must be one of three codes; a field that is absent from the bill must come back as null and not as an invented value; and amounts must not be negative. Write the field's shape, then say which of the wishes the schema can enforce and which your code has to check.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Shape: `{"value": string or null, "confidence": number, "evidence": string, "sources_agree": boolean}`, with `value` nullable so that an absent field is reported as absent (TS 4.3). The schema can enforce the types, the required keys, the nullable value and the three allowed currency codes as an enumeration (the documentation notes that the capitalisation of enum values is not guaranteed, so compare them case-insensitively). It cannot enforce the 0-to-1 range of the confidence or the non-negative amount: the documentation lists numerical constraints such as `minimum` and `maximum` among the unsupported schema features, so your code checks both after the response arrives and rejects, or routes to a person, a record that violates them. Whether an absent field really is absent is a matter of truth, which the schema does not guarantee either. The schema guarantees shape, not correctness, and the confidence remains a field to validate and then to compare with labelled outcomes.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Plan the labelled set {#ex-int-1}
+
+A school district extracts three fields from enrolment forms. Four per cent of the forms are transfer letters, a different layout; the rest are standard forms. The extractor is confident (at or above the cut-off under test) on about 60 % of records. The policy needs 100 confident labelled records per document type and field before a segment can be opened. How many forms must be labelled if they are drawn at random from the stream? Propose a cheaper way to fill the rare segment, and say what it does to the overall accuracy figure.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Each form carries all three fields, so a segment of the transfer letters has one record per transfer letter. At 60 % confident, 100 confident labels need about 100 / 0.6 = 167 transfer letters. At 4 % of the stream, a random draw needs 167 / 0.04 ≈ 4,170 forms to contain them, and the other 4,000 or so would be standard forms that are labelled beyond what they need. The cheaper way is to **label by quota**: pick transfer letters on purpose until there are about 170, and draw the standard forms at random for the rest. The price is that the labelled set no longer mirrors the stream, so any overall figure must be recomputed with each type weighted by its real share of the volume (4 % and 96 %), or reported only per segment. The gate decision is per segment and is not affected by the quota.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Two days of a queue {#ex-int-2}
+
+Capacity is 4 reviews a day. The policy: read in order of estimated error risk, except that any record that has waited two days is read first. Day 1 left two records waiting: L1 (risk 0.05) and L2 (risk 0.04), both arrived on day 1. On day 2 five records arrive: N1 0.30, N2 0.22, N3 0.12, N4 0.08, N5 0.03. On day 3 four more arrive: M1 0.28, M2 0.20, M3 0.10, M4 0.02. Say which records are read on day 2 and day 3.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Day 2: nobody has waited two days yet (L1 and L2 have waited one), so the order is by risk across all seven records: N1 (0.30), N2 (0.22), N3 (0.12), N4 (0.08) are read. Waiting after day 2: L1, L2 and N5. Day 3: L1 and L2 arrived on day 1 and have now waited two days, so they come first and take two of the four slots. The other two go to the highest risk among the rest: M1 (0.28) and M2 (0.20). Waiting after day 3: N5 (0.03), M3 and M4, with N5 now the oldest. The rule trades some risk-ordering for a bound on waiting time. Without the bound, a very-low-risk record could wait indefinitely behind a stream of riskier ones; with it, the 0.05 and 0.04 records are read on day 3 while M3 (0.10) waits.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Transfer: a sampling plan for lab results {#ex-int-3}
+
+A laboratory system accepts without review about 600 extracted results a week from three report types: blood panels (70 %), urine tests (25 %) and imaging text (5 %). A person can label 60 sampled results a week. The team wants to be able to say that each type has an error rate below 5 %. Design the plan: the strata, the allocation, the alert rule and what happens after an alert. Say how long each type needs before it can support the claim if no errors are found.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Strata: the three report types (a finer cut by analyte is possible but would spread 60 records too thin). Allocation: a floor of 15 per type (45), and the remaining 15 shared by size, about 10 to blood panels, 4 to urine and 1 to imaging, so roughly 25, 19 and 16 a week. Alert rule: for any stratum, if the lower end of the 95 % interval for its error rate exceeds 5 %, return that type to full review. After an alert: inspect the sampled errors for a shared attribute (the lab that produced the sheet, the scanner, the template), label further results of that kind, fix or recalibrate, and reopen only when fresh labels support it. To claim an error rate below 5 % with no errors found a stratum needs about 73 records (Example 4 Part E): blood panels reach that in 3 weeks, urine in 4, imaging in 5; if a stratum does find an error, it needs more (sizes use the two-sided 95 % Wilson interval of this unit; another interval gives somewhat different numbers). Until then the claim cannot be made, and the sample's job is to watch for alerts.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Find the defects {#ex-adv-1}
+
+Five decisions from the design of a loan-application extractor: (A) the cut-offs were chosen on 300 labelled records, and the accuracy reported to the board was measured on those same 300; (B) a segment with 25 confident labelled records, all correct, is opened to automatic acceptance; (C) the routing rules send to review everything the segment rules flag, and the team has not compared that count with the reviewers' daily capacity; (D) the error rate of the automatic stream is estimated from the corrections that reviewers make in the review queue; (E) every week, 80 accepted records are drawn with a floor of 8 per segment, labelled by a person, and a segment returns to full review when the lower end of its error interval exceeds the tolerance. Which are defects, which is sound, and what is each defect called in this unit?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A is measuring on the data the cut-offs were fitted to (Example 2, "choose on one set, measure on another"): the figure is optimistic; hold labels back or use fresh records. B is a segment opened on a handful of labels (page 1, "a segment opened on a handful of labels"): 25 correct records leave a very wide interval; the verdict is need labels. C is a queue sized by the rules and not by the team (Example 3 Part B): the backlog grows daily and the riskiest records wait; compare the load with capacity and choose among order, capacity, labels and rules. D is estimating error on reviewed records (Example 4 Part B): they are the doubtful ones, so the rate says nothing about the automatic stream; sample that stream. E is sound: a stratified sample of the accepted records, a floor, and an interval-based alert. Four defects (A, B, C, D) and one sound entry (E). Note that E still has limits, because 80 records over several segments is a small sample (Example 4 Part E).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Spend a labelling budget {#ex-adv-2}
+
+Policy: a segment opens when the lower end of its 95 % interval is at least 95 % and it has at least 100 confident labelled records. The gate now shows five segments of a grant-application extractor. S-A: 60 confident labels, all correct; each extra confident label costs 2 labelled records. S-B: 140 labels, 137 correct (lower end 93.9 %); cost 3. S-C: 140 labels, 130 correct; cost 3. S-D: 400 labels, 392 correct (lower end 96.1 %). S-E: 20 labels, all correct; cost 10. The budget is 300 labelled records. Where do you spend it, and what assumption does your answer rest on?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+S-D is open already. S-C has an observed accuracy of 92.9 %, below the target: more labels will narrow the interval around a figure that is too low, so spend effort on the extractor for that segment, not on labels. S-A needs 40 more confident labels to reach 100 (all correct would give a lower end of 96.3 %), which costs 80 labelled records. S-B needs about 65 more at its present rate (205 labels, 201 correct, would give a lower end of 95.1 %), which costs 195. S-E would need 80 more at a cost of 800: out of budget. S-A plus S-B costs 275 of the 300; the remaining 25 records are best kept to check the new cut-offs on records that were not used to choose them. The assumption is that new labels will show the same accuracy as the old ones; if they show more errors the segment stays closed, which is a useful result rather than a wasted one.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.5" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a review plan for an extraction of your own {#integrative}
+
+For an extraction task of your choosing, offline:
+
+1. List the document types and fields, and decide the segments the decision will use.
+2. Define the extractor's per-field output (value, confidence, evidence, a flag for disagreeing sources) and the checks your code runs on it.
+3. Describe the labelled set: how it is drawn, how many records per segment, and how it is kept representative.
+4. Define the gate and the cut-off search, with the target, the minimum labels and the interval, and say what happens to a segment with too few labels.
+5. Define the routing reasons, the order of the queue, the reviewers' capacity and what happens to records that wait.
+6. Define the weekly stratified sample, its strata, floor and size, the alert rule and the response to an alert, and say what changes would force a recalibration.
+
+**Competence self-assessment.** Tick each criterion only when your own work meets it:
+
+::: {data-cch="competence" data-unit="ts-5.5"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 5.5 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation.
+
+::: {data-cch="practice-set" data-ts="ts-5.5"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.5"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.5" data-unit="ts-5.5"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 5.5 when you can, without notes:
+
+- explain why an overall accuracy figure can hide a weak document type or field, and break a figure into the segments that matter;
+- decide per segment whether review can be reduced, with enough labels and an interval, and tell "keep review" from "need labels";
+- request a confidence per field, check it against labelled records, and choose cut-offs per segment on one set and verify them on another;
+- route records to people for low confidence, contradictory sources, missing evidence or a segment that has not yet earned a cut-off, and order a queue to fit limited capacity;
+- design a stratified sample of the automatic stream with a floor, size it for the claim you want to make, and read its intervals honestly;
+- use the sample to notice a new failure pattern, respond, and say what the sample cannot see.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.5, pp. 22–23 | Official exam guide | Knowledge K1–K4, skills S1–S4 | 2026-12-06 |
+| [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | Official documentation | *Complementary:* schema-constrained output, unsupported numerical constraints, refusal and `max_tokens` caveats, a user-defined `confidence` field in an example (X-28) | 2026-12-06 |
+| [Citations](https://platform.claude.com/docs/en/build-with-claude/citations) | Official documentation | *Complementary:* cited passages, incompatibility with structured outputs (X-28) | 2026-12-06 |
+| [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) | Official documentation | *Complementary:* allow "I don't know", quote grounding, comparing runs, validating critical information (X-28) | 2026-12-06 |
+| [Create strong empirical evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests) | Official documentation | *Complementary:* representative test cases, edge cases, held-out data (X-28) | 2026-12-06 |
+| [Messages API reference](https://platform.claude.com/docs/en/api/messages) | Official documentation | *Complementary:* the request parameters listed contain no log-probability or confidence parameter (X-28) | 2026-12-06 |
+| [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd), [TS 4.6](../../04-prompt-engineering/ts-4-6-multi-pass-review/index.qmd) and [TS 5.2](../ts-5-2-escalation/index.qmd) | This hub | Schemas, review passes and handoffs to people | 2026-12-06 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). Product facts are *docs-backed* (X-28) and shown as **complementary**. The tenancy paperwork, the warranty claims, the gate, the cut-off search, the queue ordering, the sampling plan and the alert rule are a teaching model with invented policies.
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="practice"}
+:::

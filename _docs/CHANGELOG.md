@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 — TS 5.5
+
+- TS 5.5 (human review and calibrated confidence), EN/ES, with 12 original questions (q-0320 to q-0331), a calibration-and-sampling teaching model and six runnable examples. Accepted by independent agent review (not human validation). Source D-34, discrepancies X-28 and X-29 added; X-29 records that the guide's out-of-scope list overlaps in-scope task statements.
+
 ## 2026-12-06 — TS 5.4
 
 - TS 5.4 (context in large codebase exploration), EN/ES, with 12 original questions (q-0308 to q-0319), a window/subagent/notes/manifest teaching model and six runnable examples. Accepted by independent agent review (not human validation). Discrepancy X-27 and source D-33 added.

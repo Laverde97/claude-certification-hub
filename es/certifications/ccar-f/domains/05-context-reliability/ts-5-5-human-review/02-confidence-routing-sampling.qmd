@@ -1,0 +1,183 @@
+---
+title: "2 · Confianza, enrutamiento y muestreo"
+subtitle: "TS 5.5 · Confianza por campo contrastada con registros etiquetados, a quién lee una persona y en qué orden, y la muestra que vigila el flujo automático"
+description: "Cómo pedir una confianza por campo, por qué el número no es una probabilidad hasta compararlo con registros etiquetados, cómo elegir umbrales por segmento, cómo enrutar registros de baja confianza, contradictorios o sin evidencia a un equipo limitado de revisores, cómo sacar y dimensionar una muestra estratificada del flujo automático y cómo esa muestra nota un patrón de fallo nuevo, con cada error mostrado y corregido en código."
+body-classes: cch-unit
+---
+
+## Confianza, por campo {#confidence}
+
+El extractor de la simulación devuelve, para cada campo de cada documento, un valor y una confianza entre 0 y 1. Un *schema* para un campo podría verse así (ilustrativo, no ejecutado contra ninguna API):
+
+```json
+{
+  "monthly_rent": {
+    "value": "640.00",
+    "confidence": 0.93,
+    "evidence": "Rent: 640.00 per calendar month",
+    "sources_agree": true
+  }
+}
+```
+
+¿Por qué **por campo** y no una puntuación para todo el documento? Porque lo escaso es el tiempo de los revisores. Un documento con once campos, diez de ellos claros, debe enviar a una persona al que no lo es. Una única puntuación por documento envía el documento entero o no envía nada.
+
+¿Por qué **evidencia** junto al valor? Permite que el código compruebe que el valor está anclado en el texto (véase Enrutamiento más abajo). ¿Por qué **fuentes coinciden**? Algunos documentos dicen lo mismo dos veces, en un encabezado y en un pie, y lo que dicen no coincide. El extractor puede marcarlo, y una marca no cuesta nada de leer.
+
+### ¿El número es una probabilidad? {#reliability}
+
+Un 0,93 informado parece «acierta 93 de cada 100 veces». Que lo sea o no es una cuestión empírica, y solo se responde comparando el valor informado con resultados etiquetados. El Ejemplo 2 lo hace con una **tabla de fiabilidad**: agrupa los registros etiquetados por banda de confianza y coloca la confianza media declarada junto a la proporción que de hecho fue correcta.
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex2_calibration.md >}}
+
+La Parte A, a primera vista, tranquiliza: las bandas superiores aciertan el 98 % de las veces. Mira la banda de 0,80 a 0,90: la media declarada es 0,85 y la exactitud observada es 0,97, así que ahí el extractor declara **menos** confianza de la que le corresponde. Eso ya muestra que el número no es literalmente una probabilidad. La Parte B corta la misma tabla para un segmento, `handwritten_receipt / paid_on`: en la banda de 0,90 a 1,00 la media declarada es 0,94 y la exactitud observada es **0,57**. El extractor está seguro y se equivoca, en un segmento donde el promedio no delata ningún problema.
+
+Lo que esto enseña, en tres líneas:
+
+- el número puede ser informativo como **ordenación** (los registros de baja confianza fallan mucho más a menudo: 0,14 observado en la banda más baja) sin ser una probabilidad;
+- hasta dónde se puede confiar en él cambia por segmento, así que la comprobación se repite por segmento, no una sola vez;
+- la correspondencia entre «declarado» y «observado» se **aprende de datos etiquetados**, que es lo que significa *calibración* en esta unidad.
+
+## Umbrales a partir de datos etiquetados {#cutoffs}
+
+Un **umbral** (*cut-off*) es la confianza a partir de la cual un registro de un segmento puede omitir la revisión. Para elegir uno, toma los registros etiquetados del segmento (con las fuentes de acuerdo), prueba umbrales de menor a mayor y quédate con el más bajo para el cual los registros aceptados alcancen la meta en el extremo inferior del intervalo, con suficientes etiquetas. Un segmento que nunca la alcanza no recibe umbral («never accept») y sus registros van siempre a una persona.
+
+La Parte C del Ejemplo 2 compara dos maneras de fijar umbrales, comprobadas con 6 000 registros nuevos que los umbrales nunca habían visto:
+
+| Enfoque | Aceptados sin persona | Erróneos entre ellos |
+|---|---|---|
+| Un umbral para todo (0,66, elegido con todo el conjunto etiquetado) | 5 809 (96,8 %) | 129 (2,2 %) |
+| Un umbral por segmento | 4 287 (71,5 %) | 46 (1,1 %) |
+
+El umbral único se ve bien en conjunto: 2,2 % de errores está por debajo de una tolerancia del 3 %. Pero solo `paid_on` tuvo 119 registros aceptados con él, y 52 eran erróneos. Un umbral único es un agregado con otra forma. Los umbrales por segmento aceptan 25 puntos porcentuales menos de registros y fallan la mitad de veces; el volumen perdido va a una persona, que es el precio de mantener fuera los segmentos débiles.
+
+La Parte D pregunta cuántos datos etiquetados necesita la calibración y cuál es la regla de decisión. Con 200 etiquetas y una regla que usa la exactitud observada, se abren siete segmentos y 72 registros aceptados son erróneos (1,4 %). Con 3 000 etiquetas y la misma regla, se abren nueve segmentos y 95 son erróneos (1,7 %). Con 3 000 etiquetas y la regla del **intervalo**, se abren cinco y 46 son erróneos (1,1 %). Las últimas líneas enumeran los cuatro segmentos que la regla de exactitud observada abre y la del intervalo no: con datos nuevos `amount_paid` y `payer` salen bien por suerte con pocos registros (1,2 % y 1,6 % de errores), mientras que `amount_due` está en 2,3 % y `due_date` en 3,0 %. Más etiquetas y un intervalo no hacen perfecta una calibración; hacen menos probable una mala.
+
+Dos hábitos mantienen honesta una calibración.
+
+- **Elige con un conjunto y mide con otro.** Los umbrales elegidos con el conjunto etiquetado se verán bien en ese conjunto. La comprobación son los datos nuevos, aquí los 6 000 registros de las semanas 1 y 2.
+- **Una calibración pertenece a aquello con lo que se midió.** Describe un extractor, un *prompt*, una mezcla de documentos. Cuando cualquiera de ellos cambia (una edición del *prompt*, una mejora de modelo, la plantilla de un proveedor nuevo), los umbrales quedan obsoletos hasta que registros etiquetados nuevos digan otra cosa. La muestra que se describe más abajo es la manera de enterarte de que algo cambió sin que nadie te lo diga.
+
+## A quién lee una persona {#routing}
+
+Con los umbrales en su lugar, cada registro recibe una ruta, y se guarda el motivo. La Parte A del Ejemplo 3 los cuenta para la semana 1 (1 500 registros):
+
+| Ruta | Registros | Por qué |
+|---|---|---|
+| Automática | 1 074 (71,6 %) | confianza suficiente en un segmento que tiene umbral, fuentes de acuerdo |
+| Baja confianza | 9 (0,6 %) | por debajo del umbral de su segmento |
+| Sin umbral | 396 (26,4 %) | el segmento no tiene umbral: se lee todo lo que contiene |
+| Conflicto | 21 (1,4 %) | dos lugares del documento discrepan |
+
+La guía (p. 23) nombra dos disparadores para enviar un registro a una persona: que el modelo esté inseguro o que los documentos fuente sean poco claros o entren en conflicto. La simulación agrega dos que el mismo diseño admite: un segmento que no se ha ganado un umbral y evidencia que no se encuentra. La Parte D del Ejemplo 3 muestra la última: el extractor cita el pasaje que respalda cada valor y un código simple comprueba que la cita aparece en el texto fuente. Un valor cuya cita no está en el texto, o está vacía, va a una persona, por muy seguro que suene el extractor. Se ignoran las diferencias de espacios; no las de redacción.
+
+### Las contradicciones se enrutan sea cual sea la confianza {#ap-conflict}
+
+La Parte C del Ejemplo 3 es un antipatrón ejecutado. **El fallo:** enrutar solo por confianza. La semana 1 tiene 21 registros cuyas fuentes discrepan, y 11 de ellos son erróneos. Enrutar solo por confianza deja pasar 15 registros erróneos; enviar todo conflicto a una persona deja pasar 6. **El diagnóstico** es que la confianza del extractor dice cuán seguro está del valor que eligió, no si el documento se contradice; una elección confiada entre dos fuentes que discrepan sigue siendo una conjetura. **La corrección** es una ruta que no consulta la confianza en absoluto.
+
+### Tiempo limitado de los revisores {#capacity}
+
+La semana trae 426 registros para leer, 85 al día, y el equipo inventado puede leer 60. La Parte B del Ejemplo 3 ejecuta la semana de dos maneras. Ambas revisan 300 registros. El **orden de llegada** revisa lo más antiguo; el **orden por riesgo** revisa primero los registros cuyo segmento y banda de confianza tienen la tasa de error observada más alta en el conjunto etiquetado (la simulación suaviza un poco las tasas para que una celda vacía no parezca perfecta). El resultado:
+
+| | Errores detectados por los revisores | Errores aún en espera al final de la semana |
+|---|---|---|
+| Orden de llegada | 33 | 14 |
+| Orden por riesgo | 44 | 3 |
+
+Con el orden por riesgo se detectan 11 errores más con las mismas 300 revisiones. No crea capacidad: en ambas ejecuciones quedan 126 registros en espera tras el día 5, y la acumulación crece cada día. **El antipatrón** (una cola dimensionada por las reglas de enrutamiento y no por el equipo) se ve en la columna «waiting». Las salidas son decisiones reales: más revisores, más etiquetas para que los segmentos sin umbral puedan ganarse uno, una regla más estricta o más laxa para enviar registros a una persona, o aceptar una tasa de revisión menor para los registros de menor riesgo y medirlos con una muestra. La regla de orden responde a «quién primero»; no puede responder a «cuántos».
+
+## Lo que nadie lee {#sampling}
+
+Una vez que los registros se aceptan automáticamente, nadie los ve. Si el conjunto etiquetado era representativo y nada cambia, eso está bien. Las dos condiciones pueden fallar, y la única manera de saberlo es mirar algunos de esos registros.
+
+### Dónde no mirar {#ap-reviewed}
+
+La Parte B del Ejemplo 4 es el primer fallo. **El fallo:** estimar la tasa de error del sistema con los registros que las personas ya leen. Entre los registros revisados, el 44,6 % es erróneo; entre los aceptados automáticamente, el 1,4 %. **El diagnóstico:** los registros revisados son los que las reglas de enrutamiento hallaron dudosos, así que son una población distinta; sus errores te dicen que el enrutamiento funciona, no cómo se comporta el flujo no leído. **La corrección** es una muestra sacada del propio flujo automático y etiquetada por una persona.
+
+### Estratificada, con un mínimo {#strata}
+
+Una **muestra aleatoria estratificada** divide el flujo en estratos (aquí, segmentos), saca al azar dentro de cada uno y da a cada estrato un número mínimo de registros (un *mínimo por estrato*). La Parte C del Ejemplo 4 saca 60 registros de los 1 426 aceptados en la semana 1, por dos métodos.
+
+| Segmento | Aceptados | Muestra uniforme | Muestra estratificada |
+|---|---|---|---|
+| `handwritten_receipt / amount_paid` | 23 | 1 | 5 |
+| `handwritten_receipt / payer` | 34 | 2 | 5 |
+| `lease / deposit` | 232 | 11 | 8 |
+| `utility_bill / due_date` | 156 | 4 | 6 |
+
+(La tabla completa tiene nueve filas.) Una muestra uniforme sigue el volumen, así que los segmentos pequeños reciben uno o dos registros, o ninguno. La Parte D repite el sorteo 200 veces: el segmento más pequeño recibe menos de tres registros en 186 sorteos con muestreo uniforme y en ninguno con muestreo estratificado. Los segmentos más pequeños son los que con más probabilidad se abrieron con evidencia escasa, así que ahí es donde más cuesta la falta de muestra. El equipo impaciente de la simulación (umbrales a partir de la exactitud observada, 10 etiquetas) es lo que produce estos segmentos automáticos pequeños; con la compuerta estricta de la página 1 no existirían.
+
+### Una muestra es pequeña, y lo dice {#sample-size}
+
+Las estimaciones de la Parte C llevan sus intervalos, y son anchos: 0 erróneos de 8 es compatible con una tasa de error de hasta cerca del 32 %. La estimación ponderada por población es 3,83 % frente a un 1,40 % real, porque un registro erróneo en un estrato de seis u ocho pesa mucho. La Parte E lo convierte en una regla práctica (los tamaños usan el intervalo de Wilson bilateral del 95 % de esta unidad; otro intervalo da números algo distintos): sin ningún registro erróneo, para afirmar con un 95 % de confianza una tasa de error por debajo del 10 % hacen falta 35 registros, por debajo del 5 % hacen falta 73, por debajo del 3 % hacen falta 125. **Una muestra de 60 sin errores no respalda una afirmación del 3 %.** Dimensiona la muestra a partir de la afirmación que piensas hacer, por estrato si la afirmación es por estrato, y junta varias semanas si una semana es demasiado poco.
+
+## Vigilar a lo largo del tiempo {#monitoring}
+
+El Ejemplo 5 ejecuta cuatro semanas del flujo. Los umbrales se calibraron antes de la semana 1. Desde la semana 3, la mitad de los contratos usa una plantilla nueva, y en ella `deposit` se lee bien solo el 55 % de las veces mientras el extractor sigue seguro. El mismo flujo se ejecuta dos veces.
+
+{{< include /_generated/outputs/ccar_f/ts_5_5/ex5_pipeline.md >}}
+
+**Sin muestra**, la columna «wrong in auto» sube de 13 en la semana 2 a 63 y 57 en las semanas 3 y 4. Nada en el flujo mira esos registros, así que los números se ven aquí solo porque los datos son inventados.
+
+**Con una muestra estratificada semanal** de 90 registros (mínimo 10 por segmento), la regla de alerta es: si el extremo inferior del intervalo del 95 % de la tasa de error de un estrato supera el 3 %, el segmento vuelve a revisión completa hasta que se vuelva a etiquetar y recalibrar. En la semana 3 la muestra encuentra 3 erróneos de 19 en `deposit`, con extremo inferior 5,5 %, y los errores por plantilla son todos `v2`: **la muestra ha localizado la causa, no solo el síntoma**, porque cada error muestreado lleva su plantilla. La semana 4 tiene 9 erróneos en el flujo automático en lugar de 57.
+
+Tres puntos honestos sobre lo que muestra la ejecución.
+
+- **La detección se retrasa.** Los 63 registros erróneos de la semana 3 se aceptaron antes de la alerta; la muestra informa al final de la semana. Una detección más rápida exige una muestra mayor o más frecuente, lo que cuesta tiempo de revisores.
+- **Las alertas pueden ser falsas.** El último bloque del Ejemplo 5 ejecuta la misma regla en 40 semanas sanas, sin plantilla nueva: se dispara 3 veces, en 3 de las 40 semanas, y cada vez enviaría a revisión completa un segmento que en realidad está bien. La regla intercambia deriva no detectada por revisión adicional. Una alerta es un motivo para mirar los registros y etiquetar más, no un veredicto. El costo de una alerta real se ve en la semana 4, cuando 633 registros van a una persona frente a 421 en la ejecución sin muestra.
+- **Una muestra solo ve los estratos con los que se construyó.** Aquí los estratos son segmentos y el error se encuentra porque la plantilla aparece en los errores. Si el problema vive en una dimensión que nadie registró, la muestra mostraría una tasa de error mayor en los segmentos afectados y no diría por qué.
+
+La guía nombra dos tareas para la muestra: medir la tasa de error de las extracciones confiadas y **detectar patrones nuevos** (guía p. 23). Lo segundo es lo que hace la columna de plantilla: la muestra es una manera de encontrar errores que no sabías que debías buscar, algo que un conjunto fijo de reglas no puede hacer.
+
+## Otras maneras de equivocarse {#anti}
+
+| Error | ¿Ejecutado? | Qué pasa | Remedio |
+|---|---|---|---|
+| Tratar una confianza declarada como una probabilidad | Ejemplo 2 A, B | el mismo 0,94 significa 0,57 en un segmento y 0,97 en otro | comparar con las etiquetas por segmento |
+| Un umbral para todos los segmentos | Ejemplo 2 C | 2,2 % de errores en total, 52 de 119 erróneos en el segmento débil | un umbral por segmento |
+| Umbrales con pocas etiquetas y exactitud observada | Ejemplo 2 D | segmentos abiertos por suerte | un intervalo, más etiquetas, una comprobación con datos aparte |
+| Enrutar solo por confianza | Ejemplo 3 C | pasan 15 erróneos frente a 6 | enrutar las contradicciones sea cual sea la confianza |
+| Una cola por orden de llegada con capacidad fija | Ejemplo 3 B | 33 errores detectados frente a 44 | ordenar por riesgo estimado |
+| Medir el error con registros revisados | Ejemplo 4 B | 44,6 % frente a 1,4 % | muestrear el flujo automático |
+| Una muestra uniforme sobre segmentos desiguales | Ejemplo 4 C, D | los segmentos pequeños reciben de 0 a 2 registros | estratificar con un mínimo |
+| Ninguna muestra tras automatizar | Ejemplo 5 | 63 y 57 erróneos por semana, sin verse | una muestra estratificada semanal |
+| Reutilizar umbrales tras cambiar el *prompt* o el modelo del extractor | *descrito, no ejecutado* | la confianza declarada puede significar otra cosa | recalibrar con etiquetas nuevas; la muestra es la alarma |
+| Un extractor que devuelve la misma confianza para todos los campos | *descrito, no ejecutado* | ningún umbral separa lo bueno de lo malo | enrutar por otras señales (conflicto, evidencia, segmento) y seguir muestreando |
+
+Los dos últimos están **descritos, no ejecutados**: un *prompt* cambiado o una puntuación saturada no se pueden producir con honestidad con un generador cuyo comportamiento se fija a mano.
+
+## Qué dice la documentación {#docs}
+
+::: {.callout-note}
+## Comportamiento documentado, rotulado como complementario (X-28)
+
+Estas afirmaciones provienen de la documentación actual de la API de Claude (consultada el 2026-12-06). La simulación **no se ejecutó contra ninguna API**.
+
+- Las **salidas estructuradas** restringen la respuesta a un *schema* JSON; la página promete una salida válida y analizable, con los tipos declarados y los campos obligatorios ([salidas estructuradas](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)). Eso trata de la forma, no de la verdad: la página no afirma que los valores sean correctos. Su propio ejemplo de clasificación incluye un campo `"confidence": {"type": "number"}`, que es un campo que define quien llama; la página no dice nada sobre si el número está calibrado.
+- La misma página enumera las **restricciones numéricas** (`minimum`, `maximum`, `multipleOf`) y las de longitud de cadena entre las características de *schema* no admitidas, así que un rango de 0 a 1 para un campo de confianza debe comprobarlo tu propio código; los *schemas* sin procesar que las usan se rechazan con un error 400, y los ayudantes de los SDK pueden quitarlas y validar la respuesta en el cliente. Dice también que la salida puede no ajustarse al *schema* cuando Claude se niega (`stop_reason: "refusal"`) o llega a `max_tokens`.
+- Las **citaciones** (*citations*) devuelven los pasajes exactos que respaldan cada afirmación, y la página declara que **las citaciones y las salidas estructuradas son incompatibles**: activar ambas devuelve un error 400 ([citaciones](https://platform.claude.com/docs/en/build-with-claude/citations)). Un diseño que necesita un *schema* JSON pide por tanto una cita textual de evidencia como campo y comprueba esa cita textual por su cuenta, como hace el Ejemplo 3, Parte D. La página de citaciones documenta además una vía sin *schema*: pedir una línea por campo y analizar las líneas en tu código; advierte que los *prompts* que exigen solo JSON pueden devolver pocas citas o ninguna.
+- Para reducir las alucinaciones la documentación aconseja dar a Claude permiso explícito para decir que no sabe, fundamentar las respuestas en citas textuales y comparar varias ejecuciones («las inconsistencias entre salidas podrían indicar alucinaciones», traducción propia), y agrega: «valida siempre la información crítica, sobre todo en decisiones de alto riesgo» (traducción propia) ([reducir alucinaciones](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations)).
+- Sobre la evaluación la documentación aconseja casos de prueba que reflejen la distribución real de la tarea, con casos límite, y un conjunto de prueba reservado ([desarrollar pruebas](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests)). Los parámetros de solicitud que enumera la referencia de la API de Messages no incluyen ningún parámetro de probabilidad de tokens ni de confianza ([API de Messages](https://platform.claude.com/docs/en/api/messages)).
+:::
+
+La documentación te da salida estructurada, citaciones y consejos de evaluación. No da ningún procedimiento de calibración, ninguna cola de revisión ni ningún método de muestreo: la compuerta, los umbrales, el orden y la muestra son diseño tuyo, y una confianza autoinformada es un campo que debes validar, nunca una probabilidad medida.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. Los revisores leen solo los registros de confianza inferior a 0,80, y el equipo informa que su tasa de error es del 30 %, así que «el extractor tiene una exactitud del 70 %». ¿Qué falla en esa frase?
+Los registros revisados son los de baja confianza, seleccionados porque son dudosos. Su tasa de error describe ese grupo seleccionado, no todo el flujo. La exactitud del sistema necesita registros etiquetados también de la parte que nadie revisa, que es lo que da una muestra estratificada de los registros aceptados.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. ¿Por qué la tabla de fiabilidad usa bandas de confianza en lugar de una sola comparación entre la confianza media declarada y la exactitud global?
+Porque un promedio puede coincidir aunque las bandas no: una banda donde el extractor declara menos confianza de la debida y otra donde declara más se cancelan en la media. La decisión del umbral vive en las bandas, así que la tabla debe mostrarlas, y por segmento, porque la misma banda puede significar cosas distintas en segmentos distintos.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. Un gerente pregunta: «¿Para qué muestrear? Sube todos los umbrales a 0,99 y el flujo automático quedará limpio». ¿Qué respondes?
+Un umbral más alto envía más registros a personas y reduce el flujo automático, pero no te dice la tasa de error de lo que queda: existen valores erróneos con alta confianza (el Ejemplo 2, Parte B, muestra una exactitud de 0,57 en una banda declarada en 0,94). Una muestra del flujo restante es la manera de medir su tasa de error y notar cambios, con cualquier umbral. El umbral fija cuánto se automatiza; la muestra dice qué tal va.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.5" data-section="confidence"}
+:::
