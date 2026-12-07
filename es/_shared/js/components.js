@@ -1,5 +1,6 @@
 // Small DOM components. All text comes from the translator `t`; all data from shared JSON.
 
+import { present } from "./dom.js";
 import { CERT_STATUSES, completion } from "./store.js";
 import { formatPercent, formatMonth } from "./i18n.js";
 
@@ -12,7 +13,7 @@ function h(tag, attrs = {}, ...children) {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  el.append(...children.filter((c) => c !== null && c !== undefined));
+  el.append(...children.filter(present));
   return el;
 }
 

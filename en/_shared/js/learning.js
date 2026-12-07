@@ -6,6 +6,7 @@ import { grade, shuffle, seedFrom } from "./exam/grader.js";
 import { review, isDue, todayISO } from "./srs.js";
 import { unitStatus, syncUnitCompletion, sectionKey, objectiveKey, exerciseKey, competenceKey } from "./unit.js";
 import { formatDate } from "./i18n.js";
+import { present, setChildren } from "./dom.js";
 
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -17,7 +18,7 @@ function h(tag, attrs = {}, ...children) {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  el.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  el.append(...children.filter(present));
   return el;
 }
 
@@ -105,7 +106,7 @@ export async function mountUnitProgress(el, { lang, t, store, loadJSON, langRoot
         h("span", { class: "cch-meta", text: `${sec.minutes} min` }),
         h("span", { class: "visually-hidden", text: done ? t("unit.section.done") : t("unit.section.pending") }));
     });
-    el.replaceChildren(
+    setChildren(el,
       h("div", { class: "cch-dimensions" },
         progressBar(st.studied.fraction, t("unit.dim.studied"), lang),
         progressBar(st.exercisesDim.fraction, t("unit.dim.exercises"), lang),
@@ -220,7 +221,7 @@ export async function mountPracticeSet(el, { lang, t, store, loadJSON }) {
         });
         const retry = h("button", { type: "button", class: "btn btn-outline-secondary", text: t("practice.retry") });
         retry.addEventListener("click", () => { render(); });
-        box.replaceChildren(
+        setChildren(box,
           h("p", { class: g.correct ? "cch-result-ok" : "cch-result-bad", text: g.correct ? t("practice.correct") : t("practice.incorrect") }),
           h("p", { html: inline(q[`explanation_${lang}`]) }),
           showOther ? h("p", { class: "cch-other-lang", lang: other, html: inline(q[`explanation_${other}`]) }) : null,
@@ -238,7 +239,7 @@ export async function mountPracticeSet(el, { lang, t, store, loadJSON }) {
         text: showOther ? t("practice.hideOther") : t("practice.showOther") });
       langToggle.addEventListener("click", () => { showOther = !showOther; render(); });
 
-      card.replaceChildren(
+      setChildren(card,
         h("header", { class: "cch-question-head" },
           h("span", { class: "cch-code", text: `${idx + 1}` }),
           h("span", { class: "cch-pill", text: t(`difficulty.${q.difficulty}`) }),
