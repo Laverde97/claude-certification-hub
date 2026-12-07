@@ -31,7 +31,7 @@ Units and questions are **reviewed by AI agents, not by people**. An author agen
 
 ### Teaching method
 
-Each task statement has a unit with objectives, concepts, examples, graded exercises with explained solutions, self-checks and practice questions. Content is labelled as guide-backed, documentation-backed, original or out of scope. Where the exam guide and current product documentation differ, the difference is recorded in [`_docs/DISCREPANCIES.md`](_docs/DISCREPANCIES.md). One scope ambiguity (X-29: part of the guide's out-of-scope list overlaps task statements it also teaches) is open and unconfirmed by the exam provider; the site carries a visible caveat and the exam coverage of the affected units is not claimed.
+Each task statement has a unit with objectives, concepts, examples, graded exercises with explained solutions, self-checks and practice questions. Content is labelled as guide-backed, documentation-backed, original or out of scope. Where the exam guide and current product documentation differ, the difference is recorded in [`_docs/DISCREPANCIES.md`](_docs/DISCREPANCIES.md).
 
 Code examples run offline against **deterministic mocks**. Their costs, latencies, rates and model behaviour are teaching assumptions, not measurements of any API.
 
@@ -77,23 +77,23 @@ Latest recorded run: see the first entry of [`_docs/TEST_REPORT.md`](_docs/TEST_
 
 ### Roadmap
 
-1. Independent review of TS 5.6 (all 30 task statements are now built).
-2. Labs, spaced review, the exam simulator and the dashboard.
-3. Full audit, human academic review and, only after that, any publication of the website.
+1. The exam simulator, the labs, the study planner and the dashboard.
+2. Human academic review (no question is human-approved yet).
+3. A full audit and, only after that, a final release.
 
 Details: [`_docs/ROADMAP.md`](_docs/ROADMAP.md).
 
 ### Known limitations
 
-- The labs and the simulator are not built. Exam coverage of several units, TS 5.6 among them, is subject to the open scope caveat X-29.
-- It is not yet shown that every four-scenario combination can fill a 60-item exam; eligible questions for scenarios 1 to 6 are 52, 46, 56, 71, 35 and 46; scenario 5 has the fewest.
+- The labs, the simulator and the study planner are not built.
+- The simulator is not built; 14 of the 15 four-scenario combinations can fill the design domain quotas for a 60-item exam, and scenarios 1, 3, 5 and 6 together are 3 domain-3 questions short; eligible questions for scenarios 1 to 6 are 52, 46, 56, 71, 35 and 46; scenario 5 has the fewest.
 - End-to-end tests still time out intermittently under load; the cause is not known.
 - The originality screen compares word sequences. It cannot detect translation or close adaptation and is not a legal assessment.
 - Product behaviour changes; documentation references carry their consultation date.
 
 ### Deployment, sources and rights
 
-The website is **not deployed**. The public repository shares source code and content only.
+The website is published as an **unofficial public preview** at <https://laverde97.github.io/claude-certification-hub/>, with all 30 units. It asks search engines not to index it. It is not a final release: no content has been validated by a person.
 
 The official exam guide defines the scope and is **not** included or redistributed; it is cited by section and page. Domain and scenario names are used only to identify the exam scope; task statements are identified by number and page, with this project's own descriptions. Claude, Claude Code and Anthropic are trademarks of Anthropic.
 
@@ -138,12 +138,14 @@ Se usan Quarto, módulos de JavaScript, datos JSON, *scripts* de Python, pytest,
 ### Hoja de ruta y limitaciones
 
 - Pendiente: los laboratorios, el simulador, el panel, una auditoría completa y la revisión académica humana.
-- Todavía no se ha demostrado que cualquier combinación de cuatro escenarios complete un examen de 60 ítems; las preguntas aptas de los escenarios 1 a 6 son 52, 46, 56, 71, 35 y 46; el escenario 5 es el que menos tiene.
+- El simulador no está construido; 14 de las 15 combinaciones de cuatro escenarios pueden completar las cuotas de diseño por dominio de un examen de 60 ítems, y los escenarios 1, 3, 5 y 6 juntos se quedan cortos en 3 preguntas del dominio 3; las preguntas aptas de los escenarios 1 a 6 son 52, 46, 56, 71, 35 y 46; el escenario 5 es el que menos tiene.
 - Las pruebas de extremo a extremo todavía tienen tiempos de espera intermitentes con carga; no se conoce la causa.
 - El control de originalidad compara secuencias de palabras: no detecta traducciones ni adaptaciones cercanas y no es una evaluación legal.
 
 ### Publicación, fuentes y derechos
 
-El sitio web **no está desplegado**. La guía oficial del examen define el alcance y **no** se incluye ni se redistribuye; se cita por sección y página. Los nombres de dominios y escenarios se usan solo para identificar el alcance; los *task statements* se identifican por número y página, con descripciones propias. Claude, Claude Code y Anthropic son marcas de Anthropic.
+El sitio web está publicado como **vista previa pública no oficial** en <https://laverde97.github.io/claude-certification-hub/>, con las 30 unidades. Pide a los buscadores que no lo indexen. No es una versión final: ninguna persona ha validado el contenido.
+
+La guía oficial del examen define el alcance y **no** se incluye ni se redistribuye; se cita por sección y página. Los nombres de dominios y escenarios se usan solo para identificar el alcance; los *task statements* se identifican por número y página, con descripciones propias. Claude, Claude Code y Anthropic son marcas de Anthropic.
 
 **No se ha concedido ninguna licencia.** El autor todavía no ha elegido una, por lo que no se otorga permiso para reutilizar ni redistribuir el contenido o el código más allá de lo que permiten los términos de GitHub para verlo y bifurcarlo.

@@ -239,3 +239,7 @@ q-0320 to q-0331 quality-assured by independent agents; no human validation. All
 ## TS 5.6 (2026-12-06)
 
 q-0332 to q-0343 quality-assured by independent agents; no human validation. All twelve are scenario 3 and each tag was judged genuine from its stem. q-0341 is complementary (docs-backed) and not simulator-eligible. Questions were rewritten in three rounds after the pedagogical reviews. The topic is affected by discrepancy X-29, so these questions must not enter a scored simulator until it is resolved. Details: `_docs/reviews/ts-5.6.md`.
+
+## 2026-12-07: X-29 closed and bank statistics
+
+X-29 was resolved (the topics are in scope); the earlier notes that questions of affected units must stay out of a scored simulator are superseded. No flag had been changed: 306 of 339 questions are simulator-eligible, 33 are complementary and stay out. Human-approved: 0. Domain counts 75/51/69/72/72 (eligible 69/47/55/69/66). Multiple response: 22, all eligible. Single-response key is the longest option in 14.8 % (EN) and 13.6 % (ES) against about 27 % and 26 % expected by chance given ties; stored positions 77/94/80/66, with options shuffled at display time. No question was edited.

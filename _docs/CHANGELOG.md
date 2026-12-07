@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-07 — Stabilisation after external audit (local, not published)
+
+- Fixed the literal "null" shown in practice cards, answer feedback and unit progress.
+- X-29 closed: visual rendering shows the 13 topics are in scope; scope caveats removed in EN and ES; enforcement script archived.
+- README no longer says the site is not deployed; stale status text for TS 5.6 and nine coverage notes corrected.
+
+## 2026-12-06 — TS 5.6 published as an unofficial preview
+
+- TS 5.6 is live as a preview, with the open scope caveat (X-29) disclosed on the certification page and in the unit; wording that implied confirmed exam coverage was removed. Read-only simulator feasibility assessment and Lab 01 brief added to the development records.
+
 ## 2026-12-06 — TS 5.6 and curriculum closure
 
 - TS 5.6 (sources and uncertainty in synthesis), EN/ES, with 12 original questions (q-0332 to q-0343), six runnable simulated examples and a documented-behaviour section (Citations and Search results). Accepted by independent agent review (not human validation); all 30 units are now built. Source D-35, discrepancy X-30 added; X-29 stays an open Gate 3 blocker.

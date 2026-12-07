@@ -2,6 +2,14 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-07 — stabilisation after the external audit (snapshot on ext4, source (development commit))
+
+Passed: build exit 0, 0 warnings; `pytest` 899 passed; `test:js` 28; `test:e2e` 383; `validate_questions` 339 questions, 0 errors, 0 warnings; `terminology` exit 0; `paraphrase_check --all` 0 findings over 30 units and 874 files (a screen, not proof). Defect regression: `tests/e2e/null-text.spec.js`, 8 tests, all failed on the released build (candidate 1a4eeee) and passed with the fixed JavaScript. Not executed: any model API call.
+
+## Run 2026-12-06 — TS 5.6 published preview 1a4eeee and live check
+
+Passed: standalone candidate on ext4 (build 0 warnings; pytest 895; test:js 26; test:e2e 375); `_site` audit (492 files; fonts 0, noindex on every page, forbidden types 0, personal data 0, trackers 0, scope-caveat anchor on both certification pages, old exam heading absent from the TS 5.6 pages). Live, anonymous: 491 files equal to the manifest (0 mismatches), 72,820 internal references (0 broken), browser flows in EN and ES (navigation, search, practice grading q-0332, flashcards with reload, progress across languages), hosts contacted only laverde97.github.io. One console line, "Failed to fetch", is the known aborted request on fast navigation. Simulator feasibility script: 4 unit tests passed on the dev tree. Not executed: any model API call; the simulator, labs and planner (not built).
+
 ## Run 2026-12-06 — TS 5.6 accepted, 30/30 units (snapshot on ext4)
 
 Passed: full build exit 0 with 0 warnings; `pytest` 897 passed; `test:js` 26; `test:e2e` 375; `validate_questions` 339 questions, 0 errors, 0 warnings; `terminology`; `paraphrase_check --all` 0 findings over 30 units and 866 files after one flagged passage in `_docs/DISCREPANCIES.md` was reworded (a screen, not proof of originality); all 12 generated TS 5.6 example outputs (6 examples, EN and ES) equal fresh runs. `tests/unit/test_ts11_unit.py` timed out on the slow Windows drive during development and passed on ext4 inside the full suite. Not executed: any model API or Agent SDK call (all examples are simulations).

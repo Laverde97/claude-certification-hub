@@ -39,10 +39,51 @@
 - [x] No changes to other repositories
 - [x] No unauthorised publication
 
-## Mandatory Gate 3 blocker: X-29 (scope of the affected units)
+## X-29 (closed 2026-12-07)
 
-The guide's out-of-scope section, as extracted, contains entries that match 13 task-statement titles (see `_docs/DISCREPANCIES.md`, X-29, and run `python3 scripts/x29_report.py`). Until the author resolves it with the exam provider or by inspecting the rendered PDF pages:
-- Gate 3 stays closed.
-- Exam coverage of the affected units is described as unconfirmed on the site.
-- Questions of the affected units must not enter a scored simulator; with them excluded, the eligible pool is 152 of 295 (scenario 2 would have 11). This also deepens the simulator feasibility risk.
-- Labs, simulator and planner work should wait for the resolution or be limited to unaffected content.
+Resolved as a text-extraction reading-order artefact (AI-assisted visual verification, see `_docs/X29_TRIAGE.md`). It no longer blocks Gate 3 or the simulator.
+
+## External audit of 2026-12-07: reconciliation and priorities
+
+The audit (Claude App, on the published version) was treated as hypotheses and checked here.
+
+| # | Finding | Verdict | Evidence / action |
+|---|---|---|---|
+| 1 | "null" shown below stems and explanations | **Confirmed**, wider than reported | Also in the unit-progress panel. Fixed (`shared/js/dom.js`), 8 browser tests fail before and pass after |
+| 2 | X-29 is a PDF reading-order artefact | **Confirmed** | Rendered pages 39-42; closed |
+| 3 | README says the site is not deployed | **Confirmed** | Fixed EN/ES, with other stale status lines |
+| 4 | Domain counts 75/51/69/72/72; D1 and D2 under, D5 over | **Confirmed** (shares 22/15/20/21/21 % against 27/18/20/20/15) | Bank composition only; generated exams follow quotas |
+| 5 | 22 multiple-response questions | **Confirmed** | All exam-core |
+| 6 | Correct-option length imbalanced | **Partially correct** | Single-response keys are the longest option less often than chance (EN 14.8 % vs 26.9 %, ES 13.6 % vs 26.1 %): a weak "avoid the longest" cue, not "pick the longest" |
+| 7 | Stored answer positions imbalanced | **Partially correct, no learner effect** | 77/94/80/66; practice shuffles options (tested). The simulator must shuffle too |
+| 8 | questions.json about 1.2 MB per practice page | **Confirmed** | 1,163,642 bytes decoded, about 339 KB transferred |
+| 9 | L/B/P/C badges not localised | **Confirmed** | `es/index.qmd` shows L/B/P/C beside Aprender, Construir, Practicar, Certificarse |
+| 10 | Repeated status panels; navigation to unbuilt features | **Confirmed as description; author decision** | The progress include appears on 9 ES pages; labs, simulator, planner are in the navigation, labelled not built |
+| 11 | Spanish page titles and metadata | **Partially correct** | Site and sidebar titles are the English product names ("Certification Hub"); page titles checked on the certification page only |
+| 12 | Missing hreflang alternates | **Confirmed** for content pages | The root redirect page has them; content pages do not. With `noindex` the effect is small |
+| 13 | Initial language selection | **Confirmed as behaviour; author decision** | Saved preference, otherwise English; browser language is ignored |
+| 14 | Exam strategy page | **Confirmed absent; author decision** | Resources has only an index |
+| 15 | Spanish word count | **Unverified** | The audit figure was not given to this project. Measured here: 243,929 words of prose in 170 `es/` source pages (front matter, code blocks and generated files excluded; a regex count), plus about 80,000 in the question bank |
+| 16 | No human-approved questions | **Confirmed** | 0 of 339 |
+
+### Priorities after this block
+1. Publish the stabilised candidate (needs authorisation): it removes a visible defect and two false statements.
+2. Write 3 to 6 genuine D3 questions for scenario 5 (needs authorisation), then implement the simulator (`SIMULATOR_FEASIBILITY.md`).
+3. Human review workflow, so approvals can start early.
+4. Express domain summaries and the initial diagnostic.
+5. Lab 01, then Labs 04, 03, 02.
+6. Presentation and performance: localised badges, per-unit question files, hreflang, navigation and status panels.
+7. Full audit, licensing decision, Gate 3.
+
+### Question-bank improvements (evidence-based; none applied)
+Add D1 and D2 questions only where new learning objectives or angles justify them (priority below D3/scenario 5). When a question is next edited for another reason, let some keys be the longest option. Do not rewrite sound questions for statistics.
+
+### Human review workflow (requirements; not implemented)
+Versioned review schema; prioritised sample export (simulator-eligible first, then multiple-response, then lowest-confidence agent notes) in both languages; import of the author's decisions with reviewer, date, content hash and verdict; a substantive edit invalidates the human status (hash mismatch); agent and human statuses stay separate fields; public counts of human-reviewed items; nothing is ever approved on the author's behalf.
+
+### Pedagogical features (requirements; not implemented)
+Five short domain summaries (EN/ES, original, linked to units); a short initial diagnostic with equal items per domain, labelled as a diagnostic and not as a weighted mock; domain-level progress; simulator attempt history; flashcard due indicators; study planner using exam date and diagnostic result. No scaled-score estimate anywhere.
+
+### Lab readiness after X-29
+No lab is blocked by scope now. Order by reuse and dependencies: 01 (brief ready), 04, 03, 02 (Claude Code configuration needs a file-based simulation and the most new infrastructure). All use deterministic mocks and original scenarios.
+
