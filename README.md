@@ -31,7 +31,7 @@ Units and questions are **reviewed by AI agents, not by people**. An author agen
 
 ### Teaching method
 
-Each task statement has a unit with objectives, concepts, examples, graded exercises with explained solutions, self-checks and practice questions. Content is labelled as guide-backed, documentation-backed, original or out of scope. Where the exam guide and current product documentation differ, the difference is recorded in [`_docs/DISCREPANCIES.md`](_docs/DISCREPANCIES.md).
+Each task statement has a unit with objectives, concepts, examples, graded exercises with explained solutions, self-checks and practice questions. Content is labelled as guide-backed, documentation-backed, original or out of scope. Where the exam guide and current product documentation differ, the difference is recorded in [`_docs/DISCREPANCIES.md`](_docs/DISCREPANCIES.md). One scope ambiguity (X-29: part of the guide's out-of-scope list overlaps task statements it also teaches) is open and unconfirmed by the exam provider; the site carries a visible caveat and the exam coverage of the affected units is not claimed.
 
 Code examples run offline against **deterministic mocks**. Their costs, latencies, rates and model behaviour are teaching assumptions, not measurements of any API.
 

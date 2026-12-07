@@ -38,3 +38,11 @@
 - [x] Workflows prepared (not executed; publication disabled)
 - [x] No changes to other repositories
 - [x] No unauthorised publication
+
+## Mandatory Gate 3 blocker: X-29 (scope of the affected units)
+
+The guide's out-of-scope section, as extracted, contains entries that match 13 task-statement titles (see `_docs/DISCREPANCIES.md`, X-29, and run `python3 scripts/x29_report.py`). Until the author resolves it with the exam provider or by inspecting the rendered PDF pages:
+- Gate 3 stays closed.
+- Exam coverage of the affected units is described as unconfirmed on the site.
+- Questions of the affected units must not enter a scored simulator; with them excluded, the eligible pool is 152 of 295 (scenario 2 would have 11). This also deepens the simulator feasibility risk.
+- Labs, simulator and planner work should wait for the resolution or be limited to unaffected content.
