@@ -1,8 +1,12 @@
 # Changelog
 
-## 2026-12-06 — TS 5.5
+## 2026-12-06 — TS 5.6 and curriculum closure
 
-- TS 5.5 (human review and calibrated confidence), EN/ES, with 12 original questions (q-0320 to q-0331), a calibration-and-sampling teaching model and six runnable examples. Accepted by independent agent review (not human validation). Source D-34, discrepancies X-28 and X-29 added; X-29 records that the guide's out-of-scope list overlaps in-scope task statements.
+- TS 5.6 (sources and uncertainty in synthesis), EN/ES, with 12 original questions (q-0332 to q-0343), six runnable simulated examples and a documented-behaviour section (Citations and Search results). Accepted by independent agent review (not human validation); all 30 units are now built. Source D-35, discrepancy X-30 added; X-29 stays an open Gate 3 blocker.
+
+## 2026-12-06 — TS 5.5 (published as a preview) and X-29 caveat
+
+- TS 5.5 (human review and calibrated confidence), EN/ES, with 12 original questions (q-0320 to q-0331), a calibration-and-sampling teaching model and six runnable examples. Accepted by independent agent review (not human validation). Source D-34, discrepancies X-28 and X-29 added; X-29 records that the guide's out-of-scope list overlaps in-scope task statements; the site now carries a visible scope caveat (EN/ES) and TS 5.5 is live.
 
 ## 2026-12-06 — TS 5.4
 

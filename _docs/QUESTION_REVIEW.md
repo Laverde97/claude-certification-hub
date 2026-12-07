@@ -235,3 +235,7 @@ q-0308 to q-0319 quality-assured by independent agents; no human validation. q-0
 ## TS 5.5 (2026-12-06)
 
 q-0320 to q-0331 quality-assured by independent agents; no human validation. All twelve are scenario 6 and each tag was judged genuine from its stem (not a quota fill). q-0330 is complementary (docs-backed) and not simulator-eligible. Five first-version questions were rewritten after the first pedagogical review. Details: `_docs/reviews/ts-5.5.md`. Simulator scenario-coverage risk: eligible per scenario 52, 46, 45, 71, 35, 46 (295 of 327); sc-5 (35) is now the lowest; no filler questions were generated, and the gap is for scenario-5 units to fill only if their content genuinely belongs there.
+
+## TS 5.6 (2026-12-06)
+
+q-0332 to q-0343 quality-assured by independent agents; no human validation. All twelve are scenario 3 and each tag was judged genuine from its stem. q-0341 is complementary (docs-backed) and not simulator-eligible. Questions were rewritten in three rounds after the pedagogical reviews. The topic is affected by discrepancy X-29, so these questions must not enter a scored simulator until it is resolved. Details: `_docs/reviews/ts-5.6.md`.

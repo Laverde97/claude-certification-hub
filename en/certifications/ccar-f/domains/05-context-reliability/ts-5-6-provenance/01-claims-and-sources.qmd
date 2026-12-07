@@ -1,0 +1,113 @@
+---
+title: "1 · Claims and sources"
+subtitle: "TS 5.6 · What a summarising step loses, what a claim record keeps, and how records from several subagents are merged without counting a document twice"
+description: "How attribution disappears when findings are compressed into prose, the structured claim-source record a subagent returns (claim, URL, document, excerpt, period, date), the checks code must make because a schema cannot, how records from several subagents are merged, and what the Claude API's citations feature does and does not provide, each shown failing and corrected in code."
+body-classes: cch-unit
+---
+
+## What a summary loses {#loss}
+
+The mock for this unit is a small research system. A coordinator asks four subagents (survey, trade, news, infrastructure) one question: how widely are e-bikes used for commuting in the fictional city of Riverton, and how safe are their batteries? Each subagent returns **claims**: a topic, a value, the document it read and the passage that supports it. Everything is invented, including the documents.
+
+Example 1 starts with seven of those claims and does what a summarising step does to them.
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex1_attribution.md >}}
+
+### Anti-pattern: summarise, then summarise the summaries {#ap-summary}
+
+Part B turns each claim into a sentence and then condenses the sentences into one line per topic. **The failure:** the first layer already holds no source (0 of 7 sentences name one), and the second layer is shorter and just as anonymous (0 of 3). "Share of commuters who ride an e-bike: 12.0 % to 17.5 %" looks like a finding. A reviewer who asks where the range comes from has nothing to point at: 0 claims. **The diagnosis** is that attribution is not a property of a sentence; it is a *relation* between a claim and a document. A step that keeps the sentence and not the relation has destroyed it, and every later step inherits the loss, so a second pass cannot repair it. **The correction** is Part C: each statement keeps the claims behind it, and when statements are merged their claims are merged too. Now all 3 of the 3 final statements carry their mappings, and the reviewer's question about the commuter range has three claims and their excerpts behind it.
+
+Two things are worth noticing.
+
+- **The loss is silent.** Nothing fails; the report reads well. The gap appears only when somebody asks for a source, often much later, and by then the subagents' working context is gone.
+- **Searching afterwards does not repair it.** A last step that looks for a document that fits each finished sentence would find a document that *supports* the sentence, which is not the same as the document the claim *came from*. It can attach a plausible, wrong source and make the gap harder to see. The mock does not run this, because its documents are a fixed list; the point is a matter of reasoning. Provenance has to be recorded when the claim is made, by the step that read the document.
+
+::: {.callout-note}
+## Part C still hides something
+The corrected summary keeps its sources, and still prints "12.0 % to 17.5 %" for a range that mixes two years and two definitions. Keeping the mapping is necessary, not sufficient: the next page deals with disagreement and with time.
+:::
+
+## The claim record {#record}
+
+What should a subagent hand back? A record per finding, with separate fields, so that the next step can read, compare and carry each one.
+
+| Field | What it holds | Why it is its own field |
+|---|---|---|
+| claim | topic, value and unit (or the statement, for news) | so values can be compared and merged |
+| `url` | where the document is | so a person can open it; also the identity of the document for merging |
+| `document` | the document's name | so a report can name it without a link |
+| `excerpt` | the passage that supports the value | so the claim can be checked without reading the whole document |
+| `period` | the time the figure describes | so figures about different years are not compared as if they were about one |
+| `published` or collection date | when the document appeared, or when the figure was read | so a later reader knows how old the evidence is |
+| `method` | how the number was produced, in a phrase | so a difference can be explained, or not |
+| `found_by` | which subagents returned it | so merging can count a document once |
+
+Part A of Example 2 runs a check on the fifteen claims the four subagents returned.
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex2_mappings.md >}}
+
+The check separates two kinds of problem. A claim with **no excerpt** (c13), or whose excerpt **does not contain the value** (c14, where the figure is 89 and the passage says 98), is *blocking*: it goes back to its subagent. A claim with **no period or date** (c08) is kept but flagged, and the report will place it under "cannot be placed in time". Missing dates make a figure hard to use; a missing or wrong excerpt makes it impossible to verify.
+
+::: {.callout-warning}
+## What the check proves, and what it does not
+`excerpt_supports` is a text test: the number appears in the passage. It catches a transposed or invented figure and a missing excerpt. It cannot tell whether the passage means what the claim says (a passage can contain "98" in an unrelated sentence), and it cannot tell whether the URL really is where the passage came from. In a real system, code should also check that every URL belongs to the set of documents the subagent was given, and a person or a second pass should sample the excerpts; the sampling methods are in [TS 5.5](../ts-5-5-human-review/index.qmd).
+:::
+
+### Why code checks this, not the schema {#why-code}
+
+You can ask for the record's shape with a JSON schema (see [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd)), and the schema will make the fields appear with the right types. It will not make the URL real, the excerpt genuine or the period correct: the model wrote them. The documentation's own wording about structured output is about shape, not truth (X-28). So the record's contents are checked by code, and the schema is a convenience for the layout.
+
+### What the Claude API provides (docs-backed, complementary) {#api-docs}
+
+::: {.callout-note}
+## The citations feature and search results, as documented (consulted 2026-12-06)
+- When you supply documents (plain text, PDF or custom content blocks) with citations enabled, the response's text blocks carry citation objects whose fields include the cited text, the index of the document in your request, its title and a location: character offsets for plain text, page numbers for a PDF, content-block indices for custom content. The `cited_text` field is "provided for convenience and does not count toward output tokens".
+- A `title` and a `context` field on a document are passed to the model but are not themselves citable; the page suggests `context` for metadata such as stringified JSON, which is one place a publication date could travel.
+- A `search_result` content block (`source`, `title`, `content`, and a `citations` setting) can be returned from your own tool or placed in a user message, and Claude's citations to it carry a `search_result_location` with the source, title, cited text and block indices. Citations are off by default, and all search results in a request must use the same setting.
+- **Citations cannot be combined with structured outputs**: enabling citations on a document or search result and also setting an output format returns a 400 error.
+- The documentation's route to structured data with citations: ask for one line per field in the form "field: value", cite each line, and parse the lines into data in your code.
+
+What this gives you is a **pointer from a claim to a passage in a document you supplied**, produced by the API and not written by the model. What it does not give you: merging across subagents, a coordinator's decision, annotation of disagreement, a period or a date. Those stay your design (X-30).
+:::
+
+::: {.callout-tip}
+## Guide wording and current documentation
+The guide asks for subagent output that carries claim-source mappings (URLs, document names, excerpts) which downstream agents preserve. That is the design this page teaches, and it is the exam's answer. The documentation adds a constraint the guide does not mention: if you want the API's own citations, you cannot also constrain the same response with a JSON schema, so there are three routes: build the record in your code from the citation fields; ask for one cited "field: value" line per field and parse the lines in code; or use the schema and check the excerpts yourself. Question 341 tests this; it is labelled complementary.
+:::
+
+## Merging records {#merge}
+
+Four subagents return their records and the coordinator merges them. Parts B and C of Example 2 show the merge that is wanted and the one that is not.
+
+**What the merge does.** Records about the same document, topic, period and value become one claim. The fuller excerpt is kept, and `found_by` lists every subagent that returned it. In the mock, fifteen claims go in and fourteen come out: c09 (the Fire Service's figure) was returned by the infrastructure subagent and again by the news subagent, and is now one claim with two finders. No source disappears.
+
+**Why one claim and not two.** Two subagents reading one document are not two sources. Counting them as corroboration would make a single report look like independent confirmation. Where the same figure is reported by two *different* documents (the Fire Service's statement and a newspaper's own count, in the mock), the claims stay separate, because they are different documents.
+
+### Anti-pattern: one entry per topic, last write wins {#ap-merge}
+
+Part C keeps one claim per topic, the last one written. **The failure:** fourteen claims go in and eight come out; six claims and their sources are gone, and the output names seven documents where the merged records name ten. For the commuter share, the survivor is the trade body's 17.5 %, and the survey's two figures are not in the output at all. Nothing in the output says that anything was dropped. **The diagnosis:** the merge treated "same topic" as "same claim". Topic is where two claims *meet*; it is not a reason to discard either. **The correction** is Part B's key (document, topic, period, value): only claims that agree on all four are one claim.
+
+::: {.callout-warning}
+## A limit the mock cannot show
+The merge key treats two different documents as two sources, but a newspaper that repeats an agency's figure is not independent of the agency. The mock does not run this case; Advanced 2 in the practice page works through it. A record can carry a "derived from" field to make it visible. That field is a design extension, not something the guide or the documentation prescribes.
+:::
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. A coordinator's prompt says "keep the sources in your summary". The summary names sources in a final sentence, and the next condensing step cuts it. What would you change?
+Change the format, not the wording. A request to "keep the sources" asks the model to do something that nothing enforces and nothing can check. Put the claims and their source fields in records that the condensing step receives and returns, shortening only the free text, and check in code that every statement that leaves the step still has at least one record attached. The sources then survive because they are data the step passes through, not prose it has to remember.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Two subagents return the same figure and the same excerpt from the same URL. A teammate wants to mark it as "confirmed by two sources". What do you say?
+It is one source, found twice. The merge should produce one claim with both subagents under `found_by`. "Confirmed by two sources" is a statement about independent documents, and agreement between two readings of one document says nothing about whether the document is right. If another document, written independently, gives the same figure, then the claim is corroborated.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. The excerpt check passes for a claim, so the team treats it as verified. What has and has not been shown?
+Shown: the value's digits appear in the passage the subagent quoted. Not shown: that the passage is from the URL given, that the passage is about the claimed topic and period, or that the document is accurate. The check removes one class of error (a figure that is not in the quoted text); it leaves the others to URL validation, review of a sample and the judgement of the reader.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.6" data-section="claims"}
+:::

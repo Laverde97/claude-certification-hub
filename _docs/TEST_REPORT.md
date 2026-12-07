@@ -2,6 +2,14 @@
 
 Statuses: **Passed** · **Failed** · **Not executed** · **Blocked**. Each run lists its command and counts. Three kinds of evidence are kept apart: **automated tests** (this file), **agent reviews** (`reviews/ts-1.1.md`, `QUESTION_REVIEW.md`) and **human validation**, of which there is none yet.
 
+## Run 2026-12-06 — TS 5.6 accepted, 30/30 units (snapshot on ext4)
+
+Passed: full build exit 0 with 0 warnings; `pytest` 897 passed; `test:js` 26; `test:e2e` 375; `validate_questions` 339 questions, 0 errors, 0 warnings; `terminology`; `paraphrase_check --all` 0 findings over 30 units and 866 files after one flagged passage in `_docs/DISCREPANCIES.md` was reworded (a screen, not proof of originality); all 12 generated TS 5.6 example outputs (6 examples, EN and ES) equal fresh runs. `tests/unit/test_ts11_unit.py` timed out on the slow Windows drive during development and passed on ext4 inside the full suite. Not executed: any model API or Agent SDK call (all examples are simulations).
+
+## Run 2026-12-06 — TS 5.5 published candidate 7e4e5d5 and live check
+
+Passed: standalone candidate on ext4 (build 0 warnings; pytest 867; test:js 26; test:e2e 364); `_site` audit (480 files; fonts 0, noindex on every page, forbidden types 0, personal data 0, trackers 0, caveat anchor on both certification pages). Live, anonymous: 479 files equal to the manifest (0 mismatches), 69,020 internal references (0 broken), browser flows in EN and ES, hosts contacted only laverde97.github.io. One console line, "Failed to fetch", is the known aborted request on fast navigation. Not executed: any model API call.
+
 ## Run 2026-12-06 — TS 5.5 accepted (snapshot on ext4)
 
 Passed: full build exit 0 with 0 warnings; `pytest` 867 passed; `test:js` 26; `test:e2e` 364; `validate_questions` 327 questions, 0 errors, 0 warnings; `terminology`; `paraphrase_check --all` 0 findings over 29 units and 839 files (a screen, not proof); all 12 generated example outputs (6 examples, EN and ES) equal fresh runs. The unreviewed unit failed one structural test while its 12 scope warnings were open; they cleared only after independent agent confirmation of scope (not a weakened test). Not executed: any model API or Agent SDK call.

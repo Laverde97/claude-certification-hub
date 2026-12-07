@@ -1,0 +1,137 @@
+---
+title: "3 · Implementation in Python"
+subtitle: "TS 5.6 · Claim records, a merge, a classification by document and period, the coordinator's decision and a sectioned report, in six runnable examples, all offline"
+description: "Python teaching model for provenance in multi-source synthesis: invented subagent output with documents, URLs, excerpts and dates, a validation check, a merge that counts a document once, a classification into agreed, single, conflict, recheck and undated findings, a decision that needs a stated basis, and a report with sections and content-type rendering, with six runnable examples and real outputs."
+body-classes: cch-unit
+---
+
+## Setup {#setup}
+
+| Item | Value |
+|---|---|
+| Python | 3.10+; standard library only |
+| Modules | `world.py` (the claim record, the Riverton e-bike claims returned by four invented subagents, and a second set about electricity tariffs), `engine.py` (checks, merge, compression, classification, rules, decision, report) |
+| Data | Records written in the code. No file is read or written, and no shell, process, network, model or API is used |
+| Tests | `uv run pytest tests/unit/test_ts56_code.py tests/unit/test_units.py` (from the repository root) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_6.ex1_attribution
+```
+
+::: {.callout-note}
+## What this code is, and what the tests prove
+
+The code is a **teaching model**, not a research system. No model reads any document: a subagent is a list of records that I wrote, and "summarising" is a function. The numbers and URLs are invented, and the URLs use the reserved `.example` domain. The tests prove that the functions do what the pages say and that the figures quoted on the pages are what the examples print. They do not show how a real model attributes claims, how often one invents an excerpt, or how a real coordinator would decide. Three things the pages describe are **not run**: a post-hoc search that attaches a source to a finished sentence, a citation chain in which one document repeats another, and any call to the Claude API (including its citations feature).
+:::
+
+::: {.callout-note collapse="true"}
+## Source: world.py (the claim record and the invented claims)
+
+{{< include /_generated/code/ccar_f/ts_5_6/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Source: engine.py (checks, merge, classification, decision, report)
+
+{{< include /_generated/code/ccar_f/ts_5_6/engine.md >}}
+:::
+
+## Example 1 — A summary that drops its sources {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex1_attribution.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex1_attribution.md >}}
+
+**What to notice:**
+
+- `compress` produces one sentence per claim and attaches the claim only when `keep_mappings` is true. The sentence text is identical either way; what differs is the data behind it.
+- `recompress` is the second layer. In the corrected run it merges the claims of the sentences it joins, so three statements end with seven claims behind them.
+- `answer_challenge` is a reviewer's question as code: it can return only what is attached.
+
+## Example 2 — Checking and merging records {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex2_mappings.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex2_mappings.md >}}
+
+**What to notice:**
+
+- `problems` lists everything wrong with a claim; `blocking` keeps those that make it unusable and leaves out missing dates, which are flagged and not rejected.
+- `merge` keys on the document's URL, the topic, the period and the value, keeps the fuller excerpt and the union of `found_by`. `merge_last_wins` is the anti-pattern with the same inputs.
+- Part C counts documents as well as claims, to show how many documents disappear from the output (ten become seven).
+
+## Example 3 — Annotating a conflict, and deciding it {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex3_conflicts.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex3_conflicts.md >}}
+
+**What to notice:**
+
+- `classify` groups by topic and period and compares documents. The `recheck` branch fires when one URL gives two values; `undated` when the period is missing.
+- `RULES` holds four silent ways to pick; `resolve_arbitrary` runs one. `decide` refuses a decision with no basis, a claim from another finding, and a finding that is not a conflict.
+- `annotate` prints every value with its document, date and method. It does not choose.
+
+## Example 4 — Time, and what can be compared {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex4_dates.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex4_dates.md >}}
+
+**What to notice:**
+
+- `disagreeing_pairs` takes `date_aware`; the only difference between the date-blind and the date-aware run is whether pairs from different periods are skipped.
+- `like_for_like` compares the `method` string. It is a deliberately simple test; a real comparison would need a judgement about whether two definitions measure the same thing.
+- Part C sorts the same records two ways, to show that publication order is not observation order.
+
+## Example 5 — The whole pipeline, naive and structured {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex5_pipeline.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex5_pipeline.md >}}
+
+**What to notice:**
+
+- Part A is the sum of the earlier anti-patterns: last-write-wins merge, no mappings, and a number for every topic.
+- `render_report` groups findings by status, then renders by kind: a table for the financial rows, a sentence for the news item, list items for the technical finding, one line for the others, and every value for a conflict.
+- The topic with no usable record is reported as a gap by the example code, from the claims that `blocking` set aside. `findings_naming_sources` checks only that the renderer drops no document.
+
+## Example 6 — The same engine on electricity prices {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex6_transfer.md >}}
+
+**Expected output (real run):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex6_transfer.md >}}
+
+**What to notice:**
+
+- No engine code changes; only the claims and the label dictionary do. `render_report` takes the labels as a parameter for that reason.
+- The year-on-year change uses the regulator's two bulletins, which share a method. The comparison site's cheapest tariff is a different measurement and is kept out of the change.
+- The two documents that agree about peak demand are listed under "Well established", but the closing note shows that the second one says it is quoting the operator's own outlook: the agreement rests on one origin, not two. The engine cannot see this; the example prints the excerpt so that a reader does.
+
+## Check your understanding {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. `blocking` leaves out the missing-date problems. Why does the example not simply reject every claim that has any problem?
+A claim without a period or date still carries a value, a document and an excerpt, which a reader can use and check. Rejecting it would lose evidence, while flagging it puts it in a section that says it cannot be placed in time. A claim with no excerpt, or whose excerpt does not contain the value, cannot be checked at all, so it goes back. The two categories reflect what the downstream reader can still do with the record.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. `findings_naming_sources` reports 9 of 9. Does that show that the report is correct?
+No. It shows that the renderer drops no document name: every finding's documents appear somewhere in the printed report. It does not show that the claims are right, that the excerpts support them, or that the classification chose the correct status. It is a regression check on the rendering, and the pages treat it as nothing more.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.6" data-section="implementation"}
+:::

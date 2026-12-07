@@ -1,0 +1,137 @@
+---
+title: "3 · Implementación en Python"
+subtitle: "TS 5.6 · Registros de afirmación, una fusión, una clasificación por documento y periodo, la decisión del coordinador y un informe con secciones, en seis ejemplos ejecutables, todo sin conexión"
+description: "Modelo didáctico en Python de la procedencia en la síntesis de varias fuentes: salida inventada de subagentes con documentos, URL, extractos y fechas, una comprobación de validación, una fusión que cuenta un documento una sola vez, una clasificación en hallazgos de acuerdo, de una fuente, en conflicto, por revisar y sin fecha, una decisión que exige un fundamento declarado y un informe con secciones y presentación según el tipo de contenido, con seis ejemplos ejecutables y salidas reales."
+body-classes: cch-unit
+---
+
+## Preparación {#setup}
+
+| Elemento | Valor |
+|---|---|
+| Python | 3.10+; solo biblioteca estándar |
+| Módulos | `world.py` (el registro de afirmación, las afirmaciones de bicicletas eléctricas de Riverton que devuelven cuatro subagentes inventados y un segundo conjunto sobre tarifas de electricidad), `engine.py` (comprobaciones, fusión, compresión, clasificación, reglas, decisión, informe) |
+| Datos | Registros escritos en el código. No se lee ni se escribe ningún archivo, y no se usa ningún *shell*, proceso, red, modelo ni API |
+| Pruebas | `uv run pytest tests/unit/test_ts56_code.py tests/unit/test_units.py` (desde la raíz del repositorio) |
+
+```bash
+cd shared/code
+python3 -m ccar_f.ts_5_6.ex1_attribution
+```
+
+::: {.callout-note}
+## Qué es este código y qué demuestran las pruebas
+
+El código es un **modelo didáctico**, no un sistema de investigación. Ningún modelo lee ningún documento: un subagente es una lista de registros que escribí yo, y «resumir» es una función. Los números y las URL son inventados, y las URL usan el dominio reservado `.example`. Las pruebas demuestran que las funciones hacen lo que dicen las páginas y que las cifras citadas en las páginas son las que imprimen los ejemplos. No muestran cómo atribuye afirmaciones un modelo real, con qué frecuencia inventa un extracto ni cómo decidiría un coordinador real. Tres cosas que describen las páginas **no se ejecutan**: una búsqueda posterior que adjunta una fuente a una frase terminada, una cadena de citación en la que un documento repite a otro y cualquier llamada a la API de Claude (incluida su función de citaciones).
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: world.py (el registro de afirmación y las afirmaciones inventadas)
+
+{{< include /_generated/code/ccar_f/ts_5_6/world.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Código fuente: engine.py (comprobaciones, fusión, clasificación, decisión, informe)
+
+{{< include /_generated/code/ccar_f/ts_5_6/engine.md >}}
+:::
+
+## Ejemplo 1 — Un resumen que pierde sus fuentes {#ex1}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex1_attribution.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex1_attribution.md >}}
+
+**Qué observar:**
+
+- `compress` produce una frase por afirmación y adjunta la afirmación solo cuando `keep_mappings` es verdadero. El texto de la frase es idéntico en ambos casos; lo que cambia son los datos que hay detrás.
+- `recompress` es la segunda capa. En la ejecución corregida fusiona las afirmaciones de las frases que une, de modo que tres enunciados terminan con siete afirmaciones detrás.
+- `answer_challenge` es la pregunta de un revisor hecha código: solo puede devolver lo que está adjunto.
+
+## Ejemplo 2 — Comprobar y fusionar registros {#ex2}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex2_mappings.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex2_mappings.md >}}
+
+**Qué observar:**
+
+- `problems` lista todo lo que está mal en una afirmación; `blocking` conserva lo que la hace inutilizable y deja fuera las fechas ausentes, que se marcan y no se rechazan.
+- `merge` usa como clave la URL del documento, el tema, el periodo y el valor, conserva el extracto más completo y la unión de `found_by`. `merge_last_wins` es el antipatrón con las mismas entradas.
+- La parte C cuenta documentos además de afirmaciones, para mostrar cuántos documentos desaparecen de la salida (diez pasan a ser siete).
+
+## Ejemplo 3 — Anotar un conflicto y decidirlo {#ex3}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex3_conflicts.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex3_conflicts.md >}}
+
+**Qué observar:**
+
+- `classify` agrupa por tema y periodo y compara documentos. La rama `recheck` se activa cuando una URL da dos valores; `undated` cuando falta el periodo.
+- `RULES` contiene cuatro maneras silenciosas de elegir; `resolve_arbitrary` ejecuta una. `decide` rechaza una decisión sin fundamento, una afirmación de otro hallazgo y un hallazgo que no es un conflicto.
+- `annotate` imprime cada valor con su documento, fecha y método. No elige.
+
+## Ejemplo 4 — El tiempo y lo que puede compararse {#ex4}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex4_dates.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex4_dates.md >}}
+
+**Qué observar:**
+
+- `disagreeing_pairs` recibe `date_aware`; la única diferencia entre la ejecución ciega a las fechas y la que las tiene en cuenta es si se omiten los pares de periodos distintos.
+- `like_for_like` compara la cadena `method`. Es una prueba deliberadamente simple; una comparación real necesitaría juzgar si dos definiciones miden lo mismo.
+- La parte C ordena los mismos registros de dos maneras, para mostrar que el orden de publicación no es el orden de observación.
+
+## Ejemplo 5 — El *pipeline* completo, ingenuo y estructurado {#ex5}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex5_pipeline.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex5_pipeline.md >}}
+
+**Qué observar:**
+
+- La parte A es la suma de los antipatrones anteriores: fusión en la que gana la última escritura, sin vínculos y un número para cada tema.
+- `render_report` agrupa los hallazgos por estado y luego los presenta según su tipo: una tabla para las filas financieras, una frase para la noticia, elementos de lista para el hallazgo técnico, una línea para los demás y todos los valores para un conflicto.
+- El tema sin ningún registro utilizable lo informa como vacío el código del ejemplo, a partir de las afirmaciones que `blocking` apartó. `findings_naming_sources` comprueba solo que el generador del informe no omite ningún documento.
+
+## Ejemplo 6 — El mismo motor con precios de electricidad {#ex6}
+
+{{< include /_generated/code/ccar_f/ts_5_6/ex6_transfer.md >}}
+
+**Salida esperada (ejecución real):**
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex6_transfer.md >}}
+
+**Qué observar:**
+
+- El código del motor no cambia; solo cambian las afirmaciones y el diccionario de etiquetas. Por eso `render_report` recibe las etiquetas como parámetro.
+- El cambio interanual usa los dos boletines del regulador, que comparten método. La tarifa más barata del sitio de comparación es otra medición y se deja fuera del cambio.
+- Los dos documentos que coinciden sobre la demanda pico se listan en «Bien establecido», pero la nota final muestra que el segundo dice citar la perspectiva del propio operador: la coincidencia descansa en un solo origen, no en dos. El motor no puede verlo; el ejemplo imprime el extracto para que lo vea el lector.
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. `blocking` deja fuera los problemas de fechas ausentes. ¿Por qué el ejemplo no rechaza sin más toda afirmación que tenga algún problema?
+Una afirmación sin periodo ni fecha sigue llevando un valor, un documento y un extracto, que un lector puede usar y comprobar. Rechazarla perdería evidencia, mientras que marcarla la pone en una sección que dice que no puede situarse en el tiempo. Una afirmación sin extracto, o cuyo extracto no contiene el valor, no puede comprobarse en absoluto, así que vuelve. Las dos categorías reflejan lo que el lector posterior aún puede hacer con el registro.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. `findings_naming_sources` informa 9 de 9. ¿Demuestra eso que el informe es correcto?
+No. Demuestra que el generador del informe no omite ningún nombre de documento: los documentos de cada hallazgo aparecen en algún lugar del informe impreso. No demuestra que las afirmaciones sean correctas, que los extractos las respalden ni que la clasificación eligiera el estado correcto. Es una comprobación de regresión sobre la presentación, y las páginas no la tratan como nada más.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.6" data-section="implementation"}
+:::

@@ -1,0 +1,113 @@
+---
+title: "1 · Afirmaciones y fuentes"
+subtitle: "TS 5.6 · Lo que pierde un paso de resumen, lo que conserva un registro de afirmación y cómo se fusionan los registros de varios subagentes sin contar dos veces un documento"
+description: "Cómo desaparece la atribución cuando los hallazgos se comprimen en prosa, el registro estructurado afirmación-fuente que devuelve un subagente (afirmación, URL, documento, extracto, periodo, fecha), las comprobaciones que debe hacer el código porque un schema no puede, cómo se fusionan los registros de varios subagentes y qué ofrece y qué no la función de citaciones de la API de Claude, cada cosa mostrada fallando y corregida en código."
+body-classes: cch-unit
+---
+
+## Lo que pierde un resumen {#loss}
+
+El simulador de esta unidad es un pequeño sistema de investigación. Un coordinador hace a cuatro subagentes (encuestas, gremio, noticias, infraestructura) una sola pregunta: ¿qué tan extendido está el uso de bicicletas eléctricas para ir al trabajo en la ciudad ficticia de Riverton, y qué tan seguras son sus baterías? Cada subagente devuelve **afirmaciones** (*claims*): un tema, un valor, el documento que leyó y el pasaje que lo respalda. Todo es inventado, incluidos los documentos.
+
+El Ejemplo 1 parte de siete de esas afirmaciones y hace con ellas lo que hace un paso de resumen.
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex1_attribution.md >}}
+
+### Antipatrón: resumir y luego resumir los resúmenes {#ap-summary}
+
+La parte B convierte cada afirmación en una frase y luego condensa las frases en una línea por tema. **El fallo:** la primera capa ya no tiene ninguna fuente (0 de 7 frases nombran una), y la segunda capa es más corta y igual de anónima (0 de 3). «Share of commuters who ride an e-bike: 12.0 % to 17.5 %» parece un hallazgo. Un revisor que pregunta de dónde sale el intervalo no tiene nada a lo que señalar: 0 afirmaciones. **El diagnóstico** es que la atribución no es una propiedad de una frase; es una *relación* entre una afirmación y un documento. Un paso que conserva la frase y no la relación la ha destruido, y cada paso posterior hereda la pérdida, de modo que una segunda pasada no puede repararla. **La corrección** es la parte C: cada enunciado conserva las afirmaciones que hay detrás y, cuando se fusionan enunciados, se fusionan también sus afirmaciones. Ahora los 3 enunciados finales de 3 llevan sus vínculos, y la pregunta del revisor sobre el intervalo de usuarios tiene detrás tres afirmaciones y sus extractos.
+
+Conviene notar dos cosas.
+
+- **La pérdida es silenciosa.** Nada falla; el informe se lee bien. El vacío aparece solo cuando alguien pide una fuente, a menudo mucho después, y para entonces el contexto de trabajo de los subagentes ya no existe.
+- **Buscar después no lo repara.** Un último paso que busque un documento que encaje con cada frase terminada encontraría un documento que *respalda* la frase, lo cual no es lo mismo que el documento del que la afirmación *salió*. Puede unir una fuente verosímil pero equivocada y hacer más difícil ver el vacío. El simulador no ejecuta esto, porque sus documentos son una lista fija; el punto es una cuestión de razonamiento. La procedencia hay que registrarla cuando se hace la afirmación, por el paso que leyó el documento.
+
+::: {.callout-note}
+## La parte C todavía oculta algo
+El resumen corregido conserva sus fuentes y aun así imprime «12,0 % to 17,5 %» para un intervalo que mezcla dos años y dos definiciones. Conservar el vínculo es necesario, no suficiente: la página siguiente trata el desacuerdo y el tiempo.
+:::
+
+## El registro de afirmación {#record}
+
+¿Qué debe devolver un subagente? Un registro por hallazgo, con campos separados, para que el paso siguiente pueda leer, comparar y llevar cada uno.
+
+| Campo | Qué contiene | Por qué es un campo propio |
+|---|---|---|
+| afirmación | tema, valor y unidad (o el enunciado, en una noticia) | para poder comparar y fusionar valores |
+| `url` | dónde está el documento | para que una persona pueda abrirlo; además es la identidad del documento al fusionar |
+| `document` | el nombre del documento | para que un informe pueda nombrarlo sin un enlace |
+| `excerpt` | el pasaje que respalda el valor | para poder comprobar la afirmación sin leer todo el documento |
+| `period` | el tiempo que describe la cifra | para no comparar como si fueran de un mismo año cifras de años distintos |
+| `published` o fecha de recogida | cuándo apareció el documento, o cuándo se leyó la cifra | para que un lector posterior sepa qué antigüedad tiene la evidencia |
+| `method` | cómo se obtuvo el número, en una frase | para poder explicar una diferencia, o no |
+| `found_by` | qué subagentes lo devolvieron | para que la fusión cuente un documento una sola vez |
+
+La parte A del Ejemplo 2 ejecuta una comprobación sobre las quince afirmaciones que devolvieron los cuatro subagentes.
+
+{{< include /_generated/outputs/ccar_f/ts_5_6/ex2_mappings.md >}}
+
+La comprobación separa dos tipos de problema. Una afirmación **sin extracto** (c13), o cuyo extracto **no contiene el valor** (c14, donde la cifra es 89 y el pasaje dice 98), es *bloqueante*: vuelve a su subagente. Una afirmación **sin periodo ni fecha** (c08) se conserva pero se marca, y el informe la ubicará en «no puede situarse en el tiempo». Que falten fechas dificulta usar una cifra; que falte o sea incorrecto el extracto la hace imposible de verificar.
+
+::: {.callout-warning}
+## Qué demuestra la comprobación y qué no
+`excerpt_supports` es una prueba de texto: el número aparece en el pasaje. Detecta una cifra transpuesta o inventada y un extracto ausente. No puede saber si el pasaje significa lo que dice la afirmación (un pasaje puede contener «98» en una frase sin relación) ni si la URL es de verdad el lugar de donde salió el pasaje. En un sistema real, el código debería comprobar además que cada URL pertenece al conjunto de documentos que se dio al subagente, y una persona o una segunda pasada debería muestrear los extractos; los métodos de muestreo están en el [TS 5.5](../ts-5-5-human-review/index.qmd).
+:::
+
+### Por qué esto lo comprueba el código y no el *schema* {#why-code}
+
+Puedes pedir la forma del registro con un *schema* JSON (consulta el [TS 4.3](../../04-prompt-engineering/ts-4-3-structured-output/index.qmd)), y el *schema* hará que los campos aparezcan con los tipos correctos. No hará que la URL sea real, el extracto genuino ni el periodo correcto: los escribió el modelo. Lo que dice la propia documentación sobre la salida estructurada se refiere a la forma, no a la verdad (X-28). Por eso el contenido del registro lo comprueba el código, y el *schema* es una comodidad para la disposición.
+
+### Qué ofrece la API de Claude (respaldado por la documentación, complementario) {#api-docs}
+
+::: {.callout-note}
+## La función de citaciones y los resultados de búsqueda, según la documentación (consultada el 2026-12-06)
+- Cuando aportas documentos (texto plano, PDF o bloques de contenido personalizado) con las citaciones activadas, los bloques de texto de la respuesta llevan objetos de citación cuyos campos incluyen el texto citado, el índice del documento en tu solicitud, su título y una ubicación: desplazamientos de caracteres para texto plano, números de página para un PDF, índices de bloque de contenido para contenido personalizado. El campo `cited_text` se ofrece «por comodidad» y no cuenta para los *tokens* de salida.
+- Los campos `title` y `context` de un documento se pasan al modelo pero no son citables en sí mismos; la página sugiere `context` para metadatos, por ejemplo JSON convertido en texto, que es un lugar por donde podría viajar una fecha de publicación.
+- Un bloque de contenido `search_result` (`source`, `title`, `content` y un ajuste `citations`) puede devolverlo tu propia herramienta o ponerse en un mensaje del usuario, y las citaciones de Claude hacia él llevan una `search_result_location` con la fuente, el título, el texto citado y los índices de bloque. Las citaciones están desactivadas por defecto, y todos los resultados de búsqueda de una solicitud deben usar el mismo ajuste.
+- **Las citaciones no pueden combinarse con las salidas estructuradas** (*structured outputs*): activar citaciones en un documento o resultado de búsqueda y fijar además un formato de salida devuelve un error 400.
+- La vía que documenta para obtener datos estructurados con citaciones: pedir una línea por campo con la forma «campo: valor», citar cada línea y analizar las líneas en tu código para convertirlas en datos.
+
+Lo que esto te da es un **puntero desde una afirmación hasta un pasaje de un documento que aportaste**, producido por la API y no escrito por el modelo. Lo que no te da: fusión entre subagentes, una decisión del coordinador, anotación del desacuerdo, un periodo ni una fecha. Eso sigue siendo diseño tuyo (X-30).
+:::
+
+::: {.callout-tip}
+## Redacción de la guía y documentación actual
+La guía pide una salida de subagente que lleve vínculos afirmación-fuente (URL, nombres de documento, extractos) que los agentes posteriores conserven. Ese es el diseño que enseña esta página y es la respuesta del examen. La documentación agrega una restricción que la guía no menciona: si quieres las citaciones propias de la API, no puedes además restringir la misma respuesta con un *schema* JSON, así que hay tres vías: construir el registro en tu código a partir de los campos de la citación; pedir una línea citada «campo: valor» por campo y analizar las líneas en código; o usar el *schema* y comprobar tú los extractos. La pregunta 341 pone esto a prueba; está marcada como complementaria.
+:::
+
+## Fusionar registros {#merge}
+
+Cuatro subagentes devuelven sus registros y el coordinador los fusiona. Las partes B y C del Ejemplo 2 muestran la fusión que se quiere y la que no.
+
+**Qué hace la fusión.** Los registros sobre el mismo documento, tema, periodo y valor se convierten en una sola afirmación. Se conserva el extracto más completo, y `found_by` lista a cada subagente que la devolvió. En el simulador entran quince afirmaciones y salen catorce: c09 (la cifra del Cuerpo de Bomberos) la devolvió el subagente de infraestructura y de nuevo el de noticias, y ahora es una afirmación con dos subagentes que la encontraron. No desaparece ninguna fuente.
+
+**Por qué una afirmación y no dos.** Dos subagentes que leen un documento no son dos fuentes. Contarlos como corroboración haría que un solo informe pareciera una confirmación independiente. Cuando la misma cifra la informan dos documentos *distintos* (la declaración del Cuerpo de Bomberos y el recuento propio de un periódico, en el simulador), las afirmaciones quedan separadas, porque son documentos diferentes.
+
+### Antipatrón: una entrada por tema, gana la última escritura {#ap-merge}
+
+La parte C conserva una afirmación por tema, la última escrita. **El fallo:** entran catorce afirmaciones y salen ocho; seis afirmaciones y sus fuentes desaparecen, y la salida nombra siete documentos donde los registros fusionados nombran diez. En la proporción de usuarios que van al trabajo, la superviviente es el 17,5 % del gremio, y las dos cifras de la encuesta no aparecen en la salida. Nada en la salida indica que algo se descartó. **El diagnóstico:** la fusión trató «mismo tema» como «misma afirmación». El tema es donde dos afirmaciones *se encuentran*; no es una razón para descartar ninguna. **La corrección** es la clave de la parte B (documento, tema, periodo, valor): solo las afirmaciones que coinciden en los cuatro son una misma afirmación.
+
+::: {.callout-warning}
+## Un límite que el simulador no puede mostrar
+La clave de fusión trata dos documentos distintos como dos fuentes, pero un periódico que repite la cifra de una agencia no es independiente de la agencia. El simulador no ejecuta este caso; el Avanzado 2 de la página de práctica lo trabaja. Un registro puede llevar un campo «derivado de» para hacerlo visible. Ese campo es una extensión de diseño, no algo que prescriban la guía ni la documentación.
+:::
+
+## Comprueba tu comprensión {#check}
+
+::: {.callout-tip collapse="true"}
+## 1. El *prompt* de un coordinador dice «conserva las fuentes en tu resumen». El resumen nombra las fuentes en una frase final, y el siguiente paso de condensación la recorta. ¿Qué cambiarías?
+Cambiar el formato, no la redacción. Pedir «conserva las fuentes» le encarga al modelo algo que nada hace cumplir y que nada puede comprobar. Pon las afirmaciones y sus campos de fuente en registros que el paso de condensación reciba y devuelva, acortando solo el texto libre, y comprueba en código que cada enunciado que sale del paso conserva al menos un registro adjunto. Así las fuentes sobreviven porque son datos que el paso hace pasar, no prosa que tiene que recordar.
+:::
+
+::: {.callout-tip collapse="true"}
+## 2. Dos subagentes devuelven la misma cifra y el mismo extracto de la misma URL. Un compañero quiere marcarlo como «confirmado por dos fuentes». ¿Qué le dices?
+Es una fuente encontrada dos veces. La fusión debe producir una afirmación con ambos subagentes en `found_by`. «Confirmado por dos fuentes» es un enunciado sobre documentos independientes, y la coincidencia entre dos lecturas de un documento no dice nada sobre si el documento es correcto. Si otro documento, escrito de forma independiente, da la misma cifra, entonces la afirmación sí está corroborada.
+:::
+
+::: {.callout-tip collapse="true"}
+## 3. La comprobación del extracto pasa para una afirmación, y el equipo la da por verificada. ¿Qué se ha demostrado y qué no?
+Demostrado: los dígitos del valor aparecen en el pasaje que citó el subagente. No demostrado: que el pasaje sea de la URL indicada, que trate del tema y periodo afirmados o que el documento sea exacto. La comprobación elimina una clase de error (una cifra que no está en el texto citado); deja los demás a la validación de URL, la revisión de una muestra y el criterio del lector.
+:::
+
+::: {data-cch="section-status" data-unit="ts-5.6" data-section="claims"}
+:::

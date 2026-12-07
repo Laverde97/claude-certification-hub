@@ -1,0 +1,165 @@
+---
+title: "4 · Práctica y evaluación"
+subtitle: "TS 5.6 · Ejercicios, actividad integradora, preguntas de práctica, flashcards y glosario"
+description: "Ejercicios graduados con soluciones explicadas, una actividad integradora de diseño, doce preguntas de práctica originales, flashcards, glosario, lista de dominio y referencias del TS 5.6."
+body-classes: cch-unit
+---
+
+## Ejercicios {#exercises}
+
+Los documentos, sistemas y cifras de abajo son inventados para practicar.
+
+### Básico 1 — ¿Qué registros pueden avanzar? {#ex-basic-1}
+
+Tres subagentes de un estudio de logística devuelven una afirmación cada uno. R1: «los errores de *picking* bajaron un 18 %»; URL presente; documento «Warehouse Robotics Pilot Report»; extracto «Picking errors fell by 18 % during the pilot.»; sin periodo y sin fecha de publicación. R2: «el tiempo medio de entrega es de 4,2 días»; URL presente; **sin nombre de documento**; extracto «Average delivery time was 4.2 days in the 2022 trial.»; publicado el 2024-01; sin campo de periodo. R3: «el 31 % de los sitios adoptó el sistema»; **sin URL**; documento «Industry Weekly»; extracto «nearly a third of sites adopted the system»; publicado el 2025-02; periodo 2024. Para cada registro, indica si avanza, vuelve o se conserva con una marca, y qué falla exactamente.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+R1 se **conserva con una marca**. Tiene URL, nombre de documento y un extracto que contiene 18, así que puede comprobarse; le faltan el periodo y la fecha, lo que dificulta situarlo en el tiempo, de modo que va a la sección de hallazgos que no pueden situarse. R2 **vuelve**: falta el nombre del documento, así que un informe no podría nombrar la fuente sin un enlace, y el extracto muestra que la cifra es de 2022, un dato que el registro debería llevar en su campo `period`, que el subagente puede completar en la segunda pasada. R3 **vuelve** por dos razones: no hay URL, y el extracto no contiene la cifra (un tercio no es 31, y un número escrito con palabras no puede emparejarse con la comprobación de dígitos). En conjunto: una marca, dos devoluciones. Observa que las comprobaciones dicen qué *falta o es incoherente*; ninguna dice si el resultado del piloto de R1 es verdad.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-basic-1"}
+:::
+
+### Básico 2 — Diseña el registro y las comprobaciones {#ex-basic-2}
+
+Debes especificar qué devuelve cada subagente de una revisión de literatura médica por cada hallazgo: el hallazgo, de dónde sale, el pasaje que lo respalda, el año que describe y la fecha del artículo. El equipo pide un *schema* JSON para el registro y quiere usar la función de citaciones de la API de Claude para que los pasajes se localicen automáticamente. Escribe los campos del registro, indica cuáles de tus requisitos puede hacer cumplir un *schema* y cuáles debe comprobar tu código, y di qué dice la documentación sobre usar citaciones y un *schema* a la vez.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Campos: `claim` (una cadena o un valor con unidad), `url`, `document`, `excerpt`, `period` (el año que describe el hallazgo), `published` (la fecha del artículo) y `method` (tipo de estudio, en una frase). Un *schema* puede exigir que los campos existan, sus tipos y, quizá, una enumeración para el tipo de estudio (compara los valores del *enum* sin distinguir mayúsculas, porque la documentación advierte que su capitalización no está garantizada). Tu código debe comprobar lo que un *schema* no puede: que `url` pertenezca al conjunto de artículos que se dio al subagente, que `excerpt` aparezca de verdad en ese artículo, que el número de la afirmación esté en el extracto, que las fechas sean fechas ISO válidas y que `period` no sea posterior a `published`. Sobre combinar las funciones, la documentación dice que las citaciones no pueden usarse junto con las salidas estructuradas: activar citaciones en un documento y fijar además un formato de salida devuelve un error 400. Así que hay que elegir una vía. O bien pides citaciones sobre los artículos y construyes tu registro en código a partir de los campos de citación devueltos (título del documento, texto citado y ubicación), agregando tú el periodo y las fechas porque la citación no los lleva; o bien pides una línea «campo: valor» por campo, citas cada línea y analizas las líneas en código (la vía que documenta para obtener datos estructurados con citaciones); o bien usas la vía del *schema* y verificas tú los extractos. El registro es un diseño tuyo; la función de la API puede aportar el puntero al pasaje. *(Respaldado por la documentación, complementario; X-30.)*
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-basic-2"}
+:::
+
+### Intermedio 1 — Clasifica seis afirmaciones {#ex-int-1}
+
+Un subagente de mercado inmobiliario devuelve seis afirmaciones. A: tasa de vacancia 6,1 %, periodo 2024-Q4, Documento P. B: vacancia 6,3 %, 2024-Q4, Documento Q. C: vacancia 7,4 %, 2025-Q1, Documento R. F: vacancia 4,7 %, 2025-Q1, el mismo Documento R. D: índice de alquileres 118, 2025-Q1, Documento S. E: índice de alquileres 131, 2025-Q1, Documento T. Con una tolerancia del 5 %, da el estado de cada tema y periodo (acuerdo, una fuente, conflicto, por revisar), y luego indica cuántas contradicciones informaría una comparación ciega a las fechas entre documentos distintos y cuántas una comparación que las tiene en cuenta.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Vacancia 2024-Q4 (A, B): 6,1 frente a 6,3 difieren cerca de un 3 %, dentro de la tolerancia, así que **acuerdo** (*agreed*). Vacancia 2025-Q1 (C, F): un documento con dos valores, 7,4 y 4,7, así que **por revisar** (*recheck*): no es un desacuerdo entre fuentes y vuelve al subagente. Índice de alquileres 2025-Q1 (D, E): 118 frente a 131 difieren cerca de un 10 %, de documentos distintos, así que **conflicto** (*conflict*). Ciega a las fechas, comparando cada par de documentos distintos de un tema cuyos valores difieren más de un 5 %: A-C, A-F, B-C, B-F (cuatro pares de vacancia, todos entre periodos) y D-E, es decir **5**; C-F es un solo documento y A-B está dentro de la tolerancia. Atenta a las fechas, solo cuentan los pares del mismo periodo: **1** (D-E). Los pares de vacancia que informa la ejecución ciega comparan una cifra de 2024 con una de 2025, que es un cambio en el tiempo (y, para C y F, además un documento que necesita revisión). Lo importante es la proporción: cuatro de cinco contradicciones informadas no eran desacuerdos entre fuentes.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-int-1"}
+:::
+
+### Intermedio 2 — Anota un conflicto y decídelo {#ex-int-2}
+
+Para el índice de alquileres del ejercicio anterior, el Documento S (118) mide alquileres pedidos en anuncios y el Documento T (131) mide alquileres de contratos firmados. La pregunta del informe es «¿qué están pagando realmente los inquilinos?». Escribe la anotación, luego la decisión del coordinador con su fundamento, y di qué escribirías si la pregunta fuera «¿cómo están fijando precios los arrendadores en los anuncios nuevos?». ¿Por qué es incorrecto informar 124,5?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Anotación: «Índice de alquileres, 2025-Q1: los documentos difieren. 118 (Documento S, alquileres pedidos en anuncios). 131 (Documento T, alquileres de contratos firmados)». Para la pregunta sobre lo que pagan los inquilinos, el coordinador conserva 131 con el fundamento «los contratos firmados registran lo que pagan los inquilinos; los anuncios registran lo que se pidió», y el 118 queda en el registro como alternativa. Para la pregunta sobre cómo fijan precios los arrendadores en los anuncios nuevos, los mismos dos valores se anotan igual y la decisión se invierte a 118, con el fundamento «los alquileres pedidos son lo que fijan los arrendadores». La decisión depende de la pregunta, por eso decide el coordinador, que la tiene, y por eso no debe decidir el subagente. 124,5 es el promedio de los dos: ningún documento lo enuncia, no mide ni alquileres pedidos ni firmados, y oculta tanto el desacuerdo como su razón.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-int-2"}
+:::
+
+### Intermedio 3 — Transferencia: presenta un conjunto mixto de hallazgos {#ex-int-3}
+
+Un informe trimestral para una empresa de *hardware* debe incluir: (a) los ingresos por trimestre de los últimos cuatro trimestres, con el documento de presentación del que sale cada uno; (b) el anuncio de un regulador la semana pasada según el cual se exigirá un estándar de conector desde el próximo año, con la condición para los proveedores pequeños; (c) dos límites del SDK de un proveedor, cada uno con una condición (límite de frecuencia por clave; tamaño máximo de carga útil, no aplicable a llamadas por lotes). Elige la forma de cada uno y di qué costaría un único formato uniforme.
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+(a) es una tabla: columnas para trimestre, ingresos y documento de presentación con su fecha, para que el lector compare entre filas. (b) es prosa: una o dos frases que nombran al regulador, dan la fecha del anuncio y declaran la condición para los proveedores pequeños, porque una celda de tabla perdería la condición. (c) es una lista estructurada: un elemento por límite, cada uno con su valor, su condición y su fuente. Una tabla uniforme convertiría (b) en una fila sin espacio para su cláusula condicional y apretaría las condiciones del SDK dentro de celdas. Un formato uniforme en prosa haría difícil comparar las cuatro cifras de ingresos y enterraría las condiciones de los dos límites en un párrafo. Si un programa consumiera el informe, un solo formato estructurado (por ejemplo, registros JSON) sería lo correcto, y estas tres presentaciones se generarían a partir de él para los lectores humanos.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-int-3"}
+:::
+
+### Avanzado 1 — Encuentra los defectos {#ex-adv-1}
+
+Cinco decisiones de un *pipeline* de investigación. (A) La instrucción del coordinador es «cuando las fuentes discrepen, informa la cifra que dan más documentos». (B) El paso de fusión conserva un registro por tema, el último. (C) Los registros llevan solo una fecha de publicación, y las series se ordenan por ella. (D) El código comprueba, para cada afirmación, que su número aparece en su extracto y que su URL es una de las que se dio al subagente. (E) La salida de un subagente termina con los valores en conflicto que encontró, cada uno anotado con documento y método; el coordinador decide y escribe el fundamento junto a la elección. ¿Cuáles son defectos, cuáles son sólidos, cómo se llama cada uno en esta unidad y qué límites quedan?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+A es un defecto: elegir por número de documentos es una regla silenciosa y arbitraria (el antipatrón del Ejemplo 3), y cuenta los documentos como independientes aunque varios pueden repetir un mismo origen (Avanzado 2). B es un defecto: una entrada por tema, gana la última escritura (Ejemplo 2, parte C); descarta fuentes y oculta desacuerdos. C es un defecto: el orden de publicación no es el orden de observación; hace falta un campo `period` (Ejemplo 4, parte C). D es sólido: comprueba lo que el código puede comprobar y elimina cifras que no están en sus extractos; sus límites son que un número puede aparecer en un pasaje sin relación y que una URL real puede ser la equivocada para la afirmación. E es sólido: el análisis de documentos termina con los conflictos incluidos y anotados, y la decisión la toma el agente que tiene la pregunta, con su fundamento registrado. Un límite que queda en E es el volumen: si cada diferencia pequeña se escala, el trabajo del coordinador se convierte en el cuello de botella, que es lo que la tolerancia pretende evitar. Tres defectos (A, B, C) y dos entradas sólidas (D, E).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-adv-1"}
+:::
+
+### Avanzado 2 — Tres informes, ¿cuántas fuentes? {#ex-adv-2}
+
+Cuatro documentos dan un recuento regional de desempleo. Documento 1, un comunicado de un instituto de estadística (febrero): 31. Documento 2, un artículo de periódico (marzo) que dice «según el instituto, 31». Documento 3, una entrada de blog (marzo) que dice «como informó el periódico, 31». Documento 4, una encuesta propia de una universidad (mayo): 36, con su método declarado. Un compañero dice «tres documentos dicen 31 y uno dice 36, así que el 31 está bien respaldado». ¿Cuántas fuentes independientes respaldan el 31? ¿Cómo debe describir la situación el informe y qué agregarías a los registros para hacerlo visible?
+
+::: {.callout-tip collapse="true"}
+## Solución
+
+Un origen respalda el 31: el comunicado del instituto. Los documentos 2 y 3 lo repiten y no agregan ninguna medición independiente, así que contarlos da una mayoría que en realidad es una sola fuente. El Documento 4 es un segundo origen con su propio recuento. Los dos orígenes difieren cerca de un 14 % (31 frente a 36), más allá de una tolerancia del 5 %, así que el hallazgo es **discutido** entre dos fuentes independientes, y el informe lista ambos: 31 (instituto; repetido además en dos artículos posteriores) y 36 (encuesta universitaria, con su método). El motor de esta unidad clasificaría estos cuatro registros como un conflicto, pero cuenta documentos distintos, así que también mostraría tres documentos coincidentes para el 31; la independencia es algo que los registros deben decir. Agrega un campo como `derived_from` (el documento que repite una afirmación, si lo hay), rellénalo cuando un subagente vea «según…», y cuenta orígenes y no documentos al juzgar qué tan bien establecida está una cifra. Este campo es una extensión de diseño de esta unidad, no algo que prescriban la guía ni la documentación, y solo vale lo que valga la lectura que el subagente haga del artículo.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-adv-2"}
+:::
+
+## Actividad integradora: un plan de procedencia para una tarea de investigación propia {#integrative}
+
+Para una tarea de investigación que elijas, sin conexión:
+
+1. Enuncia la pregunta y los subagentes (quién lee qué), y los tipos de contenido que tendrá el informe.
+2. Define el registro de afirmación que devuelve cada subagente (afirmación, URL, documento, extracto, periodo, fecha, método) y las comprobaciones que ejecuta tu código sobre él, incluido qué ocurre con un registro que no las supera.
+3. Define la fusión: su clave, qué conserva y cómo contarás los orígenes independientes y no solo los documentos.
+4. Define cómo anotas el desacuerdo, quién lo decide y qué debe contener una decisión.
+5. Define cómo distingues el tiempo del desacuerdo: periodos, fechas y qué hace comparables dos cifras.
+6. Define el informe: sus secciones, cómo sobreviven la caracterización y el método de cada fuente, cómo se declara un tema ausente y la forma de cada tipo de contenido.
+
+**Autoevaluación de competencias.** Marca cada criterio solo cuando tu propio trabajo lo cumpla:
+
+::: {data-cch="competence" data-unit="ts-5.6"}
+:::
+
+## Preguntas de práctica {#practice-questions}
+
+Doce preguntas originales sobre el TS 5.6 en escenarios realistas. Cada una explica por qué son correctas las opciones acertadas y por qué es incorrecto cada distractor. Usa **Ver en inglés** para ver el original. La cobertura de este tema en el examen está sujeta a la salvedad de alcance abierta X-29.
+
+::: {data-cch="practice-set" data-ts="ts-5.6"}
+El conjunto interactivo de práctica requiere JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.6"}
+Las flashcards requieren JavaScript.
+:::
+
+## Glosario {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.6" data-unit="ts-5.6"}
+El glosario con búsqueda requiere JavaScript.
+:::
+
+## Lista de dominio {#checklist}
+
+Has dominado el TS 5.6 cuando puedes, sin apuntes:
+
+- mostrar dónde pierde un *pipeline* la fuente de una afirmación y conservarla con un registro que cada paso de resumen debe llevar y fusionar;
+- definir el registro de afirmación y decir qué comprobaciones no puede hacer un *schema* y debe hacer el código;
+- fusionar registros de varios subagentes contando un documento una sola vez, y explicar por qué dos documentos que repiten un mismo origen no son dos fuentes;
+- anotar cifras en conflicto de fuentes creíbles con atribución y método, y hacer que el coordinador decida con un fundamento declarado;
+- distinguir una diferencia de tiempo de una contradicción usando el periodo y la fecha de publicación o de recogida, y comparar solo cifras obtenidas de la misma manera;
+- ordenar un informe en hallazgos establecidos, discutidos y de una sola fuente, conservar la caracterización propia de cada fuente y presentar los datos financieros, las noticias y los hallazgos técnicos cada uno en una forma adecuada.
+
+## Referencias {#references}
+
+::: {.table-responsive}
+| Fuente | Tipo | Qué respalda | Consultada |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.6, pp. 23–24 | Guía oficial del examen | Conocimientos K1–K4, habilidades S1–S5 | 2026-12-06 |
+| [Citaciones](https://platform.claude.com/docs/en/build-with-claude/citations) | Documentación oficial | *Complementario:* ubicaciones de citación en documentos, `cited_text` que no cuenta como *tokens* de salida, incompatibilidad con las salidas estructuradas (X-30) | 2026-12-06 |
+| [Resultados de búsqueda](https://platform.claude.com/docs/en/build-with-claude/search-results) | Documentación oficial | *Complementario:* bloques de contenido `search_result`, citaciones `search_result_location`, el ajuste de citaciones que comparten todos los resultados de una solicitud (X-30) | 2026-12-06 |
+| [Salidas estructuradas](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | Documentación oficial | *Complementario:* un *schema* garantiza la forma, no la verdad (X-28) | 2026-12-06 |
+| [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd), [TS 5.1](../ts-5-1-conversation-context/index.qmd), [TS 5.3](../ts-5-3-error-propagation/index.qmd) y [TS 5.5](../ts-5-5-human-review/index.qmd) | Este hub | Coordinador y subagentes, hechos estructurados, informes de cobertura, y muestreo y enrutamiento | 2026-12-06 |
+:::
+
+Base del contenido: las explicaciones, los ejemplos, los ejercicios y las preguntas son **originales**. La guía define el alcance (*respaldado por la guía*). Los datos de producto están *respaldados por la documentación* (X-30) y se muestran como **complementarios**. La investigación de Riverton, las tarifas de electricidad, el registro de afirmación, la fusión, la clasificación y la disposición del informe son un modelo didáctico con políticas inventadas.
+
+::: {data-cch="section-status" data-unit="ts-5.6" data-section="practice"}
+:::

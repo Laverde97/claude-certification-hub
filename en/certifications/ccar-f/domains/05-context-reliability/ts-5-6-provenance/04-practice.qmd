@@ -1,0 +1,165 @@
+---
+title: "4 · Practice and assessment"
+subtitle: "TS 5.6 · Exercises, integrative activity, practice questions, flashcards and glossary"
+description: "Graded exercises with explained solutions, an integrative design activity, twelve original practice questions, flashcards, glossary, mastery checklist and references for TS 5.6."
+body-classes: cch-unit
+---
+
+## Exercises {#exercises}
+
+Documents, systems and figures below are invented for practice.
+
+### Basic 1 — Which records can go forward? {#ex-basic-1}
+
+Three subagents of a logistics study return one claim each. R1: "picking errors fell by 18 %"; URL present; document "Warehouse Robotics Pilot Report"; excerpt "Picking errors fell by 18 % during the pilot."; no period and no publication date. R2: "average delivery time 4.2 days"; URL present; **no document name**; excerpt "Average delivery time was 4.2 days in the 2022 trial."; published 2024-01; no period field. R3: "31 % of sites adopted the system"; **no URL**; document "Industry Weekly"; excerpt "nearly a third of sites adopted the system"; published 2025-02; period 2024. For each record, say whether it goes forward, goes back or is kept with a flag, and what exactly is wrong.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+R1 is **kept with a flag**. It has a URL, a document name and an excerpt that contains 18, so it can be checked; it lacks the period and the date, which makes it hard to place in time, so it goes to the section for findings that cannot be placed. R2 **goes back**: the document name is missing, so a report could not name the source without a link, and the excerpt shows the figure is about 2022, a fact the record should carry in its `period` field, which the subagent can fill in on the second pass. R3 **goes back** for two reasons: there is no URL, and the excerpt does not contain the figure (a third is not 31, and a number written in words cannot be matched by the digit check). Together: one flag, two returns. Note that the checks tell you what is *missing or inconsistent*; none of them tells you whether R1's pilot result is true.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-basic-1"}
+:::
+
+### Basic 2 — Design the record and the checks {#ex-basic-2}
+
+You have to specify what each subagent of a medical-literature review returns for every finding: the finding, where it comes from, the supporting passage, the year it describes and the date of the paper. The team asks for a JSON schema for the record, and wants to use the Claude API's citations feature so the passages are located automatically. Write the record's fields, say which of your requirements a schema can enforce and which your code must check, and say what the documentation says about using citations and a schema together.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Fields: `claim` (a string or a value with a unit), `url`, `document`, `excerpt`, `period` (the year the finding describes), `published` (the paper's date) and `method` (study type, in a phrase). A schema can enforce that the fields exist, their types, and perhaps an enumeration for the study type (compare enum values case-insensitively, since the documentation notes their capitalisation is not guaranteed). Your code must check what a schema cannot: that `url` belongs to the set of papers the subagent was given, that `excerpt` actually appears in that paper, that the claim's number is in the excerpt, that dates are valid ISO dates and that `period` is not later than `published`. On combining the features, the documentation says that citations cannot be used together with structured outputs: enabling citations on a document and also setting an output format returns a 400 error. So choose one route. Either request citations on the papers and build your record in code from the returned citation fields (document title, cited text and location), adding the period and dates yourself because the citation does not carry them; or ask for one "field: value" line per field, cite each line and parse the lines in code (the documentation's route to structured data with citations); or use the schema route and verify the excerpts yourself. The record is a design you own; the API feature can supply the pointer to the passage. *(Docs-backed, complementary; X-30.)*
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-basic-2"}
+:::
+
+### Intermediate 1 — Sort six claims {#ex-int-1}
+
+A property-market subagent returns six claims. A: vacancy rate 6.1 %, period 2024-Q4, Document P. B: vacancy 6.3 %, 2024-Q4, Document Q. C: vacancy 7.4 %, 2025-Q1, Document R. F: vacancy 4.7 %, 2025-Q1, the same Document R. D: rent index 118, 2025-Q1, Document S. E: rent index 131, 2025-Q1, Document T. With a 5 % tolerance, give the status of each topic and period (agreed, single, conflict, recheck), then say how many contradictions a date-blind comparison of different documents would report and how many a date-aware one would.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Vacancy 2024-Q4 (A, B): 6.1 against 6.3 differ by about 3 %, within the tolerance, so **agreed**. Vacancy 2025-Q1 (C, F): one document with two values, 7.4 and 4.7, so **recheck**: it is not a disagreement between sources, and it returns to the subagent. Rent index 2025-Q1 (D, E): 118 against 131 differ by about 10 %, from different documents, so **conflict**. Date-blind, comparing every pair of different documents on a topic whose values differ by more than 5 %: A-C, A-F, B-C, B-F (four vacancy pairs, all across periods) and D-E, so **5**; C-F is one document and A-B is within tolerance. Date-aware, only pairs in the same period count: **1** (D-E). The vacancy pairs that the date-blind run reports compare a 2024 figure with a 2025 figure, which is a change over time (and, for C and F, also a document that needs rechecking). The point is the ratio: four of five reported contradictions were not disagreements between sources.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-int-1"}
+:::
+
+### Intermediate 2 — Annotate a conflict and decide it {#ex-int-2}
+
+For the rent index in the previous exercise, Document S (118) measures asking rents on listings and Document T (131) measures rents in signed leases. The report's question is "what are tenants actually paying?" Write the annotation, then the coordinator's decision with its basis, and say what you would write if the question were "how are landlords pricing new listings?". Why is reporting 124.5 wrong?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+Annotation: "Rent index, 2025-Q1: documents differ. 118 (Document S, asking rents on listings). 131 (Document T, rents in signed leases)." For the question about what tenants pay, the coordinator keeps 131 with the basis "signed leases record what tenants pay; listings record what was asked", and the 118 stays in the record as an alternative. For the question about how landlords price new listings, the same two values are annotated the same way and the decision flips to 118, with the basis "asking rents are what landlords set". The decision depends on the question, which is why the coordinator, who holds the question, decides, and why the subagent should not. 124.5 is the average of the two: no document states it, it measures neither asking nor signed rents, and it hides both the disagreement and the reason for it.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-int-2"}
+:::
+
+### Intermediate 3 — Transfer: render a mixed set of findings {#ex-int-3}
+
+A quarterly briefing for a hardware company must carry: (a) revenue by quarter for the last four quarters, with the filing each comes from; (b) a regulator's announcement last week that a connector standard will be required from next year, with the condition for small suppliers; (c) two limits of a vendor's SDK, each with a condition (rate limit per key; maximum payload size, not applicable to batch calls). Choose the form for each and say what a single uniform format would cost.
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+(a) is a table: columns for quarter, revenue and source filing with its date, so the reader compares across rows. (b) is prose: a sentence or two that names the regulator, gives the date of the announcement and states the condition for small suppliers, since a table cell would drop the condition. (c) is a structured list: one item per limit, each with its value, its condition and its source. A uniform table would turn (b) into a row with no room for its conditional clause and cram the SDK conditions into cells. A uniform prose format would make the four revenue figures hard to compare and would bury the two limits' conditions in a paragraph. If a program consumed the briefing, one structured format (for example, JSON records) would be right, with these three renderings generated from it for human readers.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-int-3"}
+:::
+
+### Advanced 1 — Find the defects {#ex-adv-1}
+
+Five decisions from a research pipeline. (A) The coordinator's instruction is "when sources disagree, report the figure that most documents give". (B) The merge step keeps one record per topic, the latest. (C) Records carry only a publication date, and series are ordered by it. (D) Code checks, for every claim, that its number appears in its excerpt and that its URL is one the subagent was given. (E) A subagent's output ends with the conflicting values it found, each annotated with document and method; the coordinator decides and writes the basis next to the choice. Which are defects, which are sound, what is each called in this unit, and what limits remain?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+A is a defect: choosing by number of documents is a silent, arbitrary rule (the anti-pattern in Example 3), and it counts documents as independent although several may repeat one origin (Advanced 2). B is a defect: one entry per topic, last write wins (Example 2, Part C); it drops sources and hides disagreements. C is a defect: publication order is not observation order; it needs a `period` field (Example 4, Part C). D is sound: it checks what code can check, and it removes figures that are not in their excerpts; its limits are that a number can appear in an unrelated passage and that a real URL can be the wrong one for the claim. E is sound: the document analysis ends with conflicts included and annotated, and the decision is made by the agent that holds the question, with its basis recorded. A remaining limit of E is volume: if every small difference is escalated, the coordinator's work becomes the bottleneck, which the tolerance is there to prevent. Three defects (A, B, C) and two sound entries (D, E).
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-adv-1"}
+:::
+
+### Advanced 2 — Three reports, how many sources? {#ex-adv-2}
+
+Four documents give a regional unemployment count. Document 1, a statistics agency's release (February): 31. Document 2, a newspaper article (March) that says "according to the agency, 31". Document 3, a blog post (March) that says "as the newspaper reported, 31". Document 4, a university's own survey (May): 36, with its method stated. A teammate says "three documents say 31 and one says 36, so 31 is well supported". How many independent sources support 31? How should the report describe the position, and what would you add to the records to make this visible?
+
+::: {.callout-tip collapse="true"}
+## Solution
+
+One origin supports 31: the agency's release. Documents 2 and 3 repeat it and add no independent measurement, so counting them gives a majority that is really a single source. Document 4 is a second origin with its own count. The two origins differ by about 14 % (31 against 36), beyond a 5 % tolerance, so the finding is **contested** between two independent sources, and the report lists both: 31 (agency; also repeated in two later articles) and 36 (university survey, with its method). The engine in this unit would classify these four records as a conflict, but it counts distinct documents, so it would also show three agreeing documents for 31; the independence is something the records must say. Add a field such as `derived_from` (the document a claim repeats, if any), fill it in when a subagent sees "according to…", and count origins instead of documents when judging how well established a figure is. This field is a design extension of this unit, not something the guide or the documentation prescribes, and it is only as good as the subagent's reading of the article.
+:::
+
+::: {data-cch="exercise-status" data-unit="ts-5.6" data-exercise="ex-adv-2"}
+:::
+
+## Integrative activity: a provenance plan for a research task of your own {#integrative}
+
+For a research task of your choosing, offline:
+
+1. State the question and the subagents (who reads what), and the content kinds the report will contain.
+2. Define the claim record each subagent returns (claim, URL, document, excerpt, period, date, method) and the checks your code runs on it, including what happens to a record that fails.
+3. Define the merge: its key, what it keeps, and how you will count independent origins and not only documents.
+4. Define how you annotate disagreement, who decides it, and what a decision must contain.
+5. Define how you tell time from disagreement: periods, dates, and what makes two figures comparable.
+6. Define the report: its sections, how each source's own characterisation and method survive, how a missing topic is stated, and the form of each content kind.
+
+**Competence self-assessment.** Tick each criterion only when your own work meets it:
+
+::: {data-cch="competence" data-unit="ts-5.6"}
+:::
+
+## Practice questions {#practice-questions}
+
+Twelve original questions on TS 5.6 in realistic scenarios. Each explains why the correct options are right and why every distractor is wrong. Use **Show Spanish** for the translation. Exam coverage of this topic is subject to the open scope caveat X-29.
+
+::: {data-cch="practice-set" data-ts="ts-5.6"}
+The interactive practice set requires JavaScript.
+:::
+
+## Flashcards {#flashcards}
+
+::: {data-cch="flashcards" data-ts="ts-5.6"}
+Flashcards require JavaScript.
+:::
+
+## Glossary {#glossary}
+
+::: {data-cch="glossary" data-ts="ts-5.6" data-unit="ts-5.6"}
+The searchable glossary requires JavaScript.
+:::
+
+## Mastery checklist {#checklist}
+
+You have mastered TS 5.6 when you can, without notes:
+
+- show where a pipeline loses a claim's source, and keep it with a record that every summarising step must carry and merge;
+- define the claim record, and say which checks a schema cannot make and code must;
+- merge records from several subagents counting a document once, and explain why two documents that repeat one origin are not two sources;
+- annotate conflicting figures from credible sources with attribution and method, and have the coordinator decide with a stated basis;
+- tell a difference of time from a contradiction using the period and the publication or collection date, and compare only figures made the same way;
+- sort a report into established, contested and single-source findings, keep each source's own characterisation, and render financial data, news and technical findings each in a suitable form.
+
+## References {#references}
+
+::: {.table-responsive}
+| Source | Type | What it supports | Consulted |
+|---|---|---|---|
+| *Claude Certified Architect – Foundations Exam Guide*, v1.1, §6, TS 5.6, pp. 23–24 | Official exam guide | Knowledge K1–K4, skills S1–S5 | 2026-12-06 |
+| [Citations](https://platform.claude.com/docs/en/build-with-claude/citations) | Official documentation | *Complementary:* document citation locations, `cited_text` not counted as output tokens, incompatibility with structured outputs (X-30) | 2026-12-06 |
+| [Search results](https://platform.claude.com/docs/en/build-with-claude/search-results) | Official documentation | *Complementary:* `search_result` content blocks, `search_result_location` citations, the citation setting that all results in a request share (X-30) | 2026-12-06 |
+| [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | Official documentation | *Complementary:* a schema guarantees shape, not truth (X-28) | 2026-12-06 |
+| [TS 1.2](../../01-agentic-architecture/ts-1-2-coordinator-subagent/index.qmd), [TS 5.1](../ts-5-1-conversation-context/index.qmd), [TS 5.3](../ts-5-3-error-propagation/index.qmd) and [TS 5.5](../ts-5-5-human-review/index.qmd) | This hub | Coordinator and subagents, structured facts, coverage reports, and sampling and routing | 2026-12-06 |
+:::
+
+Content basis: explanations, examples, exercises and questions are **original**. The guide defines the scope (*guide-backed*). Product facts are *docs-backed* (X-30) and shown as **complementary**. The Riverton research, the electricity tariffs, the claim record, the merge, the classification and the report layout are a teaching model with invented policies.
+
+::: {data-cch="section-status" data-unit="ts-5.6" data-section="practice"}
+:::
